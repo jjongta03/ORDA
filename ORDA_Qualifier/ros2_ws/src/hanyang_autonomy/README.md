@@ -253,5 +253,18 @@ participant launch가 객체인식 노드를 함께 실행합니다.
 `ros2 topic echo /autonomy/perception/detections --once`로 박스와 색을 확인하세요.
 
 초기 주행 판단은 보수적으로 동작합니다. 사람 또는 차량이 보이면 화면 위치와 관계없이 정지를 요청합니다.
-신호등 간 판정이 다르면 unknown으로 전달합니다. 거리 보정 전에는 distance_m이 null입니다.
+신호등 간 판정이 다르면 unknown으로 전달합니다. 거리 추정에는 아래의 센서 보정값이 필요합니다.
 차단봉의 경로 적용 여부와 결승선 통과 시점은 아직 판정하지 않습니다.
+
+### 객체별 라이다 거리
+
+640×360 카메라와 라이다에 맞는 보정 JSON의 절대 경로를 object_detection 노드의
+distance_calibration_path 파라미터에 지정합니다. JSON에는 K(3×3 카메라 내부 행렬),
+D(OpenCV 왜곡 계수 배열, 이상적인 핀홀 모델은 빈 배열), T_camera_laser(라이다에서
+카메라 광학 좌표로 변환하는 4×4 행렬, 이동 성분은 m)가 필요합니다.
+투영에는 Ultralytics 환경의 cv2를 사용합니다.
+
+사람·차량의 박스에 투영된 라이다 점이 3개 이상이며 거리 편차가 작을 때
+/autonomy/perception/detections의 distance_m에 라이다 기준 중앙값을 발행합니다.
+보정이 없거나 카메라 시각의 ±60 ms 이내에 스캔이 없거나 대응이 모호하면 값은
+null이며 distance_status에 이유가 표시됩니다.
