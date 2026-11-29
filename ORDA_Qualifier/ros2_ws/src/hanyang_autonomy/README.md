@@ -243,3 +243,15 @@ ROS_DOMAIN_ID=142 ROS_LOCALHOST_ONLY=1 python3 -m unittest discover -s test -p t
 
 공식 제출 구조 검사와 빌드는 상위 배포판의 `scripts/validate.sh`와 `실행.bat` 절차를 유지합니다.
 최종 차량 명령은 원래 규격대로 최신 센서 stamp 복사, `frame_id=base_link`, 증가하는 sequence를 사용합니다.
+
+## 객체인식 노드
+
+빌드 전에 팀의 6클래스 YOLO11n 가중치를 이 패키지의 `models/best.pt`로 복사하세요.
+ROS 노드를 실행하는 Python 환경에 `ultralytics`, `scipy`, `Pillow`가 필요합니다.
+학습 환경의 Ultralytics 버전은 8.4.220입니다. 모델 경로는 ROS 파라미터 `model_path`로 지정할 수 있습니다.
+participant launch가 객체인식 노드를 함께 실행합니다.
+`ros2 topic echo /autonomy/perception/detections --once`로 박스와 색을 확인하세요.
+
+초기 주행 판단은 보수적으로 동작합니다. 사람 또는 차량이 보이면 화면 위치와 관계없이 정지를 요청합니다.
+신호등 간 판정이 다르면 unknown으로 전달합니다. 거리 보정 전에는 distance_m이 null입니다.
+차단봉의 경로 적용 여부와 결승선 통과 시점은 아직 판정하지 않습니다.
