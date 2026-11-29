@@ -1,0 +1,11 @@
+/ORDA_Qualifier/simulator/
+/ORDA_Qualifier/logs/
+**/build/
+**/install/
+**/log/
+__pycache__/
+*.py[cod]
+.DS_Store
+*.mcap
+*.db3
+*.zip
