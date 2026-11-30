@@ -8,6 +8,20 @@ PERCEPTION_TOPIC = '/autonomy/perception/result'
 STATUS_TOPIC = '/autonomy/main/status'
 
 
+def next_command_sequence(previous, sensor_stamp_ns):
+    """Continue across ROS restarts within a still-running simulator session.
+
+    Unity sensor time survives participant restarts. Fresh acquisitions advance
+    by millions of nanoseconds; repeated commands on one acquisition still get
+    distinct increasing sequence numbers. No wall clock or private state.
+    """
+    if any(type(v) is not int or v < 0 for v in (previous,sensor_stamp_ns)):
+        raise ValueError('Sequence and sensor stamp must be nonnegative integers')
+    value=max(previous+1,sensor_stamp_ns)
+    if value>=2**64:raise ValueError('Command sequence exceeds uint64')
+    return value
+
+
 @dataclass(frozen=True)
 class DrivingResult:
     stamp_ns: int

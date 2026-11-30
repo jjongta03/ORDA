@@ -31,21 +31,42 @@ class MainConfig:
     future_stamp_tolerance_sec: float = 0.1
     max_acceleration_mps2: float = 0.5
     max_steering_rate_per_sec: float = 180.0
+    cone_input_mode: str = 'legacy'
+    cone_lookahead_m: float = 4.0
+    cone_wheelbase_m: float = 2.5
+    cone_max_wheel_angle_rad: float = 0.55
+    cone_test_mode: bool = False
+    cone_test_stop_distance_m: float = 2.0
+    cone_exit_enabled: bool = True
+    cone_exit_min_distance_m: float = 6.0
+    cone_tail_speed_mps: float = 0.35
+    cone_tail_max_distance_m: float = 8.0
+    cone_merge_max_distance_m: float = 24.0
+    cone_merge_timeout_sec: float = 90.0
+    cone_merge_steering_gain: float = 2.0
+    cone_road_entry_clearance_m: float = 3.5
 
     def __post_init__(self):
         if self.initial_drive_mode not in ('cone', 'lane'):
             raise ValueError('initial_drive_mode must be cone or lane')
-        if type(self.require_start_signal) is not bool:
-            raise ValueError('require_start_signal must be boolean')
+        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled)):
+            raise ValueError('require_start_signal and cone_test_mode must be boolean')
+        if self.cone_input_mode not in ('legacy','observations'):
+            raise ValueError('cone_input_mode must be legacy or observations')
+        if self.cone_test_mode and self.cone_input_mode!='observations':
+            raise ValueError('Cone test requires observation input')
         for name in self.__dataclass_fields__:
-            if name in ('initial_drive_mode', 'require_start_signal'):
+            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled'):
                 continue
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
                 raise ValueError(f'{name} must be finite and nonnegative')
         for name in ('control_rate_hz', 'max_speed_mps', 'sensor_timeout_sec',
                      'result_timeout_sec', 'result_max_sensor_age_sec',
-                     'max_acceleration_mps2', 'max_steering_rate_per_sec'):
+                     'max_acceleration_mps2', 'max_steering_rate_per_sec','cone_lookahead_m',
+                     'cone_wheelbase_m','cone_max_wheel_angle_rad','cone_test_stop_distance_m',
+                     'cone_tail_speed_mps','cone_tail_max_distance_m','cone_merge_max_distance_m','cone_merge_timeout_sec',
+                     'cone_merge_steering_gain','cone_road_entry_clearance_m'):
             if getattr(self, name) == 0:
                 raise ValueError(f'{name} must be positive')
         if self.curve_speed_reduction > 1 or self.min_confidence > 1:

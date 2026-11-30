@@ -2,12 +2,23 @@
 
 작성일: 2026-11-29
 
+> 2026-11-30 라바콘 통합: 기본 입력은 `/autonomy/cone/observations`다.
+> 라바콘 파트는 좌표·배치·품질을 보내고 메인이 경로 조향을 계산한다.
+> 아래 조향·`active`·`completed` 계약은 `cone_input_mode: legacy`일 때의 기존 규격이다.
+> 최신 연결과 시험 방법은 [라바콘 모듈 안내](CONE_MODULE.md), [주행 시험](CONE_LIVE_TEST.md)을 참고한다.
+> 최종 적용·완료 신호·후속 차선 연결·실행은 [라바콘 메인 인계](CONE_MAIN_HANDOFF.md),
+> 최신 실제 주행 결과는 [최종 실주행](FINAL_HANDOFF_TEST.md)을 우선 참고한다.
+
 ## 팀 공유용 메시지
 
 메인 기본 구조 구현과 코드 검증을 마쳤습니다. 각 파트는 아래 규격으로 결과를 발행해 주세요.
 최종 속도·조향 선택과 차량 명령 발행은 메인이 담당합니다.
 
-현재는 메인만 실행되므로 정지를 유지합니다. 파트별 노드를 연결한 뒤 원본 bag 재생과 시뮬레이터 주행 검증을 진행할 예정입니다.
+현재 메인과 라바콘 관측은 연결되어 로컬 저속 시뮬레이터 주행을 시험했습니다.
+일반 설정에서는 차선·객체인식 필수 입력이 없으면 정지를 유지합니다.
+라바콘 끝 추종과 아스팔트 진입 확인까지만 수행한 뒤 인계합니다.
+도로 위 주행은 다른 담당자의 기존 차선 결과를 사용하며, 입력이 없으면 정지합니다.
+상세 조건과 검증은 [아스팔트 진입 인계](CONE_EXIT_INTEGRATION.md)를 참고하세요.
 
 ## 파트별 작업
 
@@ -15,7 +26,7 @@
 | --- | --- | --- |
 | 1. 메인 | 상태 전환, 입력 유효성 확인, 결과 선택, 속도 제한, 최종 명령 발행 | `/orda/vehicle/command`, `/autonomy/main/status` |
 | 2. 차선주행 | 차선·도로 경로를 계산하고 조향값으로 변환 | 조향, 유효 여부, 신뢰도, 선택적 속도 상한 |
-| 3. 라바콘 | 라바콘 통로와 조향 계산, 제어 시작·구간 완료 판정 | 차선과 같은 결과 + `active`, `completed` |
+| 3. 라바콘 | LiDAR 콘 후보·통로 측정 | `/autonomy/cone/observations` 좌표·좌우 배치·단면 중심·품질 |
 | 4. 객체인식·데이터 | 검출 결과를 출발·정지·신호·차단봉·도착 판단으로 변환하고 데이터 기록 | `PerceptionResult`와 별도 상세 검출·기록 토픽 |
 
 메인은 박스 검출, 거리 추정, 차선 인식, 회피 경로 생성을 구현하지 않습니다.
@@ -26,7 +37,7 @@
 | 항목 | 규격 |
 | --- | --- |
 | 차선 결과 | `/autonomy/lane/result` |
-| 라바콘 결과 | `/autonomy/cone/result` |
+| 라바콘 관측 / 기존 결과 | `/autonomy/cone/observations` / `cone_input_mode: legacy`일 때 `/autonomy/cone/result` |
 | 객체인식 결과 | `/autonomy/perception/result` |
 | 세 결과의 ROS 타입 | `std_msgs/msg/String`, JSON 본문, `schema_version: 1` |
 | 조향 단위 | `steering_command`: -100 왼쪽 끝 / 0 직진 / +100 오른쪽 끝 |
@@ -57,6 +68,9 @@
 1차선·2차선·중앙선·최단 중 어떤 주행 전략을 사용할지는 별도 합의가 필요합니다. 데이터셋의 4가지 주행 방식이 메인의 자동 선택 기능으로 구현된 것은 아닙니다.
 
 ## 라바콘 담당
+
+기본 설정에서는 [관측 규격](CONE_MODULE.md)에 따라 좌표·배치·품질을 발행합니다.
+조향·속도·모드 판단은 메인이 담당합니다. 아래는 레거시 입력을 선택하는 경우의 계약입니다.
 
 차선과 같은 `DrivingResult`를 사용하고 다음 두 값을 추가합니다.
 
@@ -110,7 +124,7 @@ Notion 데이터셋 설명 기준 클래스 순서는 다음과 같습니다.
 | 종류 | 기록할 토픽 |
 | --- | --- |
 | 원본 센서 | `/orda/camera/front/image_raw`, `/orda/scan`, `/orda/vehicle/speed` |
-| 파트 결과 | `/autonomy/lane/result`, `/autonomy/cone/result`, `/autonomy/perception/result` |
+| 파트 결과 | `/autonomy/lane/result`, `/autonomy/cone/observations` (레거시 모드는 `/autonomy/cone/result`), `/autonomy/perception/result` |
 | 메인 판단·명령 | `/autonomy/main/status`, `/orda/vehicle/command` |
 
 기록은 별도 노드나 rosbag 프로세스에서 수행합니다. 메인 제어 콜백에서 대용량 파일을 쓰지 않습니다.
