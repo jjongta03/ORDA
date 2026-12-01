@@ -3,6 +3,7 @@
 차선주행·라바콘·객체인식 결과를 받아 최종 차량 명령을 발행하는 ROS 2 Jazzy 메인 코드입니다.
 
 - [팀원 전달 사항](docs/TEAM_HANDOFF.md): 파트별 구현 범위와 연결 규격
+- [차선주행 파트](docs/LANE.md): 중앙선 검출·BEV·경로 피팅·조향, 시뮬레이터 시험 방법
 - [패키지 상세 설명](ORDA_Qualifier/ros2_ws/src/hanyang_autonomy/README.md): 메시지 예시, 설정, 실행, 검증
 - [메인 ROS 노드](ORDA_Qualifier/ros2_ws/src/hanyang_autonomy/hanyang_autonomy/main_node.py)
 - [판단·제어 로직](ORDA_Qualifier/ros2_ws/src/hanyang_autonomy/hanyang_autonomy/decision.py)

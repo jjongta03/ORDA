@@ -7,4 +7,7 @@ setup(name='hanyang_autonomy', version='1.0.0', packages=find_packages(),
  ('share/hanyang_autonomy/config',glob('config/*')),
  ('share/hanyang_autonomy/models',glob('models/*'))],
  install_requires=['setuptools'], zip_safe=True,
- entry_points={'console_scripts':['autonomy = hanyang_autonomy.main_node:main']})
+ entry_points={'console_scripts':[
+  'autonomy = hanyang_autonomy.main_node:main',
+  'lane = hanyang_autonomy.lane_node:main',
+ ]})
