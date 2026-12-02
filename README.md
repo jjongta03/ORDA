@@ -22,3 +22,12 @@
 
 2026-11-29 기준 ROS 2 Jazzy 빌드, 제출 구조 검사, 단위 테스트 20개와 ROS 통합 테스트 1개가 통과했습니다.
 통합 테스트는 가상 센서·파트 결과로 실제 launch와 ROS 통신을 확인합니다. 실제 bag 재생·시뮬레이터 완주 검증은 아직 수행하지 않았습니다.
+
+
+## 객체인식 확인
+
+시뮬레이터와 객체인식 노드를 실행한 상태에서 Windows의 scripts/view_detections.bat을 열면 카메라 영상에 검출 박스가 표시됩니다.
+
+저장소 루트의 PowerShell에서 아래 명령으로 검출 토픽을 확인할 수 있습니다. 한 건만 받으려면 마지막에 -Once를 붙입니다.
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\check_detections.ps1
