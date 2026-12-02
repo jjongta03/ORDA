@@ -243,3 +243,28 @@ ROS_DOMAIN_ID=142 ROS_LOCALHOST_ONLY=1 python3 -m unittest discover -s test -p t
 
 공식 제출 구조 검사와 빌드는 상위 배포판의 `scripts/validate.sh`와 `실행.bat` 절차를 유지합니다.
 최종 차량 명령은 원래 규격대로 최신 센서 stamp 복사, `frame_id=base_link`, 증가하는 sequence를 사용합니다.
+
+## 객체인식 노드
+
+빌드 전에 팀의 6클래스 YOLO11n 가중치를 이 패키지의 `models/best.pt`로 복사하세요.
+ROS 노드를 실행하는 Python 환경에 `ultralytics`, `scipy`, `Pillow`가 필요합니다.
+학습 환경의 Ultralytics 버전은 8.4.220입니다. 모델 경로는 ROS 파라미터 `model_path`로 지정할 수 있습니다.
+participant launch가 객체인식 노드를 함께 실행합니다.
+
+### 상세 검출 토픽
+
+`/autonomy/perception/detections`는 카메라 프레임당 JSON 메시지 하나를 발행합니다.
+`ros2 topic echo /autonomy/perception/detections --once`로 확인할 수 있습니다.
+
+- 프레임 최상위의 `image_width`와 `image_height`는 입력 카메라의 원본 해상도이며 단위는 픽셀입니다.
+  `stamp.sec`, `stamp.nanosec`, `frame_id`는 원본 카메라 헤더에서 가져옵니다.
+- `objects` 배열에는 같은 클래스의 객체도 각각 별도 항목으로 들어갑니다. 각 항목에는
+  `label`, `confidence`, `xyxy`, `signal_color`가 있습니다.
+- `xyxy`는 원본 영상의 픽셀 좌표 `[x1, y1, x2, y2]`입니다. 좌상단이 원점이고,
+  x는 오른쪽, y는 아래쪽으로 증가합니다. 폭은 `x2 - x1`, 높이는 `y2 - y1`입니다.
+
+메인 노드는 객체의 영상 내 위치와 차량 속도를 이용해 사람·차량 대응과 1랩 결승선 앞 정지를
+판단할 예정입니다. 현재 `/autonomy/perception/result`는 사람이나 차량이 하나라도 검출되면
+영상 내 위치에 관계없이 정지를 요청하므로, 메인 로직 연동 시 이 규칙을 조정해야 합니다.
+신호등 간 판정이 다르면 `unknown`으로 전달합니다. 차단봉의 경로 적용 여부와
+결승선 통과 시점은 아직 판정하지 않습니다.
