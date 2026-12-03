@@ -6,6 +6,8 @@ LANE_TOPIC = '/autonomy/lane/result'
 CONE_TOPIC = '/autonomy/cone/result'
 PERCEPTION_TOPIC = '/autonomy/perception/result'
 STATUS_TOPIC = '/autonomy/main/status'
+# Published simulator interface range, not a separately tuned driving limit.
+SIM_FORWARD_SPEED_MPS = 80.0 / 3.6
 
 
 def next_command_sequence(previous, sensor_stamp_ns):

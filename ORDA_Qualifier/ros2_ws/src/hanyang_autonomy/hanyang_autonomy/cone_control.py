@@ -4,7 +4,7 @@ import json
 import math
 
 from .protocol import DrivingResult
-from .cone_speed import plan_speed, pursuit_target, corridor_obstacle_distance
+from .cone_speed import plan_speed, simulator_speed_plan, pursuit_target, corridor_obstacle_distance
 
 
 @dataclass(frozen=True)
@@ -168,11 +168,12 @@ class MainConeController:
         good=not self.problem(now,sensor_stamp_ns)
         speed_limit=None
         target_centers=value.centers
-        if good and self.config.cone_adaptive_enabled:
+        if good and (self.config.cone_adaptive_enabled or self.config.cone_use_simulator_dynamics):
             age=max(0.,now-self.received_at,(sensor_stamp_ns-value.stamp_ns)/1e9)
             obstacle=corridor_obstacle_distance(scan,value.centers,
                 self.config.cone_vehicle_half_width_m+self.config.cone_boundary_margin_m,value.lidar_transform)
-            self.speed_plan=plan_speed(value,self.config,speed_mps,age,obstacle)
+            self.speed_plan=(simulator_speed_plan(value,self.config,speed_mps,obstacle)
+                if self.config.cone_use_simulator_dynamics else plan_speed(value,self.config,speed_mps,age,obstacle))
             target_centers=(pursuit_target(value.centers,self.speed_plan.lookahead_m),)
             speed_limit=self.speed_plan.speed_limit_mps
         steering=pursuit_command(target_centers,self.config.cone_lookahead_m,

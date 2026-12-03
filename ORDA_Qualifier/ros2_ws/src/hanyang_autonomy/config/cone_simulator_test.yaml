@@ -1,0 +1,17 @@
+# Delegate acceleration, braking and steering slew to the official simulator.
+# No application acceleration/lateral-acceleration/braking-distance speed limits.
+hanyang_autonomy:
+  ros__parameters:
+    cone_input_mode: observations
+    cone_test_mode: true
+    initial_drive_mode: cone
+    require_start_signal: true
+    cone_use_simulator_dynamics: true
+    cone_adaptive_enabled: false
+    cone_lookahead_m: 4.0
+    cone_lookahead_gain_sec: 0.35
+    cone_lookahead_max_m: 10.0
+    cone_vehicle_half_width_m: 0.6
+    cone_boundary_margin_m: 0.4
+    cone_test_stop_distance_m: 2.0
+    cone_merge_steering_gain: 2.0

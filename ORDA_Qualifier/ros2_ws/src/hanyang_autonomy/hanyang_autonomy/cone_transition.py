@@ -6,7 +6,7 @@ for matching fresh cone returns, never to drive an unobserved missing corridor.
 import math
 from .cone_control import pursuit_command
 from .road_detection import decode_road,road_target
-from .protocol import DrivingResult
+from .protocol import DrivingResult, SIM_FORWARD_SPEED_MPS
 from .cone_speed import braking_speed, corridor_obstacle_distance
 
 def midpoint(pair):return tuple((a+b)/2 for a,b in zip(*pair))
@@ -135,6 +135,19 @@ class ConeTransition:
 
     def exit_speed_limit(self,steering,speed,now,sensor_stamp_ns,scan=None):
         c=self.config
+        if c.cone_use_simulator_dynamics:
+            curvature=math.tan(-steering*c.cone_max_wheel_angle_rad/100)/c.cone_wheelbase_m
+            horizon=(math.hypot(*self.road.center) if self.phase=='MERGE' and self.road
+                     else max(0.,midpoint(self.pair)[0]) if self.pair else 0.)
+            points=[]
+            for i in range(1,25):
+                s=min(12.,max(1.,horizon))*i/24
+                points.append((math.sin(curvature*s)/curvature,(1-math.cos(curvature*s))/curvature)
+                              if abs(curvature)>1e-6 else (s,0.))
+            transform=self.measurement.lidar_transform if self.measurement else (.3,0.,1.)
+            obstacle=corridor_obstacle_distance(scan,points,
+                c.cone_vehicle_half_width_m+c.cone_boundary_margin_m,transform)
+            return 0. if obstacle<=c.cone_test_stop_distance_m else SIM_FORWARD_SPEED_MPS
         if not c.cone_adaptive_enabled:return c.cone_tail_speed_mps
         limit=c.cone_merge_speed_mps if self.phase=='MERGE' else c.cone_tail_speed_mps
         curvature=math.tan(-steering*c.cone_max_wheel_angle_rad/100)/c.cone_wheelbase_m

@@ -1,6 +1,7 @@
 """Measured-path speed envelope and velocity-scaled pursuit (no ROS or map)."""
 from dataclasses import dataclass
 import math
+from .protocol import SIM_FORWARD_SPEED_MPS
 
 
 @dataclass(frozen=True)
@@ -10,6 +11,18 @@ class ConeSpeedPlan:
     path_length_m: float
     max_curvature_per_m: float
     reason: str
+
+
+def simulator_speed_plan(measurement, config, speed_mps, obstacle_m):
+    """No application acceleration, lateral-acceleration or braking model."""
+    _, stations = path_stations(measurement.centers)
+    lookahead = min(config.cone_lookahead_max_m, stations[-1],
+                    config.cone_lookahead_m + config.cone_lookahead_gain_sec*max(0.,speed_mps))
+    blocked = obstacle_m <= config.cone_test_stop_distance_m
+    curvature = abs(pursuit_curvature(pursuit_target(measurement.centers,lookahead)))
+    return ConeSpeedPlan(0.0 if blocked else SIM_FORWARD_SPEED_MPS,lookahead,
+                         stations[-1],curvature,
+                         'path_obstacle_stop' if blocked else 'simulator_dynamics')
 
 
 def path_stations(centers):

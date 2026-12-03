@@ -21,6 +21,7 @@ from .protocol import (
     CONE_TOPIC, LANE_TOPIC, PERCEPTION_TOPIC, STATUS_TOPIC,
     decode_driving_result, decode_perception_result,
     next_command_sequence,
+    SIM_FORWARD_SPEED_MPS,
 )
 
 
@@ -59,7 +60,7 @@ class HanyangAutonomy(Node):
         self.last_state = None
         self.last_warning = {}
         camera_qos=(QoSProfile(depth=1,reliability=ReliabilityPolicy.RELIABLE)
-                    if self.config.cone_adaptive_enabled else qos_profile_sensor_data)
+                    if self.config.cone_adaptive_enabled or self.config.cone_use_simulator_dynamics else qos_profile_sensor_data)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, camera_qos)
         self.create_subscription(LaserScan, '/orda/scan', self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
@@ -222,9 +223,14 @@ class HanyangAutonomy(Node):
         self.cone_lost_since=None
         driving=driving or self.cone_controller.driving_result(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
         speed=min(self.config.cone_speed_mps,self.config.max_speed_mps)
-        speed*=1-self.config.curve_speed_reduction*abs(driving.steering_command)/100
+        if self.config.cone_use_simulator_dynamics:
+            speed=SIM_FORWARD_SPEED_MPS
+        else:
+            speed*=1-self.config.curve_speed_reduction*abs(driving.steering_command)/100
         if driving.speed_limit_mps is not None:speed=min(speed,driving.speed_limit_mps)
-        if abs(self.speed_mps)>max(1.5,min(self.config.cone_speed_mps,self.config.max_speed_mps)+0.5):
+        ceiling=(SIM_FORWARD_SPEED_MPS if self.config.cone_use_simulator_dynamics
+                 else min(self.config.cone_speed_mps,self.config.max_speed_mps))
+        if abs(self.speed_mps)>max(1.5,ceiling+0.5):
             self.cone_test_armed=False
             return Decision(Mode.SAFE_STOP,reason='cone_test_overspeed')
         reason=(self.cone_transition.reason if self.cone_transition.phase in ('TAIL','MERGE')
@@ -284,6 +290,7 @@ class HanyangAutonomy(Node):
             'started': self.engine.started,
             'cone_completed': self.engine.cone_completed,
             'cone_input_mode': self.config.cone_input_mode,
+            'cone_use_simulator_dynamics': self.config.cone_use_simulator_dynamics,
             'cone_test_mode': self.config.cone_test_mode,
             'cone_test_armed': self.cone_test_armed,
             'cone_valid_streak': self.cone_controller.consecutive_valid,

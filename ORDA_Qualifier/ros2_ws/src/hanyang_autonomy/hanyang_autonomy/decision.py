@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 import math
 
-from .protocol import DrivingResult, PerceptionResult
+from .protocol import DrivingResult, PerceptionResult, SIM_FORWARD_SPEED_MPS
 
 
 class Mode(str, Enum):
@@ -48,6 +48,7 @@ class MainConfig:
     cone_merge_steering_gain: float = 2.0
     cone_road_entry_clearance_m: float = 3.5
     cone_adaptive_enabled: bool = False
+    cone_use_simulator_dynamics: bool = False
     cone_lookahead_gain_sec: float = 0.35
     cone_lookahead_max_m: float = 10.0
     cone_lateral_accel_mps2: float = 3.0
@@ -61,14 +62,16 @@ class MainConfig:
     def __post_init__(self):
         if self.initial_drive_mode not in ('cone', 'lane'):
             raise ValueError('initial_drive_mode must be cone or lane')
-        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled)):
+        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled,self.cone_use_simulator_dynamics)):
             raise ValueError('require_start_signal and cone_test_mode must be boolean')
         if self.cone_input_mode not in ('legacy','observations'):
             raise ValueError('cone_input_mode must be legacy or observations')
         if self.cone_test_mode and self.cone_input_mode!='observations':
             raise ValueError('Cone test requires observation input')
+        if self.cone_adaptive_enabled and self.cone_use_simulator_dynamics:
+            raise ValueError('Choose adaptive speed planning or simulator dynamics, not both')
         for name in self.__dataclass_fields__:
-            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled'):
+            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled','cone_use_simulator_dynamics'):
                 continue
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -86,7 +89,7 @@ class MainConfig:
                 raise ValueError(f'{name} must be positive')
         if self.curve_speed_reduction > 1 or self.min_confidence > 1:
             raise ValueError('curve_speed_reduction and min_confidence must be <= 1')
-        if self.cone_adaptive_enabled and self.cone_lookahead_max_m < self.cone_lookahead_m:
+        if (self.cone_adaptive_enabled or self.cone_use_simulator_dynamics) and self.cone_lookahead_max_m < self.cone_lookahead_m:
             raise ValueError('Adaptive maximum lookahead must cover the base lookahead')
         if (not 0 < self.cone_full_speed_confidence <= 1
                 or self.cone_adaptive_enabled and self.cone_full_speed_confidence <= self.min_confidence):
@@ -207,7 +210,10 @@ class DecisionEngine:
                       else self.config.lane_speed_mps)
         steering = max(-100.0, min(100.0, driving.steering_command))
         speed = min(base_speed, self.config.max_speed_mps)
-        speed *= 1.0 - self.config.curve_speed_reduction * abs(steering) / 100.0
+        if self.route_mode == Mode.CONE and self.config.cone_use_simulator_dynamics:
+            speed = SIM_FORWARD_SPEED_MPS
+        else:
+            speed *= 1.0 - self.config.curve_speed_reduction * abs(steering) / 100.0
         for limit in (driving.speed_limit_mps, perception.speed_limit_mps):
             if limit is not None:
                 speed = min(speed, limit)
@@ -228,6 +234,10 @@ class CommandLimiter:
                 or not math.isfinite(speed) or not math.isfinite(steering)):
             self.speed = self.steering = 0.0
             return 0.0, 0.0
+        if decision.mode == Mode.CONE and self.config.cone_use_simulator_dynamics:
+            self.speed = min(speed, SIM_FORWARD_SPEED_MPS)
+            self.steering = max(-100.0, min(100.0, steering))
+            return self.speed, self.steering
         self.speed = min(speed, self.config.max_speed_mps,
                          self.speed + self.config.max_acceleration_mps2 * dt)
         step = self.config.max_steering_rate_per_sec * dt
