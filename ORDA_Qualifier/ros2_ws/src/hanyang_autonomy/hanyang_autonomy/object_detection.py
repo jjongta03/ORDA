@@ -11,6 +11,7 @@ from std_msgs.msg import String
 from ultralytics import YOLO
 
 from .light_color import classify_traffic_light
+from .vehicle_color import is_blue_vehicle
 
 CLASSES = ('person', 'vehicle', 'traffic_light', 'finish_line', 'barrier_closed', 'barrier_open')
 
@@ -47,7 +48,8 @@ class ObjectDetection(Node):
                 box = [x1, y1, x2, y2]
                 color = classify_traffic_light(frame, box) if label == 'traffic_light' else None
                 objects.append(dict(label=label, confidence=confidence, xyxy=box,
-                                    signal_color=color))
+                                    signal_color=color,
+                                    first_car=label == 'vehicle' and is_blue_vehicle(frame, box)))
         except Exception as exc:
             self.get_logger().error(f'Object detection failed: {exc}', throttle_duration_sec=2.0)
             objects = []
