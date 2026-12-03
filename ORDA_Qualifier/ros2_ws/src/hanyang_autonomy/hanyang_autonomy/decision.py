@@ -20,6 +20,7 @@ class MainConfig:
     control_rate_hz: float = 20.0
     initial_drive_mode: str = 'lane'
     require_start_signal: bool = True
+    perception_source: str = 'detections'
     lane_speed_mps: float = 1.0
     cone_speed_mps: float = 0.6
     max_speed_mps: float = 1.5
@@ -31,14 +32,26 @@ class MainConfig:
     future_stamp_tolerance_sec: float = 0.1
     max_acceleration_mps2: float = 0.5
     max_steering_rate_per_sec: float = 180.0
+    traffic_slow_height_ratio: float = 0.12
+    traffic_target_height_ratio: float = 0.238994
+    traffic_brake_lead_ratio: float = 0.0
+    traffic_approach_speed_mps: float = 0.5
+    traffic_creep_speed_mps: float = 0.15
+    traffic_green_hold_sec: float = 0.3
+    traffic_min_confidence: float = 0.5
+    traffic_roi_left: float = 0.15
+    traffic_roi_right: float = 0.90
+    traffic_roi_bottom: float = 0.65
 
     def __post_init__(self):
         if self.initial_drive_mode not in ('cone', 'lane'):
             raise ValueError('initial_drive_mode must be cone or lane')
         if type(self.require_start_signal) is not bool:
             raise ValueError('require_start_signal must be boolean')
+        if self.perception_source not in ('detections', 'legacy'):
+            raise ValueError('perception_source must be detections or legacy')
         for name in self.__dataclass_fields__:
-            if name in ('initial_drive_mode', 'require_start_signal'):
+            if name in ('initial_drive_mode', 'require_start_signal', 'perception_source'):
                 continue
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -50,6 +63,15 @@ class MainConfig:
                 raise ValueError(f'{name} must be positive')
         if self.curve_speed_reduction > 1 or self.min_confidence > 1:
             raise ValueError('curve_speed_reduction and min_confidence must be <= 1')
+        stop_ratio = self.traffic_target_height_ratio - self.traffic_brake_lead_ratio
+        if not 0 < self.traffic_slow_height_ratio < stop_ratio <= self.traffic_target_height_ratio <= 1:
+            raise ValueError('Traffic ratios require 0 < slow < target - brake_lead <= target <= 1')
+        if not 0 < self.traffic_creep_speed_mps <= self.traffic_approach_speed_mps:
+            raise ValueError('Traffic speed requires 0 < creep <= approach')
+        if self.traffic_green_hold_sec <= 0 or self.traffic_min_confidence > 1:
+            raise ValueError('Invalid traffic confirmation settings')
+        if not 0 <= self.traffic_roi_left < self.traffic_roi_right <= 1 or not 0 < self.traffic_roi_bottom <= 1:
+            raise ValueError('Traffic ROI must be inside the image')
 
 
 @dataclass(frozen=True)

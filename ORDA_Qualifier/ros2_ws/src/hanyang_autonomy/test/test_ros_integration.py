@@ -35,11 +35,11 @@ class RosIntegrationTest(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory(prefix='orda-main-test-') as temp:
                 params = Path(temp) / 'params.yaml'
-                params.write_text('hanyang_autonomy:\n  ros__parameters:\n    lane_speed_mps: 0.7\n')
+                params.write_text('hanyang_autonomy:\n  ros__parameters:\n    lane_speed_mps: 0.7\n    perception_source: legacy\n')
                 with (Path(temp) / 'launch.log').open('w+') as log:
                     process = subprocess.Popen(
                         ['ros2', 'launch', 'hanyang_autonomy', 'participant.launch.py',
-                         f'params_file:={params}'], stdout=log, stderr=subprocess.STDOUT,
+                         f'params_file:={params}', 'run_object_detection:=false'], stdout=log, stderr=subprocess.STDOUT,
                         start_new_session=True)
                     try:
                         pubs = {

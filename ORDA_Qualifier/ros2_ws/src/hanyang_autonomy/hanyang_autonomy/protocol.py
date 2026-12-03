@@ -6,6 +6,7 @@ LANE_TOPIC = '/autonomy/lane/result'
 CONE_TOPIC = '/autonomy/cone/result'
 PERCEPTION_TOPIC = '/autonomy/perception/result'
 STATUS_TOPIC = '/autonomy/main/status'
+DETECTIONS_TOPIC = '/autonomy/perception/detections'
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,23 @@ class PerceptionResult:
     finish_confirmed: bool = False
 
 
+@dataclass(frozen=True)
+class DetectedObject:
+    label: str
+    confidence: float
+    xyxy: tuple[float, float, float, float]
+    signal_color: str | None = None
+
+
+@dataclass(frozen=True)
+class DetectionFrame:
+    stamp_ns: int
+    valid: bool
+    image_width: int
+    image_height: int
+    objects: tuple[DetectedObject, ...]
+
+
 def _number(value, name, low, high=math.inf):
     if (type(value) not in (int, float) or not math.isfinite(value)
             or not low <= value <= high):
@@ -46,9 +64,9 @@ def _boolean(data, name, default=None):
     return value
 
 
-def _load(payload):
-    if len(payload) > 4096:
-        raise ValueError('Result exceeds 4096 characters')
+def _load(payload, max_length=4096):
+    if len(payload) > max_length:
+        raise ValueError(f'Result exceeds {max_length} characters')
     try:
         data = json.loads(payload)
     except RecursionError:
@@ -102,6 +120,34 @@ def decode_perception_result(payload):
         barrier_in_path=_boolean(data, 'barrier_in_path', False),
         finish_confirmed=_boolean(data, 'finish_confirmed', False),
     )
+
+
+def decode_detection_frame(payload):
+    data, stamp_ns, _ = _load(payload, max_length=65536)
+    width, height = data.get('image_width'), data.get('image_height')
+    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+        raise ValueError('image_width and image_height must be positive integers')
+    objects = data.get('objects')
+    if not isinstance(objects, list) or len(objects) > 256:
+        raise ValueError('objects must be a list with at most 256 entries')
+    decoded = []
+    for obj in objects:
+        if not isinstance(obj, dict) or not isinstance(obj.get('label'), str):
+            raise ValueError('Invalid detected object')
+        box = obj.get('xyxy')
+        if not isinstance(box, list) or len(box) != 4:
+            raise ValueError('xyxy must contain four coordinates')
+        box = tuple(_number(value, 'xyxy', 0, width if i % 2 == 0 else height)
+                    for i, value in enumerate(box))
+        if box[0] >= box[2] or box[1] >= box[3]:
+            raise ValueError('xyxy must have positive width and height')
+        color = obj.get('signal_color')
+        if color is not None and color not in ('none', 'unknown', 'red', 'yellow', 'green'):
+            raise ValueError('Invalid signal_color')
+        decoded.append(DetectedObject(
+            obj['label'], _number(obj.get('confidence'), 'confidence', 0, 1), box, color,
+        ))
+    return DetectionFrame(stamp_ns, _boolean(data, 'valid'), width, height, tuple(decoded))
 
 
 def encode_result(result):

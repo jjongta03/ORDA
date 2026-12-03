@@ -1,4 +1,4 @@
-from dataclasses import fields
+from dataclasses import asdict, fields
 import json
 import math
 import time
@@ -13,9 +13,10 @@ from orda_interfaces.msg import OrdaDriveCommand
 
 from .decision import CommandLimiter, DecisionEngine, MainConfig
 from .protocol import (
-    CONE_TOPIC, LANE_TOPIC, PERCEPTION_TOPIC, STATUS_TOPIC,
-    decode_driving_result, decode_perception_result,
+    CONE_TOPIC, DETECTIONS_TOPIC, LANE_TOPIC, PERCEPTION_TOPIC, STATUS_TOPIC,
+    decode_detection_frame, decode_driving_result, decode_perception_result,
 )
+from .traffic import TrafficController, interpret_detections
 
 
 class HanyangAutonomy(Node):
@@ -37,6 +38,7 @@ class HanyangAutonomy(Node):
         self.config = MainConfig(**values)
         self.engine = DecisionEngine(self.config)
         self.limiter = CommandLimiter(self.config)
+        self.traffic = TrafficController(self.config)
         self.sensor_stamp = None
         self.sensor_stamp_ns = None
         self.sensor_received = {'camera': None, 'scan': None, 'speed': None}
@@ -55,6 +57,7 @@ class HanyangAutonomy(Node):
                                  lambda msg: self.on_result('cone', msg), qos_profile_sensor_data)
         self.create_subscription(String, PERCEPTION_TOPIC,
                                  lambda msg: self.on_result('perception', msg), qos_profile_sensor_data)
+        self.create_subscription(String, DETECTIONS_TOPIC, self.on_detections, qos_profile_sensor_data)
         self.publisher = self.create_publisher(OrdaDriveCommand, '/orda/vehicle/command', 1)
         self.status_publisher = self.create_publisher(String, STATUS_TOPIC, 1)
         self.create_timer(1.0 / self.config.control_rate_hz, self.tick)
@@ -84,6 +87,8 @@ class HanyangAutonomy(Node):
         self.sensor_received['speed'] = time.monotonic()
 
     def on_result(self, source, msg):
+        if source == 'perception' and self.config.perception_source != 'legacy':
+            return
         if self.sensor_stamp_ns is None:
             return
         now = time.monotonic()
@@ -92,9 +97,30 @@ class HanyangAutonomy(Node):
             self.engine.update(source, decoder(msg.data), now, self.sensor_stamp_ns)
         except (ValueError, TypeError, OverflowError) as error:
             self.engine.invalidate(source)
-            if now - self.last_warning.get(source, -math.inf) >= 1.0:
-                self.get_logger().warning(f'Invalid {source} result: {error}')
-                self.last_warning[source] = now
+            self.warn_invalid(source, error, now)
+
+    def on_detections(self, msg):
+        if self.config.perception_source != 'detections' or self.sensor_stamp_ns is None:
+            return
+        now = time.monotonic()
+        try:
+            frame = decode_detection_frame(msg.data)
+            if (frame.stamp_ns - self.sensor_stamp_ns) / 1e9 > self.config.future_stamp_tolerance_sec:
+                raise ValueError('Detection stamp is ahead of the latest sensor')
+            previous = self.engine.samples['perception']
+            if previous is not None and frame.stamp_ns <= previous.value.stamp_ns:
+                return
+            traffic = self.traffic.update(frame)
+            self.engine.update('perception', interpret_detections(frame, traffic), now, self.sensor_stamp_ns)
+        except (ValueError, TypeError, OverflowError) as error:
+            self.engine.invalidate('perception')
+            self.traffic.interrupt()
+            self.warn_invalid('detections', error, now)
+
+    def warn_invalid(self, source, error, now):
+        if now - self.last_warning.get(source, -math.inf) >= 1.0:
+            self.get_logger().warning(f'Invalid {source} result: {error}')
+            self.last_warning[source] = now
 
     def sensor_problem(self, now):
         for source, received in self.sensor_received.items():
@@ -131,6 +157,11 @@ class HanyangAutonomy(Node):
             'current_speed_mps': self.speed_mps,
             'target_speed_mps': speed,
             'steering_command': steering,
+            'perception_source': self.config.perception_source,
+            'traffic': asdict(self.traffic.decision) if self.config.perception_source == 'detections' else None,
+            'traffic_target_height_ratio': self.config.traffic_target_height_ratio,
+            'traffic_stop_command_ratio': (self.config.traffic_target_height_ratio
+                                           - self.config.traffic_brake_lead_ratio),
             'result_ages_sec': {
                 source: None if sample is None else now - sample.received_at
                 for source, sample in self.engine.samples.items()
