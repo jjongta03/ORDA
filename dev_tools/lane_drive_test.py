@@ -48,6 +48,10 @@ class LaneDriveTest(Node):
         self.last_ns = None
         self.paused = False
         self.rx_times = []          # 최근 2초 수신 시각 (실제 카메라 수신 주기 측정용)
+        self.log = None
+        if args.log:
+            self.log = open(args.log, 'w', buffering=1)
+            self.log.write('wall_s,stamp_s,speed,target,valid,conf,n_dash,a,b,c,lookahead,err,psi,kappa,steer,cam_hz,max_gap\n')
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, LATEST_ONLY)
         self.pub = self.create_publisher(OrdaDriveCommand, '/orda/vehicle/command', 1)
@@ -91,6 +95,16 @@ class LaneDriveTest(Node):
                 target = min(target, ctrl.speed_limit_mps)
             steer = ctrl.steering_command
         self.send(msg.header.stamp, target, steer)
+        if self.log is not None:
+            t = self.rx_times
+            hz = (len(t) - 1) / (t[-1] - t[0]) if len(t) > 1 and t[-1] > t[0] else 0.0
+            c = ctrl
+            self.log.write(
+                f'{time.time():.3f},{ns / 1e9:.3f},{self.speed:.2f},{target:.2f},{int(fit.valid)},{fit.confidence:.3f},'
+                f'{fit.n_dashes},{fit.a:.3f},{fit.b:.4f},{fit.c:.5f},'
+                f'{c.lookahead_m if c else float("nan"):.2f},{c.lateral_error_m if c else float("nan"):.3f},'
+                f'{c.heading_rad if c else float("nan"):.4f},{c.curvature if c else float("nan"):.5f},'
+                f'{steer:.1f},{hz:.1f},{self.rx_stats(gap_only=True):.3f}\n')
 
         if self.args.verbose:
             e = f'{ctrl.lateral_error_m:+.2f}' if ctrl else '  -  '
@@ -149,7 +163,11 @@ def main():
     p.add_argument('--min-conf', type=float, default=0.5, help='이 신뢰도 미만이면 정지')
     p.add_argument('--show', action='store_true', help='디버그 창 표시 (WSLg 필요)')
     p.add_argument('--verbose', action='store_true', help='터미널에 조향 로그 출력')
+    p.add_argument('--log', default='', help='프레임별 기록 CSV 경로 (예: ~/runs/v15.csv)')
     args = p.parse_args()
+    if args.log:
+        args.log = os.path.expanduser(args.log)
+        os.makedirs(os.path.dirname(args.log) or '.', exist_ok=True)
 
     rclpy.init()
     node = LaneDriveTest(args)
@@ -164,6 +182,8 @@ def main():
         except Exception:
             pass
         cv2.destroyAllWindows()
+        if node.log is not None:
+            node.log.close()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
