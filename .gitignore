@@ -9,3 +9,5 @@ __pycache__/
 *.mcap
 *.db3
 *.zip
+/.local_deps/
+/.avoidance_debug/

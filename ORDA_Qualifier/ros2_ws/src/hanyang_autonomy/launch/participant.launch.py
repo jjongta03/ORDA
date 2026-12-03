@@ -14,4 +14,7 @@ def generate_launch_description():
         Node(package='hanyang_autonomy', executable='autonomy',
              name='hanyang_autonomy', output='screen',
              parameters=[LaunchConfiguration('params_file')]),
+        Node(package='hanyang_autonomy', executable='lane',
+             name='lane_node', output='screen',
+             parameters=[LaunchConfiguration('params_file')]),
     ])
