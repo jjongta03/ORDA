@@ -40,23 +40,35 @@ class MainConfig:
     cone_exit_enabled: bool = True
     cone_exit_min_distance_m: float = 6.0
     cone_tail_speed_mps: float = 0.35
+    cone_merge_speed_mps: float = 0.35
+    cone_handoff_speed_mps: float = 0.35
     cone_tail_max_distance_m: float = 8.0
     cone_merge_max_distance_m: float = 24.0
     cone_merge_timeout_sec: float = 90.0
     cone_merge_steering_gain: float = 2.0
     cone_road_entry_clearance_m: float = 3.5
+    cone_adaptive_enabled: bool = False
+    cone_lookahead_gain_sec: float = 0.35
+    cone_lookahead_max_m: float = 10.0
+    cone_lateral_accel_mps2: float = 3.0
+    cone_braking_mps2: float = 6.0
+    cone_reaction_time_sec: float = 0.2
+    cone_horizon_margin_m: float = 1.5
+    cone_vehicle_half_width_m: float = 0.6
+    cone_boundary_margin_m: float = 0.4
+    cone_full_speed_confidence: float = 0.8
 
     def __post_init__(self):
         if self.initial_drive_mode not in ('cone', 'lane'):
             raise ValueError('initial_drive_mode must be cone or lane')
-        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled)):
+        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled)):
             raise ValueError('require_start_signal and cone_test_mode must be boolean')
         if self.cone_input_mode not in ('legacy','observations'):
             raise ValueError('cone_input_mode must be legacy or observations')
         if self.cone_test_mode and self.cone_input_mode!='observations':
             raise ValueError('Cone test requires observation input')
         for name in self.__dataclass_fields__:
-            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled'):
+            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled'):
                 continue
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -65,12 +77,22 @@ class MainConfig:
                      'result_timeout_sec', 'result_max_sensor_age_sec',
                      'max_acceleration_mps2', 'max_steering_rate_per_sec','cone_lookahead_m',
                      'cone_wheelbase_m','cone_max_wheel_angle_rad','cone_test_stop_distance_m',
-                     'cone_tail_speed_mps','cone_tail_max_distance_m','cone_merge_max_distance_m','cone_merge_timeout_sec',
-                     'cone_merge_steering_gain','cone_road_entry_clearance_m'):
+                     'cone_tail_speed_mps','cone_merge_speed_mps','cone_handoff_speed_mps',
+                     'cone_tail_max_distance_m','cone_merge_max_distance_m','cone_merge_timeout_sec',
+                     'cone_merge_steering_gain','cone_road_entry_clearance_m',
+                     'cone_lookahead_max_m','cone_lateral_accel_mps2','cone_braking_mps2',
+                     'cone_reaction_time_sec','cone_vehicle_half_width_m'):
             if getattr(self, name) == 0:
                 raise ValueError(f'{name} must be positive')
         if self.curve_speed_reduction > 1 or self.min_confidence > 1:
             raise ValueError('curve_speed_reduction and min_confidence must be <= 1')
+        if self.cone_adaptive_enabled and self.cone_lookahead_max_m < self.cone_lookahead_m:
+            raise ValueError('Adaptive maximum lookahead must cover the base lookahead')
+        if (not 0 < self.cone_full_speed_confidence <= 1
+                or self.cone_adaptive_enabled and self.cone_full_speed_confidence <= self.min_confidence):
+            raise ValueError('Full-speed confidence must exceed minimum confidence and be <= 1')
+        if self.cone_braking_mps2 > 20.0:
+            raise ValueError('Planned braking must not exceed official 20 m/s^2')
 
 
 @dataclass(frozen=True)

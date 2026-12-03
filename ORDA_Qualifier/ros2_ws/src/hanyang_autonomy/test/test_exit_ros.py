@@ -80,6 +80,16 @@ class ExitRosTests(unittest.TestCase):
                 pump(.4,full=False,aligned=True,lane_valid=False)
                 self.assertEqual(commands[-1].target_speed_mps,0.)
                 self.assertEqual(statuses[-1]['reason'],'lane_invalid')
+                future=client.call_async(SetBool.Request(data=False))
+                rclpy.spin_until_future_complete(n,future,timeout_sec=2)
+                pump(.4,full=True)
+                future=client.call_async(SetBool.Request(data=True))
+                rclpy.spin_until_future_complete(n,future,timeout_sec=2)
+                self.assertTrue(future.result().success,future.result().message)
+                pump(.4,full=True)
+                self.assertFalse(statuses[-1]['cone_completed'])
+                self.assertEqual(statuses[-1]['route_mode'],'CONE')
+                self.assertEqual(statuses[-1]['cone_phase'],'TRACK')
             finally:
                 if child.poll() is None:
                     os.killpg(child.pid,signal.SIGINT)

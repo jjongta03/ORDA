@@ -1,4 +1,4 @@
-from dataclasses import fields
+from dataclasses import asdict, fields
 import json
 import math
 import time
@@ -6,7 +6,7 @@ import time
 import rclpy
 from rcl_interfaces.msg import ParameterDescriptor, ParameterType
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image, LaserScan
 from std_msgs.msg import Float32, String
 from std_srvs.srv import SetBool
@@ -58,7 +58,9 @@ class HanyangAutonomy(Node):
         self.sequence = 0
         self.last_state = None
         self.last_warning = {}
-        self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, qos_profile_sensor_data)
+        camera_qos=(QoSProfile(depth=1,reliability=ReliabilityPolicy.RELIABLE)
+                    if self.config.cone_adaptive_enabled else qos_profile_sensor_data)
+        self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, camera_qos)
         self.create_subscription(LaserScan, '/orda/scan', self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
 
@@ -104,7 +106,7 @@ class HanyangAutonomy(Node):
         try:
             if self.cone_controller.update(msg.data,now,self.sensor_stamp_ns):
                 self.cone_transition.observe(self.cone_controller.measurement,now,self.speed_mps,self.limiter.steering)
-                result=self.cone_controller.driving_result(now,self.sensor_stamp_ns)
+                result=self.cone_controller.driving_result(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
                 self.engine.update('cone',result,now,self.sensor_stamp_ns)
         except (ValueError,TypeError,OverflowError) as error:
             self.cone_controller.invalidate()
@@ -123,7 +125,7 @@ class HanyangAutonomy(Node):
             self.cone_transition.road_streak=self.cone_transition.aligned_streak=0
 
     def update_cone_control(self,now):
-        self.cone_driving=self.cone_controller.driving_result(now,self.sensor_stamp_ns)
+        self.cone_driving=self.cone_controller.driving_result(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
         if not self.config.cone_exit_enabled:return
         route=self.cone_transition
         enabled=self.cone_test_armed if self.config.cone_test_mode else self.engine.route_mode==Mode.CONE
@@ -134,7 +136,7 @@ class HanyangAutonomy(Node):
         if self.sensor_problem(now):
             route.last_tick=now
             return
-        result=route.step(now,self.sensor_stamp_ns,self.speed_mps)
+        result=route.step(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
         if result is not None:self.cone_driving=result
         elif route.phase in ('TAIL','MERGE') or route.failed:
             from .protocol import DrivingResult
@@ -177,6 +179,8 @@ class HanyangAutonomy(Node):
         response.message=problem or 'Low-speed cone test armed'
         if not problem:
             self.cone_test_armed=True
+            self.engine.route_mode=Mode.CONE
+            self.engine.cone_completed=False
             self.cone_transition.activate(now)
             self.cone_lost_since=None
             self.setup_command=None
@@ -216,11 +220,11 @@ class HanyangAutonomy(Node):
                 self.cone_transition.disarm()
             return Decision(Mode.SAFE_STOP,reason=problem)
         self.cone_lost_since=None
-        driving=driving or self.cone_controller.driving_result(now,self.sensor_stamp_ns)
+        driving=driving or self.cone_controller.driving_result(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
         speed=min(self.config.cone_speed_mps,self.config.max_speed_mps)
         speed*=1-self.config.curve_speed_reduction*abs(driving.steering_command)/100
         if driving.speed_limit_mps is not None:speed=min(speed,driving.speed_limit_mps)
-        if abs(self.speed_mps)>max(1.5,self.config.cone_speed_mps+0.5):
+        if abs(self.speed_mps)>max(1.5,min(self.config.cone_speed_mps,self.config.max_speed_mps)+0.5):
             self.cone_test_armed=False
             return Decision(Mode.SAFE_STOP,reason='cone_test_overspeed')
         reason=(self.cone_transition.reason if self.cone_transition.phase in ('TAIL','MERGE')
@@ -285,6 +289,8 @@ class HanyangAutonomy(Node):
             'cone_valid_streak': self.cone_controller.consecutive_valid,
             'cone_phase': self.cone_transition.phase,
             'cone_distance_m': self.cone_transition.distance,
+            'cone_speed_plan': (asdict(self.cone_controller.speed_plan)
+                                if self.cone_controller.speed_plan else None),
             'cone_transition_reason': self.cone_transition.reason,
             'road_valid_streak': self.cone_transition.road_streak,
             'lane_aligned_streak': self.cone_transition.aligned_streak,

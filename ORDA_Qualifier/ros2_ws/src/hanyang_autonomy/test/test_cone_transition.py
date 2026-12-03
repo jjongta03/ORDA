@@ -1,4 +1,5 @@
 import json,math,unittest
+from types import SimpleNamespace
 from dataclasses import replace
 from hanyang_autonomy.cone_control import ConeMeasurement
 from hanyang_autonomy.cone_transition import ConeTransition,merge_steering
@@ -12,6 +13,45 @@ def measurement(stamp,full=False,pair=PAIR,scan_valid=True):
 
 class ConeTransitionTests(unittest.TestCase):
     def setUp(self):self.route=ConeTransition(MainConfig(cone_input_mode='observations'))
+    def test_new_activation_clears_previous_handoff_without_reusing_completion(self):
+        self.route.observe(measurement(10**9,True),1.,0.,0.)
+        self.route.phase='HANDOFF';self.route.completed=True
+        self.route.entry_distance=4.;self.route.merge_distance=8.
+        self.route.disarm();self.route.activate(2.)
+        self.assertEqual(self.route.phase,'TRACK')
+        self.assertFalse(self.route.completed)
+        self.assertEqual(self.route.merge_distance,0.)
+        self.assertIsNone(self.route.entry_distance)
+        self.assertIsNone(self.route.step(2.,10**9,0.))
+    def adaptive_merge(self):
+        route=ConeTransition(MainConfig(cone_input_mode='observations',cone_adaptive_enabled=True,
+                                       cone_tail_speed_mps=1.,cone_merge_speed_mps=1.))
+        route.observe(measurement(10**9,True),1.,0.,0.)
+        route.activate(1.)
+        route.phase='MERGE';route.merge_at=1.
+        route.road=RoadObservation(10**9,True,.9,(8.,0.),(0.,1.),0.,False)
+        return route,SimpleNamespace(ranges=[float('inf')]*121,angle_min=-math.pi/2,
+                                     angle_increment=math.pi/120,range_min=.15,range_max=35.)
+    def test_adaptive_exit_can_exceed_old_cap_with_fresh_clear_measurements(self):
+        route,scan=self.adaptive_merge()
+        self.assertEqual(route.exit_speed_limit(0.,1.,1.,10**9,scan),1.)
+        self.assertEqual(route.exit_speed_limit(0.,1.,1.,10**9,None),0.)
+    def test_adaptive_exit_slows_near_handoff_and_stops_for_raw_obstacle(self):
+        route,scan=self.adaptive_merge()
+        route.entry_distance=0.;route.merge_distance=3.49
+        limit=route.exit_speed_limit(0.,1.,1.,10**9,scan)
+        self.assertGreaterEqual(limit,.35)
+        self.assertLess(limit,1.)
+        scan.ranges[60]=1.
+        self.assertEqual(route.exit_speed_limit(0.,1.,1.,10**9,scan),0.)
+    def test_adaptive_exit_curvature_and_visibility_bound_fast_request(self):
+        route,scan=self.adaptive_merge()
+        route.config=replace(route.config,cone_merge_speed_mps=8.)
+        limit=route.exit_speed_limit(100.,1.,1.,10**9,scan)
+        k=math.tan(.55)/2.5
+        self.assertLessEqual(limit**2*k,3.+1e-9)
+        route.road=replace(route.road,center=(1.,0.))
+        self.assertEqual(route.exit_speed_limit(0.,1.,1.,10**9,scan),0.)
     def road(self,now,aligned=False):
         stamp=round(now*1e9)
         value=RoadObservation(stamp,True,.9,(0.,-1.2) if aligned else (8.,0.),(1.,0.) if aligned else (0.,1.),1. if aligned else 0.,aligned)

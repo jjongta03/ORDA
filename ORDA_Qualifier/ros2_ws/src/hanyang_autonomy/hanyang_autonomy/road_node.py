@@ -3,7 +3,7 @@ import time
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 from .road_detection import ROAD_TOPIC,RoadDetector,road_payload
@@ -14,7 +14,10 @@ class RoadObserver(Node):
         self.publisher=self.create_publisher(String,ROAD_TOPIC,1)
         self.last_stamp=-1;self.last_processed=-1.
         self.detector=RoadDetector()
-        self.create_subscription(Image,'/orda/camera/front/image_raw',self.on_image,qos_profile_sensor_data)
+        # The official endpoint offers reliable images. Retain only the latest
+        # complete frame instead of losing large fragmented best-effort frames.
+        self.create_subscription(Image,'/orda/camera/front/image_raw',self.on_image,
+                                 QoSProfile(depth=1,reliability=ReliabilityPolicy.RELIABLE))
 
     def on_image(self,msg):
         stamp=msg.header.stamp.sec*10**9+msg.header.stamp.nanosec

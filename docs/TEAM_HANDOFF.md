@@ -8,6 +8,7 @@
 > 최신 연결과 시험 방법은 [라바콘 모듈 안내](CONE_MODULE.md), [주행 시험](CONE_LIVE_TEST.md)을 참고한다.
 > 최종 적용·완료 신호·후속 차선 연결·실행은 [라바콘 메인 인계](CONE_MAIN_HANDOFF.md),
 > 최신 실제 주행 결과는 [최종 실주행](FINAL_HANDOFF_TEST.md)을 우선 참고한다.
+> 2026-12-03 가변 속도 추가 및 최신 주행 결과는 [가변 속도·실주행](CONE_SPEED_TUNING.md)에 정리했다.
 
 ## 팀 공유용 메시지
 

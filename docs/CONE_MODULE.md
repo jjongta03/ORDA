@@ -1,5 +1,8 @@
 # 라바콘 관측 모듈
 
+2026-12-03 추가한 [가변 속도 제어·실주행](CONE_SPEED_TUNING.md)은 별도 고속 시험 프로필에서 사용한다.
+80km/h 상한으로 실제 최고 20.42km/h·16.05초 인계를 확인했으며 기존 저속 설정은 유지한다.
+
 ## 역할과 연결 상태
 
 2026-11-30에 확인한 Notion의 「메인 제어 및 파트 통합」 설계 초안을 기준으로,
@@ -39,6 +42,7 @@
 | `hanyang_autonomy/cone_detection.py` | ROS와 독립적인 검출·좌우 배치·통로 측정, 결과 JSON |
 | `hanyang_autonomy/cone_node.py` | 새 LiDAR 프레임을 받아 관측 결과 발행 |
 | `hanyang_autonomy/cone_control.py` | 메인 측 입력 검증, 유효시간 검사, 중심 경로 조향 계산 |
+| `hanyang_autonomy/cone_speed.py` | 가변 목표 거리·곡률·관측 거리·원본 LiDAR 기반 속도 상한 |
 | `hanyang_autonomy/cone_transition.py` | 통로 끝 추종·아스팔트 진입 확인·인계 |
 | `hanyang_autonomy/road_node.py` | 카메라 도로 진입 관측. 주행 결과 발행 없음 |
 | `config/cone_test.yaml` | 명시적으로 활성화하는 로컬 저속 주행 시험 설정 |

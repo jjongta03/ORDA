@@ -1,0 +1,27 @@
+# Experimental adaptive mode with the user-requested 80 km/h ceiling.
+# Curvature, measured horizon, raw obstacles and handoff braking still bind.
+hanyang_autonomy:
+  ros__parameters:
+    cone_input_mode: observations
+    cone_test_mode: true
+    initial_drive_mode: cone
+    require_start_signal: true
+    cone_adaptive_enabled: true
+    cone_speed_mps: 22.2222222222
+    max_speed_mps: 22.2222222222
+    max_acceleration_mps2: 2.0
+    curve_speed_reduction: 0.0
+    cone_lookahead_m: 4.0
+    cone_lookahead_gain_sec: 0.35
+    cone_lookahead_max_m: 10.0
+    cone_lateral_accel_mps2: 3.0
+    cone_braking_mps2: 6.0
+    cone_reaction_time_sec: 0.2
+    cone_horizon_margin_m: 1.5
+    cone_vehicle_half_width_m: 0.6
+    cone_boundary_margin_m: 0.4
+    cone_full_speed_confidence: 0.8
+    cone_tail_speed_mps: 22.2222222222
+    cone_merge_speed_mps: 22.2222222222
+    cone_handoff_speed_mps: 0.35
+    cone_merge_steering_gain: 2.0

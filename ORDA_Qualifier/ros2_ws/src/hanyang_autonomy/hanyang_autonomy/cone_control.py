@@ -4,6 +4,7 @@ import json
 import math
 
 from .protocol import DrivingResult
+from .cone_speed import plan_speed, pursuit_target, corridor_obstacle_distance
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,8 @@ class ConeMeasurement:
     scan_valid: bool = False
     candidates: tuple = ()
     boundaries: tuple = ()
+    gate_widths: tuple = ()
+    lidar_transform: tuple = (0.3, 0.0, 1.0)
 
 
 def decode_cone_observation(payload):
@@ -82,8 +85,15 @@ def decode_cone_observation(payload):
         lookup[ident]=(float(x),float(y));candidates.append((ident,float(x),float(y),float(q)))
     boundaries=tuple((lookup[g['left_id']],lookup[g['right_id']]) for g in gates
                      if g['left_id'] in lookup and g['right_id'] in lookup)
+    transform=data.get('sensor_transform',{})
+    if not isinstance(transform,dict):raise ValueError('Invalid sensor transform')
+    offsets=(transform.get('forward_offset_m',.3),transform.get('left_offset_m',0.),transform.get('angle_sign',1.))
+    if (any(type(v) not in (int,float) or not math.isfinite(v) for v in offsets)
+            or abs(offsets[0])>5 or abs(offsets[1])>5 or offsets[2] not in (-1.,1.)):
+        raise ValueError('Invalid sensor transform')
     return ConeMeasurement(sec*10**9+ns,usable,float(quality),tuple(centers),
-                           data['valid'],tuple(candidates),boundaries)
+                           data['valid'],tuple(candidates),boundaries,
+                           tuple(float(g['width_m']) for g in gates),offsets)
 
 
 def pursuit_command(centers,lookahead_m,wheelbase_m,max_wheel_angle_rad):
@@ -110,6 +120,7 @@ class MainConeController:
         self.received_at=None
         self.invalid=False
         self.consecutive_valid=0
+        self.speed_plan=None
 
     def update(self,payload,now,sensor_stamp_ns):
         value=decode_cone_observation(payload)
@@ -149,15 +160,25 @@ class MainConeController:
             return 'cone_observation_low_confidence'
         return ''
 
-    def driving_result(self,now,sensor_stamp_ns):
+    def driving_result(self,now,sensor_stamp_ns,speed_mps=0.0,scan=None):
         value=self.measurement
+        self.speed_plan=None
         if value is None:
             return None
         good=not self.problem(now,sensor_stamp_ns)
-        steering=pursuit_command(value.centers,self.config.cone_lookahead_m,
+        speed_limit=None
+        target_centers=value.centers
+        if good and self.config.cone_adaptive_enabled:
+            age=max(0.,now-self.received_at,(sensor_stamp_ns-value.stamp_ns)/1e9)
+            obstacle=corridor_obstacle_distance(scan,value.centers,
+                self.config.cone_vehicle_half_width_m+self.config.cone_boundary_margin_m,value.lidar_transform)
+            self.speed_plan=plan_speed(value,self.config,speed_mps,age,obstacle)
+            target_centers=(pursuit_target(value.centers,self.speed_plan.lookahead_m),)
+            speed_limit=self.speed_plan.speed_limit_mps
+        steering=pursuit_command(target_centers,self.config.cone_lookahead_m,
                                  self.config.cone_wheelbase_m,self.config.cone_max_wheel_angle_rad) if good else 0.
         return DrivingResult(value.stamp_ns,good,steering,value.confidence if good else 0.,
-                             active=good,completed=False)
+                             speed_limit_mps=speed_limit,active=good,completed=False)
 
 
 def front_clearance(scan):

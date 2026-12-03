@@ -7,6 +7,7 @@ import math
 from .cone_control import pursuit_command
 from .road_detection import decode_road,road_target
 from .protocol import DrivingResult
+from .cone_speed import braking_speed, corridor_obstacle_distance
 
 def midpoint(pair):return tuple((a+b)/2 for a,b in zip(*pair))
 
@@ -67,7 +68,13 @@ class ConeTransition:
     def activate(self,now):
         self.active=True;self.last_tick=now
         self.distance=self.tail_distance=self.merge_distance=0.
-        self.failed=False
+        self.failed=False;self.completed=False;self.phase='TRACK'
+        self.merge_at=None;self.entry_distance=None;self.road_direction=None
+        self.road_streak=self.aligned_streak=0;self.reason='cone_tracking'
+        self.full_seen=bool(self.measurement and self.measurement.valid and self.measurement.boundaries)
+        self.current_pair=self.full_seen
+        self.pair=self.measurement.boundaries[-1] if self.full_seen else None
+        if self.pair:self.heading=normal(self.pair)
 
     def disarm(self):
         self.active=False;self.last_tick=None
@@ -126,7 +133,38 @@ class ConeTransition:
                     and sensor_stamp_ns is not None
                     and -self.config.future_stamp_tolerance_sec<=(sensor_stamp_ns-self.road.stamp_ns)/1e9<=self.config.result_max_sensor_age_sec)
 
-    def step(self,now,sensor_stamp_ns,speed):
+    def exit_speed_limit(self,steering,speed,now,sensor_stamp_ns,scan=None):
+        c=self.config
+        if not c.cone_adaptive_enabled:return c.cone_tail_speed_mps
+        limit=c.cone_merge_speed_mps if self.phase=='MERGE' else c.cone_tail_speed_mps
+        curvature=math.tan(-steering*c.cone_max_wheel_angle_rad/100)/c.cone_wheelbase_m
+        if abs(curvature)>1e-6:
+            limit=min(limit,math.sqrt(c.cone_lateral_accel_mps2/abs(curvature)))
+        stamp=self.road.stamp_ns if self.phase=='MERGE' and self.road else self.measurement.stamp_ns
+        age=max(0.,(sensor_stamp_ns-stamp)/1e9)
+        reserve=c.cone_horizon_margin_m+max(0.,speed)*age
+        horizon=(math.hypot(*self.road.center) if self.phase=='MERGE' and self.road
+                 else max(0.,midpoint(self.pair)[0]) if self.pair else 0.)
+        limit=min(limit,braking_speed(horizon-reserve,0.,c.cone_braking_mps2,c.cone_reaction_time_sec))
+        # Check the commanded local arc against raw returns as well as the
+        # fresh cone/road observations. This is a stop bound, not a free-space map.
+        points=[]
+        for i in range(1,25):
+            s=min(12.,max(1.,horizon))*i/24
+            points.append((math.sin(curvature*s)/curvature,(1-math.cos(curvature*s))/curvature)
+                          if abs(curvature)>1e-6 else (s,0.))
+        transform=self.measurement.lidar_transform if self.measurement else (.3,0.,1.)
+        obstacle=corridor_obstacle_distance(scan,points,
+                    c.cone_vehicle_half_width_m+c.cone_boundary_margin_m,transform)
+        if math.isfinite(obstacle):
+            limit=min(limit,braking_speed(obstacle-reserve,0.,c.cone_braking_mps2,c.cone_reaction_time_sec))
+        if self.phase=='MERGE' and self.entry_distance is not None:
+            remaining=max(0.,c.cone_road_entry_clearance_m-(self.merge_distance-self.entry_distance))
+            limit=min(limit,max(c.cone_handoff_speed_mps,
+                braking_speed(remaining,c.cone_handoff_speed_mps,c.cone_braking_mps2,c.cone_reaction_time_sec)))
+        return limit
+
+    def step(self,now,sensor_stamp_ns,speed,scan=None):
         if not self.active or self.failed:return None
         dt=0. if self.last_tick is None else max(0.,min(.15,now-self.last_tick))
         self.last_tick=now;distance=max(0.,speed)*dt;self.distance+=distance
@@ -170,7 +208,7 @@ class ConeTransition:
             if steering is None:self.reason='cone_merge_target_behind';return None
             self.reason='cone_exit_merge'
             return DrivingResult(self.road.stamp_ns,True,steering,self.road.confidence,
-                                 speed_limit_mps=self.config.cone_tail_speed_mps,active=True)
+                                 speed_limit_mps=self.exit_speed_limit(steering,speed,now,sensor_stamp_ns,scan),active=True)
         value=self.measurement
         if (self.phase=='TAIL' and self.current_pair and self.pair_seen_at is not None
                 and now-self.pair_seen_at<=.3 and value is not None
@@ -184,6 +222,6 @@ class ConeTransition:
             steering=pursuit_command((target,),self.config.cone_lookahead_m,self.config.cone_wheelbase_m,self.config.cone_max_wheel_angle_rad)
             self.reason='cone_tail_fresh_pair'
             return DrivingResult(value.stamp_ns,True,steering,.65,
-                                 speed_limit_mps=self.config.cone_tail_speed_mps,active=True)
+                                 speed_limit_mps=self.exit_speed_limit(steering,speed,now,sensor_stamp_ns,scan),active=True)
         self.reason='cone_tracking' if value and value.valid else 'cone_corridor_missing'
         return None
