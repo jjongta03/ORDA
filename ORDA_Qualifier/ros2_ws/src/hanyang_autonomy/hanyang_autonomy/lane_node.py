@@ -20,7 +20,9 @@ from .protocol import LANE_TOPIC, DrivingResult, encode_result
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
 RESTART_JUMP_NS = 1_000_000_000   # 센서 시각이 1초 이상 되돌아가면 시뮬레이터 재시작으로 판단
-LATEST_ONLY = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
+# 카메라 1장 ≈ 690 KB 라 여러 조각으로 전송된다. best-effort 는 조각 하나만 빠져도 프레임을 버리므로
+# WSL 에서 이미지를 거의 못 받는 현상이 있었다. 연결 서버가 reliable 로 발행하므로 reliable + 최신 1장만 유지.
+LATEST_ONLY = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                          history=HistoryPolicy.KEEP_LAST)
 
 

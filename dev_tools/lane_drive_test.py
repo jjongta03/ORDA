@@ -32,7 +32,9 @@ sys.path.insert(0, os.path.abspath(PKG))
 from hanyang_autonomy.lane import ControllerConfig, LanePipeline, bev  # noqa: E402
 
 RESTART_JUMP_NS = 1_000_000_000   # 센서 시각이 1초 이상 되돌아가면 시뮬레이터 재시작으로 판단
-LATEST_ONLY = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST)
+def latest_only(reliable):
+    return QoSProfile(depth=1, history=HistoryPolicy.KEEP_LAST,
+                      reliability=ReliabilityPolicy.RELIABLE if reliable else ReliabilityPolicy.BEST_EFFORT)
 
 
 class LaneDriveTest(Node):
@@ -52,10 +54,26 @@ class LaneDriveTest(Node):
         if args.log:
             self.log = open(args.log, 'w', buffering=1)
             self.log.write('wall_s,stamp_s,speed,target,valid,conf,n_dash,a,b,c,lookahead,err,psi,kappa,steer,cam_hz,max_gap\n')
-        self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
-        self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, LATEST_ONLY)
+        qos = latest_only(not args.best_effort)
+        self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, qos)
+        self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos)
+        self.start_time = time.monotonic()
+        self.create_timer(1.0, self.watchdog)
         self.pub = self.create_publisher(OrdaDriveCommand, '/orda/vehicle/command', 1)
         self.get_logger().warning(f'DEV lane-only driving. speed={args.speed} m/s, {self.cfg}')
+
+    def watchdog(self):
+        """카메라가 안 들어오면 원인 확인 방법을 알려 준다."""
+        now = time.monotonic()
+        last = self.rx_times[-1] if self.rx_times else None
+        if last is None and now - self.start_time > 3.0:
+            self.get_logger().warning(
+                'no camera image yet. check: simulator shows ROS2 LINK ACTIVE / '
+                '`ros2 topic info -v /orda/camera/front/image_raw` lists lane_drive_test as subscriber',
+                throttle_duration_sec=5.0)
+        elif last is not None and now - last > 1.0:
+            self.get_logger().warning(f'camera stopped for {now - last:.1f} s (vehicle stops after 0.5 s without command)',
+                                      throttle_duration_sec=2.0)
 
     def on_speed(self, msg):
         if np.isfinite(msg.data):
@@ -163,6 +181,7 @@ def main():
     p.add_argument('--min-conf', type=float, default=0.5, help='이 신뢰도 미만이면 정지')
     p.add_argument('--show', action='store_true', help='디버그 창 표시 (WSLg 필요)')
     p.add_argument('--verbose', action='store_true', help='터미널에 조향 로그 출력')
+    p.add_argument('--best-effort', action='store_true', help='카메라를 best-effort 로 구독 (기본은 reliable)')
     p.add_argument('--log', default='', help='프레임별 기록 CSV 경로 (예: ~/runs/v15.csv)')
     args = p.parse_args()
     if args.log:
