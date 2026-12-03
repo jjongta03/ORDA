@@ -11,16 +11,8 @@ from std_msgs.msg import String
 from ultralytics import YOLO
 
 from .light_color import classify_traffic_light
-from .protocol import PERCEPTION_TOPIC, PerceptionResult, encode_result
 
 CLASSES = ('person', 'vehicle', 'traffic_light', 'finish_line', 'barrier_closed', 'barrier_open')
-
-
-def consensus(values):
-    states = set(values)
-    if len(states) == 1:
-        return states.pop()
-    return 'unknown' if states else 'none'
 
 
 class ObjectDetection(Node):
@@ -33,14 +25,13 @@ class ObjectDetection(Node):
         self.model = YOLO(str(path))
         if tuple(self.model.names[i] for i in range(len(self.model.names))) != CLASSES:
             raise ValueError('Expected the six ORDA classes in training order')
-        self.result = self.create_publisher(String, PERCEPTION_TOPIC, 1)
         self.details = self.create_publisher(String, '/autonomy/perception/detections', 1)
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.process, qos)
 
     def process(self, msg):
         stamp = msg.header.stamp
-        ns = stamp.sec * 1_000_000_000 + stamp.nanosec
+        valid = True
         objects = []
         try:
             if msg.encoding not in ('rgb8', 'bgr8') or msg.step < msg.width * 3:
@@ -57,18 +48,11 @@ class ObjectDetection(Node):
                 color = classify_traffic_light(frame, box) if label == 'traffic_light' else None
                 objects.append(dict(label=label, confidence=confidence, xyxy=box,
                                     signal_color=color))
-            signal = consensus(o['signal_color'] for o in objects if o['label'] == 'traffic_light')
-            barrier = consensus(o['label'][8:] for o in objects if o['label'].startswith('barrier_'))
-            # Path association is pending. Hold for visible people/vehicles in this first version.
-            stop = any(o['label'] in ('person', 'vehicle') for o in objects)
-            result = PerceptionResult(ns, True, not stop and signal in ('none', 'green'),
-                                      stop, signal, barrier_state=barrier)
         except Exception as exc:
             self.get_logger().error(f'Object detection failed: {exc}', throttle_duration_sec=2.0)
             objects = []
-            result = PerceptionResult(ns, False, False, True, 'unknown')
-        self.result.publish(String(data=encode_result(result)))
-        self.details.publish(String(data=json.dumps(dict(schema_version=1, valid=result.valid,
+            valid = False
+        self.details.publish(String(data=json.dumps(dict(schema_version=1, valid=valid,
             stamp=dict(sec=stamp.sec, nanosec=stamp.nanosec), frame_id=msg.header.frame_id,
             image_width=msg.width, image_height=msg.height,
             objects=objects), allow_nan=False)))
