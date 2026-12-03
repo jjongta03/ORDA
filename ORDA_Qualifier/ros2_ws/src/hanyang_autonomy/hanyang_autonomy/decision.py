@@ -108,7 +108,7 @@ class DecisionEngine:
             return f'{source}_low_confidence'
         return ''
 
-    def decide(self, now, sensor_stamp_ns, sensor_problem=''):
+    def decide(self, now, sensor_stamp_ns, sensor_problem='', traffic=None):
         if self.finished:
             return Decision(Mode.FINISHED, reason='arrival_confirmed')
         if sensor_problem or sensor_stamp_ns is None:
@@ -118,9 +118,14 @@ class DecisionEngine:
             return Decision(Mode.SAFE_STOP, reason=problem)
         perception = self.samples['perception'].value
 
-        if perception.traffic_signal in ('red', 'yellow', 'unknown'):
+        if traffic is None:
+            if perception.traffic_signal in ('red', 'yellow', 'unknown'):
+                self.signal_wait = True
+            elif perception.traffic_signal == 'green':
+                self.signal_wait = False
+        elif traffic.hold:
             self.signal_wait = True
-        elif perception.traffic_signal == 'green':
+        elif traffic.phase == 'GREEN' or traffic.color != 'green':
             self.signal_wait = False
         if perception.barrier_in_path and perception.barrier_state != 'open':
             self.barrier_wait = True
@@ -168,6 +173,8 @@ class DecisionEngine:
         for limit in (driving.speed_limit_mps, perception.speed_limit_mps):
             if limit is not None:
                 speed = min(speed, limit)
+        if traffic is not None and traffic.speed_limit_mps is not None:
+            speed = min(speed, traffic.speed_limit_mps)
         return Decision(self.route_mode, speed, steering, f'{source}_selected')
 
 
