@@ -3,7 +3,6 @@ hanyang_autonomy:
     control_rate_hz: 20.0
     initial_drive_mode: lane
     require_start_signal: true
-    perception_source: detections
 
     lane_speed_mps: 1.0
     cone_speed_mps: 0.6
@@ -17,14 +16,3 @@ hanyang_autonomy:
     future_stamp_tolerance_sec: 0.1
     max_acceleration_mps2: 0.5
     max_steering_rate_per_sec: 180.0
-
-    traffic_slow_height_ratio: 0.12
-    traffic_target_height_ratio: 0.238994
-    traffic_brake_lead_ratio: 0.0
-    traffic_approach_speed_mps: 0.5
-    traffic_creep_speed_mps: 0.15
-    traffic_green_hold_sec: 0.3
-    traffic_min_confidence: 0.5
-    traffic_roi_left: 0.15
-    traffic_roi_right: 0.90
-    traffic_roi_bottom: 0.65
