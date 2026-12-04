@@ -138,10 +138,8 @@ class AvoidancePlanner:
             else:
                 # Brake towards standoff_m behind it until it is confirmed and bypassed.
                 self.hold_limit = self.brake_limit(obstacle[2])
-                # Beyond detection_max_m the lane fit is extrapolated and LiDAR is sparse:
-                # brake only; confirm and plan once it is within the accurate range.
-                if obstacle[2] > c.detection_max_m or not (
-                        vehicle_confirmed or (vehicle_check is not None and vehicle_check(obstacle))):
+                # Confirmation may come from far away; planning waits for the accurate range below.
+                if not (vehicle_confirmed or (vehicle_check is not None and vehicle_check(obstacle))):
                     self.confirm, self.last_candidate = 0, None
                     self.unclassified_stop = True
                     self.clear_scans = 0
@@ -153,8 +151,10 @@ class AvoidancePlanner:
                 else:
                     self.confirm = 1
                 self.last_candidate = center
-                if self.confirm < c.confirm_scans:
-                    return AvoidDecision(False, 0.0, self.hold_limit)   # still confirming
+                # Still confirming, or beyond detection_max_m where the lane fit is extrapolated and
+                # LiDAR is sparse: brake only, plan the bypass from a near measurement.
+                if self.confirm < c.confirm_scans or obstacle[2] > c.detection_max_m:
+                    return AvoidDecision(False, 0.0, self.hold_limit)
                 if self.confirm >= c.confirm_scans:
                     candidates = [obstacle[0] - half - 0.05, obstacle[1] + half + 0.05]
                     feasible = []

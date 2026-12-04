@@ -45,7 +45,7 @@ class VehicleConfirmTest(unittest.TestCase):
                                           {'label': 'vehicle', 'confidence': 0.9, 'xyxy': [5, 6, 7, 8]},
                                           {'label': 'vehicle', 'confidence': 0.2, 'xyxy': [1, 2, 3, 4], 'first_car': True},
                                           {'label': 'person', 'confidence': 0.9, 'xyxy': [1, 2, 3, 4], 'first_car': True}]})
-        self.assertEqual(vehicle_boxes(payload, 0.5), (2_000_000_005, [(1.0, 2.0, 3.0, 4.0)]))
+        self.assertEqual(vehicle_boxes(payload, 0.5), (2_000_000_005, [(1.0, 2.0, 3.0, 4.0)], 3))
         self.assertIsNone(vehicle_boxes(payload.replace('"valid": true', '"valid": false'), 0.5))
 
     def test_lidar_target_in_blue_box_is_confirmed(self):
@@ -69,6 +69,18 @@ class VehicleConfirmTest(unittest.TestCase):
 
     def test_stale_detection_is_not_used(self):
         self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, det_offset=-0.5))
+
+    def test_far_blue_matches_stay_with_the_track_up_close(self):
+        self.assertTrue(self.track(20.0, closing=2.0, speed=2.0, scans=2))     # seen blue far away
+        for i in range(2, 30):                                                 # camera stops classifying it
+            t = 10.0 + 0.1 * i
+            self.c.set_detections(round(t * 1e9), [])
+            self.assertTrue(self.c.check(obstacle(20.0 - 0.2 * i), round(t * 1e9), 2.0))
+
+    def test_different_object_starts_over(self):
+        self.assertTrue(self.track(20.0, closing=2.0, speed=2.0, scans=2))
+        self.c.set_detections(10_300_000_000, [])
+        self.assertFalse(self.c.check(obstacle(20.0, x=2.5), 10_300_000_000, 2.0))   # other lane object
 
     def test_single_scan_is_not_confirmed(self):
         self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, scans=1))

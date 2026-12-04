@@ -81,10 +81,11 @@ class LaneNode(Node):
                 f'remaining={self.avoid.remaining:.1f} extent={"-" if ext is None else f"{ext[0]:+.2f}..{ext[1]:+.2f}"}')
         self.last_avoid_state = state
         if state == 'NORMAL' and decision.speed_limit_mps is not None:
-            boxes = len(self.confirm.detections[1]) if self.confirm.detections else 0
+            _, blue, vehicles = self.confirm.detections or (None, [], 0)
             self.get_logger().info(
                 f'avoid hold limit={decision.speed_limit_mps:.1f} reach={self.avoid.reach:.1f} '
-                f'confirm={self.avoid.confirm} blue_boxes={boxes} blue_match={self.confirm.last}',
+                f'confirm={self.avoid.confirm} vehicles={vehicles} blue_boxes={len(blue)} '
+                f'blue_match={self.confirm.last} track_blue={self.confirm.matches}',
                 throttle_duration_sec=0.5)
 
     def on_detections(self, msg):

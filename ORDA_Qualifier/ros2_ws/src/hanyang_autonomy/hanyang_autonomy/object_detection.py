@@ -27,7 +27,8 @@ class ObjectDetection(Node):
         if tuple(self.model.names[i] for i in range(len(self.model.names))) != CLASSES:
             raise ValueError('Expected the six ORDA classes in training order')
         self.details = self.create_publisher(String, '/autonomy/perception/detections', 1)
-        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        # Best-effort drops the ~690 KB frames in WSL; the bridge publishes reliable.
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.process, qos)
 
     def process(self, msg):

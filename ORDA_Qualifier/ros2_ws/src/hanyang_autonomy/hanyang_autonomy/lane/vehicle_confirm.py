@@ -17,8 +17,9 @@ class ConfirmConfig:
     min_box_confidence: float = 0.5
     max_detection_age_sec: float = 0.3
     box_margin_px: float = 20.0
-    min_track_samples: int = 2
-    track_gate_m: float = 1.5
+    min_blue_matches: int = 2      # blue-box matches on one LiDAR track before it is the target
+    track_gate_x_m: float = 1.5    # lateral jump that means a different object
+    track_gate_z_m: float = 3.0    # far LiDAR returns are sparse; tolerate range jitter
     track_timeout_sec: float = 0.5
     clear_scans: int = 3
     band_margin_m: float = 0.3
@@ -27,19 +28,21 @@ class ConfirmConfig:
 
 
 def vehicle_boxes(payload, min_confidence):
-    """Parse /autonomy/perception/detections -> (stamp_ns, [xyxy]) of blue (first_car) vehicles, or None."""
+    """Parse /autonomy/perception/detections ->
+    (stamp_ns, [xyxy] of blue first_car vehicles, number of confident vehicles of any colour), or None."""
     data = json.loads(payload)
     if not isinstance(data, dict) or data.get('schema_version') != 1 or data.get('valid') is not True:
         return None
     stamp = data['stamp']
-    boxes = []
+    boxes, vehicles = [], 0
     for obj in data.get('objects', []):
-        if (isinstance(obj, dict) and obj.get('label') == 'vehicle' and obj.get('first_car') is True
+        if (isinstance(obj, dict) and obj.get('label') == 'vehicle'
                 and type(obj.get('confidence')) in (int, float) and obj['confidence'] >= min_confidence):
+            vehicles += 1
             box = [float(v) for v in obj['xyxy']]
-            if len(box) == 4 and all(math.isfinite(v) for v in box):
+            if obj.get('first_car') is True and len(box) == 4 and all(math.isfinite(v) for v in box):
                 boxes.append(tuple(box))
-    return int(stamp['sec']) * 1_000_000_000 + int(stamp['nanosec']), boxes
+    return int(stamp['sec']) * 1_000_000_000 + int(stamp['nanosec']), boxes, vehicles
 
 
 class VehicleConfirmer:
@@ -51,18 +54,19 @@ class VehicleConfirmer:
 
     def reset(self):
         self.last = None         # camera match of the latest check, for logs
-        self.track = []          # (t_s, z_min, x_center_rel, speed, camera_match)
+        self.track = None        # (t_s, z_min, x_center_rel, speed) of the tracked LiDAR target
+        self.matches = 0         # blue-box matches over that track's lifetime
         self.band = None         # centre-line-relative lateral band of the confirmed target
         self.clear = 0
         self.clear_distance = 0.0
 
-    def set_detections(self, stamp_ns, boxes):
-        self.detections = (stamp_ns, boxes)
+    def set_detections(self, stamp_ns, boxes, vehicles=0):
+        self.detections = (stamp_ns, boxes, vehicles)
 
     def _camera_match(self, points, scan_ns):
         if self.detections is None:
             return False
-        stamp_ns, boxes = self.detections
+        stamp_ns, boxes, _ = self.detections
         if abs(stamp_ns - scan_ns) / 1e9 > self.cfg.max_detection_age_sec:
             return False
         pts = [(x, z) for x, z in points if z > 0.5]
@@ -80,21 +84,22 @@ class VehicleConfirmer:
     def check(self, obstacle, scan_ns, speed_mps):
         """obstacle = (x_min_rel, x_max_rel, z_min, raw_points) from AvoidancePlanner.
 
-        True when this same LiDAR target matched a blue vehicle box in 2 of its last 3 scans."""
+        True once this same LiDAR target (followed scan to scan) has matched a blue vehicle box
+        min_blue_matches times, at any distance. The match stays with the track, so the target
+        remains confirmed when the camera stops classifying it up close."""
         x_min, x_max, z_min, points = obstacle
         t, xc = scan_ns / 1e9, (x_min + x_max) / 2
-        if self.track:
-            lt, lz, lx, ls, _ = self.track[-1]
+        if self.track is not None:
+            lt, lz, lx, ls = self.track
             predicted = lz - max(0.0, ls) * (t - lt)
-            if (t - lt > self.cfg.track_timeout_sec or t <= lt or abs(xc - lx) > self.cfg.track_gate_m
-                    or abs(z_min - predicted) > self.cfg.track_gate_m):
-                self.track = []
+            if (t - lt > self.cfg.track_timeout_sec or t <= lt or abs(xc - lx) > self.cfg.track_gate_x_m
+                    or abs(z_min - predicted) > self.cfg.track_gate_z_m):
+                self.matches = 0                       # a different object: start over
         camera = self._camera_match(points, scan_ns)
-        self.track.append((t, z_min, xc, speed_mps, camera))
-        self.track = self.track[-10:]
+        self.track = (t, z_min, xc, speed_mps)
+        self.matches += camera
         self.last = camera
-        recent = self.track[-3:]
-        ok = len(self.track) >= self.cfg.min_track_samples and 2 * sum(s[4] for s in recent) >= len(recent) + 1
+        ok = self.matches >= self.cfg.min_blue_matches
         if ok:
             self.band = (x_min - self.cfg.band_margin_m, x_max + self.cfg.band_margin_m)
             self.clear = 0
