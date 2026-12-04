@@ -130,7 +130,7 @@ class LaneNode(Node):
                           if isinstance(o, dict) and o.get('label') == 'barrier_open'
                           and type(o.get('confidence')) in (int, float)
                           and o['confidence'] >= self.entry.cfg.min_confidence]
-                self.entry.observe(parsed[0], int(data['image_width']), opened)
+                self.entry.observe(parsed[0], int(data['image_width']), int(data['image_height']), opened)
         except Exception:                                 # malformed packet must not kill the node
             parsed = None
         if parsed is not None:
@@ -212,7 +212,9 @@ class LaneNode(Node):
                     self.avoid_decision = decision
                 else:
                     decision = self.avoid_decision
-            ctrl = self.pipeline.controller.compute(fit, self.speed_mps, decision.offset_m) if fit.valid else None
+            entry_offset = self.entry.offset_m if self.entry_enabled else 0.0   # drift left before the pole
+            ctrl = (self.pipeline.controller.compute(fit, self.speed_mps, decision.offset_m + entry_offset)
+                    if fit.valid else None)
             if ctrl is not None and decision.speed_limit_mps is not None:
                 ctrl.speed_limit_mps = min(ctrl.speed_limit_mps, decision.speed_limit_mps) if ctrl.speed_limit_mps is not None else decision.speed_limit_mps
         except Exception as error:                        # 노드가 죽지 않게: 실패는 valid=false 로 알림
@@ -220,6 +222,11 @@ class LaneNode(Node):
             fit, ctrl = None, None
 
         steer, cap = self.entry.step(self.speed_mps, dt) if self.entry_enabled else (None, None)
+        if self.entry_enabled and self.entry.phase != 'IDLE' and self.confirm.zone:
+            # A blue car seen past the open barrier must not start the avoidance zone and its
+            # speed cap during the cone entry (runs 225217/225529 entered at 8 m/s instead of full).
+            self.confirm.zone = False
+            self.confirm.light_frames = 0
         if self.zone_speed > 0 and self.confirm.zone:
             cap = self.zone_speed if cap is None else min(cap, self.zone_speed)
         if self.entry.phase != self.last_entry_phase:

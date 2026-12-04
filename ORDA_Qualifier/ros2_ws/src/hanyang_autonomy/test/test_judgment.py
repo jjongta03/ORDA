@@ -35,19 +35,39 @@ class JudgmentTest(unittest.TestCase):
             ]})
         decoded = decode_detections(payload)
         self.assertEqual(decoded.stamp_ns, 3_000_000_005)
-        self.assertEqual([b.label for b in decoded.objects], ['finish_line'])
+        self.assertEqual([b.label for b in decoded.objects], ['person', 'finish_line'])
         for broken in ('[]', '{"schema_version": 2}', payload.replace('"valid": true', '"valid": 1')):
             with self.assertRaises(ValueError):
                 decode_detections(broken)
 
     def test_valid_frame_allows_start_and_leaves_signals_to_traffic(self):
-        result = self.update(1.0, Box('person', 0.99, (300, 100, 340, 300)))
+        result = self.update(1.0, Box('person', 0.99, (0, 100, 60, 320)))    # on the roadside
         self.assertTrue(result.valid)
         self.assertTrue(result.start_allowed)
         self.assertFalse(result.stop_required)
         self.assertEqual(result.traffic_signal, 'none')
         self.assertIsNone(result.speed_limit_mps)
         self.assertEqual(decode_perception_result(encode_result(result)), result)
+
+    def test_person_in_path_caps_speed_and_stops_only_when_close(self):
+        def judge(box, t):
+            return self.update(t, Box('person', 0.9, box))
+        crossing = judge((175, 40, 268, 330), 1.0)       # run 220905: crosswalk ~2.8 m ahead, ~1 m left
+        self.assertTrue(crossing.stop_required)
+        side = judge((0, 40, 55, 325), 1.1)              # same frame: ~2.8 m left, beside the lane
+        self.assertFalse(side.stop_required)
+        self.assertIsNone(side.speed_limit_mps)
+        far = judge((300, 150, 330, 200), 1.2)           # feet ~21 m ahead in the lane
+        self.assertFalse(far.stop_required)
+        self.assertAlmostEqual(far.speed_limit_mps, 14.1, delta=0.3)   # can still stop 3 m short
+        nearer = judge((300, 150, 330, 230), 1.3)        # ~8.4 m ahead
+        self.assertLess(nearer.speed_limit_mps, far.speed_limit_mps)
+        self.assertIsNone(judge((300, 40, 330, 175), 1.4).speed_limit_mps)   # feet above horizon
+        wall = judge((0, 0, 165, 360), 1.5)              # run 225217: building wall boxed as a person
+        self.assertFalse(wall.stop_required)
+        self.assertIsNone(wall.speed_limit_mps)
+        tiny = judge((300, 220, 306, 232), 1.6)          # 12 px tall at ~8 m: not a person's size
+        self.assertIsNone(tiny.speed_limit_mps)
 
     def test_missing_detection_or_scan_is_invalid(self):
         self.assertFalse(self.update(1.0, valid=False).valid)

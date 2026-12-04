@@ -5,7 +5,11 @@ import math
 
 from .protocol import PerceptionResult, _number
 
-LABELS = ('finish_line', 'barrier_closed', 'barrier_open')
+LABELS = ('finish_line', 'barrier_closed', 'barrier_open', 'person')
+
+# Front camera model (same as lane/bev.py): vertical FOV 62 deg at 640x360, pitch 0, height 1.4 m.
+CAMERA_F_PX = 180.0 / math.tan(math.radians(31.0))
+CAMERA_HEIGHT_M = 1.40
 
 
 @dataclass(frozen=True)
@@ -21,6 +25,14 @@ class JudgeConfig:
     gate_confirm_frames: int = 2
     gate_rearm_sec: float = 5.0
     finish_lap_count: int = 2
+    # Pedestrian stop: a person whose feet (box bottom on the ground) lie within this lateral band
+    # of the car and within the current stopping distance stops the car; others are ignored.
+    person_half_width_m: float = 2.2
+    person_min_distance_m: float = 3.0
+    person_reaction_sec: float = 0.4
+    person_decel_mps2: float = 8.0
+    person_max_distance_m: float = 40.0
+    person_height_m: float = 1.7
 
     def __post_init__(self):
         for name in self.__dataclass_fields__:
@@ -105,6 +117,39 @@ def path_blocked(config, ranges, angle_min, angle_increment, range_min, range_ma
     return hits >= config.stop_min_points
 
 
+def person_limit(config, frame):
+    """Pedestrians in the car's lateral band -> (stop now, speed cap or None).
+
+    A person's feet (box bottom on the ground, camera model) at distance z ahead allow the speed
+    v with v*t_react + v^2/(2 decel) = z - min_distance, so far pedestrians in the lane only slow
+    the car and it stops before reaching them; people beside the lane are ignored."""
+    scale = frame.image_height / 360.0
+    focal = CAMERA_F_PX * scale
+    a, t = config.person_decel_mps2, config.person_reaction_sec
+    cap = None
+    for b in frame.objects:
+        if b.label != 'person' or b.confidence < config.min_confidence:
+            continue
+        below = b.xyxy[3] - frame.image_height / 2.0
+        if below <= 1.0:
+            continue                                   # feet at/above the horizon: far away
+        if b.xyxy[3] >= frame.image_height - 2.0:
+            continue        # feet cut off: no ground point (run 225217: a wall boxed as a person)
+        z = focal * CAMERA_HEIGHT_M / below
+        expected = focal * config.person_height_m / z  # box height of a standing person at z
+        if not 0.5 * expected <= b.xyxy[3] - b.xyxy[1] <= 2.5 * expected:
+            continue                                   # size does not fit a person at that distance
+        x = ((b.xyxy[0] + b.xyxy[2]) / 2.0 - frame.image_width / 2.0) * z / focal
+        if z > config.person_max_distance_m or abs(x) > config.person_half_width_m:
+            continue
+        room = z - config.person_min_distance_m
+        if room <= 0:
+            return True, 0.0
+        v = a * (math.sqrt(t * t + 2.0 * room / a) - t)
+        cap = v if cap is None else min(cap, v)
+    return False, cap
+
+
 class PerceptionJudge:
     def __init__(self, config):
         self.config = config
@@ -168,7 +213,9 @@ class PerceptionJudge:
         else:
             barrier = 'closed' if closed else 'none'
 
+        person_stop, person_cap = person_limit(self.config, frame)
         return PerceptionResult(
-            frame.stamp_ns, True, start_allowed=True, stop_required=blocked,
+            frame.stamp_ns, True, start_allowed=True, stop_required=blocked or person_stop,
+            speed_limit_mps=person_cap,
             traffic_signal='none', barrier_state=barrier, barrier_in_path=closed_in_path,
             finish_confirmed=self.finished)

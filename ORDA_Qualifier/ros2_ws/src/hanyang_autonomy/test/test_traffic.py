@@ -89,6 +89,55 @@ class TrafficTests(unittest.TestCase):
         self.assertTrue(self.frame(0.25, 'green', step=0.1)[1].hold)
         self.assertFalse(self.frame(0.25, 'green', step=0.31)[1].hold)
 
+    def test_lost_before_stop_size_stops_without_latching(self):
+        self.frame(0.16)
+        lost = self.frame(objects=[])[1]
+        self.assertTrue(lost.hold)                                   # stop while unseen
+        self.assertEqual(lost.speed_limit_mps, 0.0)
+        resumed = self.frame(0.17, step=0.5)[1]                      # same light, still short
+        self.assertEqual(resumed.phase, 'APPROACH')
+        self.assertFalse(resumed.hold)
+        self.assertGreater(resumed.speed_limit_mps, 0.0)
+        self.assertTrue(self.frame(0.24)[1].hold)                    # stop size reached: latch
+        self.assertTrue(self.frame(objects=[])[1].hold)
+        self.assertTrue(self.frame(0.20)[1].hold)                    # stays latched until green
+
+    def braking_config(self):
+        return replace(self.config, traffic_slow_height_ratio=0.03, traffic_brake_decel_mps2=8.0,
+                       traffic_stop_distance_m=8.8, traffic_lost_stop_height_ratio=0.17,
+                       traffic_approach_speed_mps=2.0, traffic_creep_speed_mps=2.0)
+
+    def test_braking_profile_keeps_full_speed_far_and_brakes_near(self):
+        self.controller = TrafficController(self.braking_config())
+        far = self.frame(0.04)[1]                                    # ~53 m: no real limit
+        self.assertEqual(far.phase, 'APPROACH')
+        self.assertGreater(far.speed_limit_mps, 22.2)
+        caps = [self.frame(size)[1].speed_limit_mps for size in (0.08, 0.12, 0.16, 0.20, 0.23)]
+        self.assertTrue(all(a > b for a, b in zip(caps, caps[1:])))  # brakes harder as it closes
+        self.assertLess(caps[-1], 4.0)
+        self.assertTrue(self.frame(0.24)[1].hold)
+
+    def test_far_box_moving_sideways_is_reacquired_and_the_red_light_stops_the_car(self):
+        self.controller = TrafficController(self.braking_config())
+        for x in (0.17, 0.25, 0.35, 0.45, 0.55):                     # far box swinging across
+            self.frame(0.045, 'unknown', x=x)
+        caps = [self.frame(size, 'red', x=x)[1] for size, x in
+                ((0.116, 0.58), (0.146, 0.60), (0.198, 0.63))]       # run 222640 sizes at 22 m/s
+        self.assertLess(caps[-1].speed_limit_mps, caps[0].speed_limit_mps)
+        self.assertLess(caps[-1].speed_limit_mps, 7.0)
+        self.assertTrue(self.frame(0.282, 'red', x=0.69)[1].hold)
+
+    def test_far_light_lost_for_a_frame_does_not_stop(self):
+        self.controller = TrafficController(self.braking_config())
+        self.frame(0.06); self.frame(0.06)
+        lost = self.frame(objects=[])[1]
+        self.assertFalse(lost.hold)                                  # keeps the braking cap
+        self.assertGreater(lost.speed_limit_mps, 10.0)
+        self.assertFalse(self.controller.stale_decision().hold)
+        self.frame(0.18); self.frame(0.18); self.frame(0.18)
+        self.assertTrue(self.frame(objects=[])[1].hold)              # near: stop while unseen
+        self.assertTrue(self.controller.stale_decision().hold)
+
     def test_stale_or_invalid_green_cannot_count_as_continuous(self):
         self.frame(0.24)
         self.frame(0.24, 'green')

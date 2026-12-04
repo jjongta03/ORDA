@@ -18,7 +18,7 @@ from .cone_control import MainConeController, front_clearance
 from .cone_transition import ConeTransition
 from .road_detection import ROAD_TOPIC
 from .protocol import (
-    CONE_TOPIC, LANE_TOPIC, PERCEPTION_TOPIC, STATUS_TOPIC,
+    CONE_TOPIC, LANE_TOPIC, PERCEPTION_TOPIC, STATUS_TOPIC, DrivingResult,
     decode_driving_result, decode_perception_result,
     next_command_sequence,
     SIM_FORWARD_SPEED_MPS,
@@ -46,6 +46,8 @@ class HanyangAutonomy(Node):
         self.engine = DecisionEngine(self.config)
         self.cone_controller = MainConeController(self.config)
         self.cone_transition = ConeTransition(self.config)
+        self.lane_handoff_streak = 0
+        self.lane_handoff_stamp_ns = None
         self.cone_driving = None
         self.cone_test_armed = False
         self.cone_lost_since = None
@@ -148,12 +150,16 @@ class HanyangAutonomy(Node):
         if not self.config.cone_exit_enabled:return
         route=self.cone_transition
         enabled=self.cone_test_armed if self.config.cone_test_mode else self.engine.route_mode==Mode.CONE
-        if enabled and not route.active:route.activate(now)
+        if enabled and not route.active:
+            route.activate(now)
+            self.lane_handoff_streak=0
         if not enabled:
             route.disarm()
             return
         if self.sensor_problem(now):
             route.last_tick=now
+            return
+        if self.lane_handoff(now,route):
             return
         if (self.config.cone_virtual_lane_enabled and self.cone_driving
                 and self.cone_driving.valid and route.phase=='TAIL'):
@@ -162,12 +168,39 @@ class HanyangAutonomy(Node):
             # the existing measured final pair and camera asphalt evidence.
             route.phase='TRACK';route.tail_distance=0.
         result=route.step(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
+        if (self.config.cone_merge_fast_enabled and route.phase=='MERGE'
+                and result is not None and result.active):
+            # Road in view: keep the merge steering onto the road, at speed, until the centre line is found.
+            result=DrivingResult(result.stamp_ns,True,result.steering_command,result.confidence,
+                                 speed_limit_mps=self.config.cone_merge_fast_speed_mps,active=True)
         if result is not None:self.cone_driving=result
         elif route.phase in ('TAIL','MERGE') or route.failed:
             self.cone_driving=None
             self.engine.invalidate('cone')
         if self.cone_driving is not None:
             self.engine.update('cone',self.cone_driving,now,self.sensor_stamp_ns)
+
+    def lane_handoff(self,now,route):
+        """At the corridor end (TAIL/MERGE), hand over to lane driving once the lane node has
+        found the centre line with good confidence for a few consecutive frames."""
+        if not self.config.cone_lane_handoff_enabled or route.phase not in ('TAIL','MERGE'):
+            self.lane_handoff_streak=0
+            return False
+        sample=self.engine.samples['lane']
+        if sample is None or sample.value.stamp_ns==self.lane_handoff_stamp_ns:
+            return False
+        self.lane_handoff_stamp_ns=sample.value.stamp_ns
+        good=(not self.engine._problem('lane',now,self.sensor_stamp_ns)
+              and sample.value.confidence>=self.config.cone_lane_handoff_confidence)
+        self.lane_handoff_streak=self.lane_handoff_streak+1 if good else 0
+        if self.lane_handoff_streak<self.config.cone_lane_handoff_frames:
+            return False
+        self.get_logger().info(f'cone exit: centre line found in {route.phase}, lane driving')
+        route.phase='HANDOFF';route.completed=True;route.reason='cone_lane_centre_line_found'
+        self.cone_driving=DrivingResult(sample.value.stamp_ns,True,0.,sample.value.confidence,
+                                        active=False,completed=True)
+        self.engine.update('cone',self.cone_driving,now,self.sensor_stamp_ns)
+        return True
 
     def on_test_setup(self,msg):
         # Operator positioning only, available exclusively in the local test profile.

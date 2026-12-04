@@ -62,11 +62,20 @@ class MainConfig:
     cone_vehicle_half_width_m: float = 0.6
     cone_boundary_margin_m: float = 0.4
     cone_full_speed_confidence: float = 0.8
+    # Fast cone exit (team rule 2026-12-04): once the road is in view (MERGE) keep the merge
+    # steering but drop its low speed caps for cone_merge_fast_speed_mps, and hand over to lane
+    # driving as soon as the centre line is found (TAIL/MERGE). Straight ahead does not work:
+    # the corridor meets the road at ~90 deg and run 225529 crossed it into the far kerb.
+    cone_merge_fast_enabled: bool = False
+    cone_merge_fast_speed_mps: float = 8.0
+    cone_lane_handoff_enabled: bool = False
+    cone_lane_handoff_confidence: float = 0.7
+    cone_lane_handoff_frames: int = 3
 
     def __post_init__(self):
         if self.initial_drive_mode not in ('cone', 'lane'):
             raise ValueError('initial_drive_mode must be cone or lane')
-        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled,self.cone_use_simulator_dynamics,self.cone_virtual_lane_enabled)):
+        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled,self.cone_use_simulator_dynamics,self.cone_virtual_lane_enabled,self.cone_merge_fast_enabled,self.cone_lane_handoff_enabled)):
             raise ValueError('require_start_signal and cone_test_mode must be boolean')
         if self.cone_input_mode not in ('legacy','observations'):
             raise ValueError('cone_input_mode must be legacy or observations')
@@ -77,7 +86,7 @@ class MainConfig:
         if self.cone_adaptive_enabled and self.cone_use_simulator_dynamics:
             raise ValueError('Choose adaptive speed planning or simulator dynamics, not both')
         for name in self.__dataclass_fields__:
-            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled','cone_use_simulator_dynamics','cone_virtual_lane_enabled'):
+            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled','cone_use_simulator_dynamics','cone_virtual_lane_enabled','cone_merge_fast_enabled','cone_lane_handoff_enabled'):
                 continue
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -100,6 +109,10 @@ class MainConfig:
         if (not 0 < self.cone_full_speed_confidence <= 1
                 or self.cone_adaptive_enabled and self.cone_full_speed_confidence <= self.min_confidence):
             raise ValueError('Full-speed confidence must exceed minimum confidence and be <= 1')
+        if type(self.cone_lane_handoff_frames) is not int or self.cone_lane_handoff_frames < 1:
+            raise ValueError('cone_lane_handoff_frames must be a positive integer')
+        if self.cone_lane_handoff_confidence > 1:
+            raise ValueError('cone_lane_handoff_confidence must be <= 1')
         if self.cone_braking_mps2 > 20.0:
             raise ValueError('Planned braking must not exceed official 20 m/s^2')
 
