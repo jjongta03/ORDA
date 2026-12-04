@@ -52,6 +52,7 @@ class LaneNode(Node):
         self.scan = None
         self.last_scan_ns = None
         self.avoid_decision = AvoidDecision(False, 0.0, None)
+        self.last_avoid_state = 'NORMAL'
         self.speed_mps = 0.0
         self.last_stamp_ns = None
         self.last_debug_ns = None
@@ -69,6 +70,19 @@ class LaneNode(Node):
 
     def on_scan(self, msg):
         self.scan = msg
+
+    def log_avoid(self, decision):
+        """Avoidance state changes, and why the car is being held, for later diagnosis."""
+        state = self.avoid.state
+        if state != self.last_avoid_state:
+            self.get_logger().info(f'avoid {state} offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f}')
+        self.last_avoid_state = state
+        if state == 'NORMAL' and decision.speed_limit_mps is not None:
+            camera, speed = self.confirm.last or (None, None)
+            self.get_logger().info(
+                f'avoid hold limit={decision.speed_limit_mps:.1f} reach={self.avoid.reach:.1f} '
+                f'confirm={self.avoid.confirm} camera_match={camera} '
+                f'object_speed={"-" if speed is None else f"{speed:.2f}"}', throttle_duration_sec=0.5)
 
     def on_detections(self, msg):
         try:
@@ -128,6 +142,7 @@ class LaneNode(Node):
                         vehicle_check=lambda obstacle: self.confirm.check(obstacle, scan_ns, self.speed_mps))
                     if episode and self.avoid.state == 'NORMAL':
                         self.confirm.reset()
+                    self.log_avoid(decision)
                     self.last_scan_ns = scan_ns
                     self.avoid_decision = decision
                 else:

@@ -50,6 +50,7 @@ class VehicleConfirmer:
         self.reset()
 
     def reset(self):
+        self.last = None         # (camera_match, object_speed or None) of the latest check, for logs
         self.track = []          # (t_s, z_min, x_center_rel, speed, camera_match)
         self.band = None         # centre-line-relative lateral band of the confirmed target
         self.seen_beside = False
@@ -86,14 +87,17 @@ class VehicleConfirmer:
             if (t - lt > self.cfg.track_timeout_sec or t <= lt or abs(xc - lx) > self.cfg.track_gate_m
                     or abs(z_min - predicted) > self.cfg.track_gate_m):
                 self.track = []
-        self.track.append((t, z_min, xc, speed_mps, self._camera_match(points, scan_ns)))
+        camera = self._camera_match(points, scan_ns)
+        self.track.append((t, z_min, xc, speed_mps, camera))
         self.track = self.track[-10:]
+        self.last = (camera, None)
         first, last = self.track[0], self.track[-1]
         span = last[0] - first[0]
         if len(self.track) < self.cfg.min_track_samples or span < self.cfg.min_track_sec:
             return False
         ego = sum(s[3] for s in self.track) / len(self.track)
         object_speed = ego + (last[1] - first[1]) / span       # closing at ego speed => stationary
+        self.last = (camera, object_speed)
         recent = self.track[-3:]
         ok = (abs(object_speed) <= self.cfg.max_object_speed_mps
               and 2 * sum(s[4] for s in recent) >= len(recent) + 1)

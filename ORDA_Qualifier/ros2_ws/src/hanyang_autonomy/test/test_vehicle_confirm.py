@@ -117,7 +117,9 @@ class PlannerFlowTest(unittest.TestCase):
                 break
         self.assertEqual(planner.state, 'AVOID_OUT')
         confirmed_at = len(limits)
-        self.assertEqual(set(limits[:confirmed_at - 1]), {0.0})  # stopped until avoidance starts
+        before = limits[:confirmed_at - 1]                       # braking towards standoff until avoidance
+        self.assertTrue(all(limit is not None and limit < 5.0 for limit in before))
+        self.assertEqual(before, sorted(before, reverse=True))
         for _ in range(60):                                       # move out and alongside
             step([math.inf] * 121)
             if planner.state == 'PASSING':

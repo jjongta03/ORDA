@@ -28,6 +28,11 @@ class AvoidConfig:
     speed_limit_mps: float = 1.0
     pass_clearance_m: float = 3.0
     min_confidence: float = 0.5
+    # Speed-aware look-ahead: obstacles are seen early enough to brake to standoff_m.
+    brake_decel_mps2: float = 12.0   # planned deceleration (simulator limit 20)
+    standoff_m: float = 6.0          # stop this far ahead of an unconfirmed obstacle
+    latency_sec: float = 0.3         # scan + camera + command delay
+    detection_far_m: float = 33.0    # LiDAR range is 35 m
 
 
 class AvoidancePlanner:
@@ -45,6 +50,13 @@ class AvoidancePlanner:
         self.remaining = 0.0
         self.unclassified_stop = False
         self.clear_scans = 0
+        self.hold_limit = 0.0
+        self.reach = self.cfg.detection_max_m
+
+    def brake_limit(self, z):
+        """Speed from which the car can still stop standoff_m before an obstacle at z."""
+        c = self.cfg
+        return math.sqrt(2.0 * c.brake_decel_mps2 * max(0.0, z - c.standoff_m))
 
     def _clusters(self, ranges, angle_min, angle_inc, range_min, range_max):
         clusters, current = [], []
@@ -71,13 +83,18 @@ class AvoidancePlanner:
         """Classification and pass confirmation must come from a trusted external source.
 
         vehicle_check(obstacle) may confirm the specific corridor obstacle
-        (x_min_rel, x_max_rel, z_min, raw_points). Unclassified objects cause
-        a stop; passing without rear-clearance evidence is never assumed.
+        (x_min_rel, x_max_rel, z_min, raw_points). Unclassified objects brake the
+        car to a stop standoff_m behind them (immediate stop inside detection_min_m);
+        passing without rear-clearance evidence is never assumed.
         """
         c = self.cfg
         if not fit or not fit.valid or fit.confidence < c.min_confidence:
             return AvoidDecision(self.state != 'NORMAL', self.offset, 0.0)
         dt = max(0.0, min(float(dt), 0.5))
+        v = max(0.0, speed_mps)
+        # Look far enough to brake to standoff_m from the current speed.
+        self.reach = min(c.detection_far_m, max(
+            c.detection_max_m, v * v / (2.0 * c.brake_decel_mps2) + v * c.latency_sec + c.standoff_m))
         clusters = self._clusters(ranges, angle_min, angle_inc, range_min, range_max)
         # Project each cluster into centre-line-relative coordinates.
         obstacles = []
@@ -85,11 +102,13 @@ class AvoidancePlanner:
         for cluster in clusters:
             pts = [(x - fit.x_at(z), z) for x, z in cluster if z > -c.pass_clearance_m]
             nearby.extend((x, z) for x, z in pts if z <= c.detection_max_m)
-            ahead = [(x, z) for x, z in pts if c.detection_min_m <= z <= c.detection_max_m]
+            ahead = [(x, z) for x, z in pts if c.detection_min_m <= z <= self.reach]
             if ahead:
-                raw = tuple((x, z) for x, z in cluster if c.detection_min_m <= z <= c.detection_max_m)
+                raw = tuple((x, z) for x, z in cluster if c.detection_min_m <= z <= self.reach)
                 obstacles.append((min(x for x, _ in ahead), max(x for x, _ in ahead),
                                   min(z for _, z in ahead), raw))
+        # Path feasibility/blocking only uses the near range where the lane fit is reliable.
+        local = [o for o in obstacles if o[2] <= c.detection_max_m]
         half = c.vehicle_half_width_m + c.margin_m
         corridor = [o for o in obstacles if o[0] <= self.base_offset_m + half
                     and o[1] >= self.base_offset_m - half]
@@ -105,20 +124,23 @@ class AvoidancePlanner:
                 self.confirm, self.last_candidate = 0, None
                 self.unclassified_stop = True
                 self.clear_scans = 0
+                self.hold_limit = 0.0
                 return AvoidDecision(False, 0.0, 0.0)
             if obstacle is None:
                 self.confirm, self.last_candidate = 0, None
                 if self.unclassified_stop:
                     self.clear_scans += 1
                     if self.clear_scans < c.confirm_scans:
-                        return AvoidDecision(False, 0.0, 0.0)
+                        return AvoidDecision(False, 0.0, self.hold_limit)
                     self.unclassified_stop = False
             else:
+                # Brake towards standoff_m behind it until it is confirmed and bypassed.
+                self.hold_limit = self.brake_limit(obstacle[2])
                 if not (vehicle_confirmed or (vehicle_check is not None and vehicle_check(obstacle))):
                     self.confirm, self.last_candidate = 0, None
                     self.unclassified_stop = True
                     self.clear_scans = 0
-                    return AvoidDecision(False, 0.0, 0.0)
+                    return AvoidDecision(False, 0.0, self.hold_limit)
                 self.unclassified_stop = False
                 center = (obstacle[0] + obstacle[1]) / 2
                 if self.last_candidate is not None and abs(center - self.last_candidate) < 1.0:
@@ -127,7 +149,7 @@ class AvoidancePlanner:
                     self.confirm = 1
                 self.last_candidate = center
                 if self.confirm < c.confirm_scans:
-                    return AvoidDecision(False, 0.0, 0.0)      # still confirming: keep stopped
+                    return AvoidDecision(False, 0.0, self.hold_limit)   # still confirming
                 if self.confirm >= c.confirm_scans:
                     candidates = [obstacle[0] - half - 0.05, obstacle[1] + half + 0.05]
                     feasible = []
@@ -135,11 +157,11 @@ class AvoidancePlanner:
                         if path - half < c.road_min_m or path + half > c.road_max_m:
                             continue
                         if any(o is not obstacle and o[0] <= path + half and o[1] >= path - half
-                               for o in obstacles):
+                               for o in local):
                             continue
                         feasible.append(path)
                     if not feasible:
-                        return AvoidDecision(False, 0.0, 0.0)
+                        return AvoidDecision(False, 0.0, self.hold_limit)
                     path = min(feasible, key=lambda x: abs(x - self.base_offset_m))
                     self.target = path - self.base_offset_m
                     self.remaining = obstacle[2] + c.pass_clearance_m
@@ -152,7 +174,7 @@ class AvoidancePlanner:
             # Stop if an obstacle is in the chosen path ahead. The vehicle body (no margin) is
             # used so the avoided target, cleared by margin + 0.05 m, does not block its own bypass.
             path = self.base_offset_m + self.target
-            blocked = any(o[0] <= path + body and o[1] >= path - body for o in obstacles)
+            blocked = any(o[0] <= path + body and o[1] >= path - body for o in local)
             if blocked:
                 return AvoidDecision(True, self.offset, 0.0)
             # While still shifting out, never drive into something right in front of the car.

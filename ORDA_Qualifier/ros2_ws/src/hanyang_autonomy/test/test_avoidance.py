@@ -103,6 +103,22 @@ class AvoidanceTests(unittest.TestCase):
         decision = self.update(scan({59: 3.0, 60: 3.0, 61: 3.0}))
         self.assertEqual(decision.speed_limit_mps, 0.0)
 
+    def test_high_speed_sees_far_and_brakes_to_standoff(self):
+        far = scan({59: 20.0, 60: 20.0, 61: 20.0})               # camera z ~19 m
+        self.assertIsNone(self.update(far, speed=1.0, vehicle=False).speed_limit_mps)   # beyond slow reach
+        self.planner.reset()
+        limit = self.update(far, speed=22.0, vehicle=False).speed_limit_mps
+        self.assertIsNotNone(limit)
+        self.assertLess(limit, 22.0)
+        self.assertAlmostEqual(limit, self.planner.brake_limit(18.95), places=1)
+        self.assertEqual(self.planner.brake_limit(self.planner.cfg.standoff_m), 0.0)
+
+    def test_brief_loss_keeps_brake_limit_instead_of_hard_stop(self):
+        limit = self.update(scan({59: 20.0, 60: 20.0, 61: 20.0}), speed=22.0, vehicle=False).speed_limit_mps
+        for _ in range(self.planner.cfg.confirm_scans - 1):     # held, not a hard stop, while clearing
+            self.assertEqual(self.update(scan({}), speed=22.0, vehicle=False).speed_limit_mps, limit)
+        self.assertIsNone(self.update(scan({}), speed=22.0, vehicle=False).speed_limit_mps)
+
     def test_lidar_left_is_negative_x(self):
         left = self.planner._clusters(scan({100: 5.0, 101: 5.0}), -math.pi / 2, math.pi / 120, 0.15, 35.0)
         right = self.planner._clusters(scan({20: 5.0, 21: 5.0}), -math.pi / 2, math.pi / 120, 0.15, 35.0)
