@@ -11,11 +11,12 @@ import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import Image, LaserScan
 from std_msgs.msg import Float32, String
 
 from .lane import ControllerConfig, LanePipeline
 from .lane import bev
+from .lane.avoidance import AvoidConfig, AvoidDecision, AvoidancePlanner
 from .protocol import LANE_TOPIC, DrivingResult, encode_result
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
@@ -38,15 +39,27 @@ class LaneNode(Node):
         self.debug_period = 1.0 / float(self.declare_parameter('debug_rate_hz', 10.0, ro).value)
 
         self.pipeline = LanePipeline(self.config)
+        self.avoid_enabled = bool(self.declare_parameter('avoid_enabled', False, ro).value)
+        avoid_defaults = AvoidConfig()
+        avoid_values = {f.name: self.declare_parameter('avoid_' + f.name, getattr(avoid_defaults, f.name), ro).value
+                        for f in fields(AvoidConfig)}
+        self.avoid = AvoidancePlanner(AvoidConfig(**avoid_values), self.config.lane_offset_m)
+        self.scan = None
+        self.last_scan_ns = None
+        self.avoid_decision = AvoidDecision(False, 0.0, None)
         self.speed_mps = 0.0
         self.last_stamp_ns = None
         self.last_debug_ns = None
 
+        self.create_subscription(LaserScan, '/orda/scan', self.on_scan, LATEST_ONLY)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, LATEST_ONLY)
         self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
         self.debug_pub = self.create_publisher(Image, DEBUG_TOPIC, 1) if self.publish_debug else None
         self.get_logger().info(f'Lane node ready: {self.config}')
+
+    def on_scan(self, msg):
+        self.scan = msg
 
     def on_speed(self, msg):
         if np.isfinite(msg.data):
@@ -57,6 +70,10 @@ class LaneNode(Node):
         if self.last_stamp_ns is not None and stamp_ns < self.last_stamp_ns - RESTART_JUMP_NS:
             self.get_logger().warning('sensor time jumped back: simulator restart → reset lane state')
             self.pipeline.reset()
+            self.avoid.reset()
+            self.scan = None
+            self.last_scan_ns = None
+            self.avoid_decision = AvoidDecision(False, 0.0, None)
             self.last_stamp_ns = None
         if self.last_stamp_ns is not None and stamp_ns <= self.last_stamp_ns:
             return                                        # 과거·중복 프레임 무시
@@ -69,7 +86,26 @@ class LaneNode(Node):
                 raise ValueError(f'unexpected image encoding {msg.encoding}')
             rgb = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step // 3, 3)[:, :msg.width]
             bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-            fit, ctrl = self.pipeline.process(bgr, self.speed_mps, dt)
+            fit = self.pipeline.fit(bgr, self.speed_mps, dt)
+            decision = AvoidDecision(False, 0.0, None)
+            if self.avoid_enabled:
+                scan = self.scan
+                scan_ns = (scan.header.stamp.sec * 1_000_000_000 + scan.header.stamp.nanosec) if scan else None
+                if scan_ns is None or not -100_000_000 <= stamp_ns - scan_ns <= 500_000_000:
+                    decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
+                elif not fit.valid or fit.confidence < self.avoid.cfg.min_confidence:
+                    decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
+                elif self.last_scan_ns is None or scan_ns > self.last_scan_ns:
+                    scan_dt = 0.1 if self.last_scan_ns is None else (scan_ns - self.last_scan_ns) / 1e9
+                    decision = self.avoid.update(scan.ranges, scan.angle_min, scan.angle_increment, fit,
+                                                 self.speed_mps, scan_dt, scan.range_min, scan.range_max)
+                    self.last_scan_ns = scan_ns
+                    self.avoid_decision = decision
+                else:
+                    decision = self.avoid_decision
+            ctrl = self.pipeline.controller.compute(fit, self.speed_mps, decision.offset_m) if fit.valid else None
+            if ctrl is not None and decision.speed_limit_mps is not None:
+                ctrl.speed_limit_mps = min(ctrl.speed_limit_mps, decision.speed_limit_mps) if ctrl.speed_limit_mps is not None else decision.speed_limit_mps
         except Exception as error:                        # 노드가 죽지 않게: 실패는 valid=false 로 알림
             self.get_logger().warning(f'lane processing failed: {error}', throttle_duration_sec=1.0)
             fit, ctrl = None, None
@@ -102,7 +138,7 @@ class LaneNode(Node):
             cv2.polylines(vis, [np.stack([u, v], 1).astype(np.int32)], False, color, 2)
         text = f'conf={fit.confidence:.2f} n={fit.n_dashes}'
         if ctrl is not None:
-            u, v = bev.ground_to_image(fit.x_at(ctrl.lookahead_m) + self.config.lane_offset_m, ctrl.lookahead_m)
+            u, v = bev.ground_to_image(fit.x_at(ctrl.lookahead_m) + self.config.lane_offset_m + (self.avoid.offset if self.avoid_enabled else 0.0), ctrl.lookahead_m)
             cv2.circle(vis, (int(u), int(v)), 6, (255, 0, 255), 2)
             text += f' L={ctrl.lookahead_m:.1f} e={ctrl.lateral_error_m:+.2f} psi={ctrl.heading_rad:+.2f} cmd={ctrl.steering_command:+.0f}'
         cv2.putText(vis, text, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)

@@ -1,0 +1,101 @@
+import math
+import unittest
+from hanyang_autonomy.lane.avoidance import AvoidConfig, AvoidancePlanner
+
+
+class Fit:
+    valid = True
+    confidence = 1.0
+    def x_at(self, z):
+        return 0.0
+
+
+def scan(indices):
+    ranges = [float('inf')] * 121
+    for i, distance in indices.items():
+        ranges[i] = distance
+    return ranges
+
+
+class AvoidanceTests(unittest.TestCase):
+    def setUp(self):
+        self.planner = AvoidancePlanner(AvoidConfig(confirm_scans=2))
+        self.fit = Fit()
+
+    def update(self, data, dt=0.1, speed=1.0, vehicle=True, passed=False):
+        return self.planner.update(data, -math.pi / 2, math.pi / 120, self.fit, speed, dt,
+                                   vehicle_confirmed=vehicle, passed_confirmed=passed)
+
+    def test_unclassified_obstacle_stops_without_avoiding(self):
+        data = scan({59: 7.0, 60: 7.0, 61: 7.0})
+        for _ in range(4):
+            decision = self.update(data, vehicle=False)
+            self.assertFalse(decision.active)
+            self.assertEqual(decision.speed_limit_mps, 0.0)
+            self.assertEqual(decision.offset_m, 0.0)
+        self.assertEqual(self.update(scan({}), vehicle=False).speed_limit_mps, 0.0)
+        self.assertIsNone(self.update(scan({}), vehicle=False).speed_limit_mps)
+
+    def test_no_return_without_independent_pass_confirmation(self):
+        self.planner.cfg.confirm_scans = 1
+        self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
+        for _ in range(100):
+            result = self.update(scan({}), speed=10.0)
+        self.assertEqual(self.planner.state, 'PASSING')
+        self.assertEqual(result.speed_limit_mps, 0.0)
+        self.assertGreater(abs(result.offset_m), 0)
+        self.update(scan({}), passed=True)
+        self.assertEqual(self.planner.state, 'RETURN')
+
+    def test_return_is_blocked_by_close_points(self):
+        self.planner.cfg.confirm_scans = 1
+        self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
+        for _ in range(100):
+            self.update(scan({}), speed=10.0)
+        result = self.update(scan({59: 2.0, 60: 2.0, 61: 2.0}), passed=True)
+        self.assertEqual(self.planner.state, 'PASSING')
+        self.assertEqual(result.speed_limit_mps, 0.0)
+
+    def test_confirm_and_ramp(self):
+        data = scan({59: 7.0, 60: 7.0, 61: 7.0})
+        self.assertFalse(self.update(data).active)
+        decision = self.update(data)
+        self.assertTrue(decision.active)
+        self.assertGreater(abs(decision.offset_m), 0)
+        self.assertLessEqual(abs(decision.offset_m), 0.035001)
+        self.assertEqual(decision.speed_limit_mps, 1.0)
+
+    def test_side_object_does_not_trigger(self):
+        data = scan({20: 7.0, 21: 7.0, 22: 7.0})
+        for _ in range(4):
+            self.assertFalse(self.update(data).active)
+
+    def test_no_road_space_stops(self):
+        self.planner = AvoidancePlanner(AvoidConfig(confirm_scans=1, road_min_m=-0.9, road_max_m=0.9))
+        result = self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
+        self.assertEqual(result.speed_limit_mps, 0.0)
+
+    def test_invalid_fit_freezes_offset_and_stops(self):
+        self.planner.cfg.confirm_scans = 1
+        self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
+        prior = self.planner.offset
+        self.fit.valid = False
+        decision = self.update(scan({}))
+        self.assertEqual(decision.offset_m, prior)
+        self.assertEqual(decision.speed_limit_mps, 0.0)
+
+    def test_no_immediate_return_after_loss(self):
+        self.planner.cfg.confirm_scans = 1
+        self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
+        for _ in range(25):
+            self.update(scan({}), speed=0.0)
+        self.assertNotEqual(self.planner.state, 'RETURN')
+
+    def test_curve_uses_fitted_path(self):
+        self.fit.x_at = lambda z: 3.0
+        for _ in range(4):
+            self.assertFalse(self.update(scan({59: 7.0, 60: 7.0, 61: 7.0})).active)
+
+
+if __name__ == '__main__':
+    unittest.main()
