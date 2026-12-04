@@ -72,7 +72,7 @@ class LaneNode(Node):
     def on_scan(self, msg):
         self.scan = msg
 
-    def log_avoid(self, decision):
+    def log_avoid(self, decision, fit):
         """Avoidance state changes, and why the car is being held, for later diagnosis."""
         state = self.avoid.state
         if self.confirm.zone != self.last_zone:
@@ -92,6 +92,22 @@ class LaneNode(Node):
                 f'confirm={self.avoid.confirm} vehicles={vehicles} blue_boxes={len(blue)} '
                 f'blue_match={self.confirm.last} track_blue={self.confirm.matches} zone={self.confirm.zone}',
                 throttle_duration_sec=0.5)
+        if state != 'NORMAL' or decision.speed_limit_mps is not None:
+            # Centre line in the car frame (X right) and the nearest obstacle, raw and centre-relative.
+            near = self.avoid.nearest
+            if near is None:
+                obstacle = '-'
+            else:
+                rx, rz = min(near[3], key=lambda p: p[1]) if near[3] else (float('nan'), near[2])
+                obstacle = f'raw=({rx:+.2f},{rz:.1f}) rel={near[0]:+.2f}..{near[1]:+.2f}@{near[2]:.1f}'
+            limit = decision.speed_limit_mps
+            self.get_logger().info(
+                f'avoid diag {state} limit={"-" if limit is None else f"{limit:.1f}"} v={self.speed_mps:.1f} '
+                f'offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f} '
+                f'centre@0/5/10={fit.x_at(0.0):+.2f}/{fit.x_at(5.0):+.2f}/{fit.x_at(10.0):+.2f} '
+                f'conf={fit.confidence:.2f} ego={"-" if self.avoid.ego is None else f"{self.avoid.ego:+.2f}"} '
+                f'emergency={"-" if self.avoid.emergency is None else "%.1fm cap %.1f" % self.avoid.emergency} '
+                f'nearest {obstacle}', throttle_duration_sec=0.5)
 
     def on_detections(self, msg):
         try:
@@ -139,6 +155,9 @@ class LaneNode(Node):
                     decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
                 elif not fit.valid or fit.confidence < self.avoid.cfg.min_confidence:
                     decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
+                    self.get_logger().info(
+                        f'avoid lane_lost {self.avoid.state} valid={fit.valid} conf={fit.confidence:.2f} '
+                        f'offset={self.avoid.offset:+.2f} v={self.speed_mps:.1f}', throttle_duration_sec=0.5)
                 elif self.last_scan_ns is None or scan_ns > self.last_scan_ns:
                     scan_dt = 0.1 if self.last_scan_ns is None else (scan_ns - self.last_scan_ns) / 1e9
                     # Confirmation is tied to the planner's own corridor obstacle and latched per episode.
@@ -154,10 +173,13 @@ class LaneNode(Node):
                         scan.ranges, scan.angle_min, scan.angle_increment, fit,
                         self.speed_mps, scan_dt, scan.range_min, scan.range_max,
                         vehicle_confirmed=episode, passed_confirmed=passed,
-                        vehicle_check=lambda obstacle: self.confirm.check(obstacle, scan_ns, self.speed_mps))
+                        vehicle_check=lambda obstacle: self.confirm.check(obstacle, scan_ns, self.speed_mps),
+                        lookahead_m=float(np.clip(
+                            self.config.lookahead_base_m + self.config.lookahead_gain_s * max(0.0, self.speed_mps),
+                            self.config.lookahead_min_m, self.config.lookahead_max_m)))
                     if episode and self.avoid.state == 'NORMAL':
                         self.confirm.reset()
-                    self.log_avoid(decision)
+                    self.log_avoid(decision, fit)
                     self.last_scan_ns = scan_ns
                     self.avoid_decision = decision
                 else:

@@ -37,6 +37,15 @@ class AvoidConfig:
     # True: bypass any obstacle in the path (no vehicle confirmation needed).
     all_obstacles: bool = False
     near_min_m: float = 0.5          # obstacles closer than detection_min_m are still planned around
+    # Emergency brake on the predicted path of the car itself (from its measured offset to the
+    # centre line), independent of where the plan assumes the car is.
+    emergency_margin_m: float = 0.15
+    emergency_decel_mps2: float = 15.0
+    emergency_buffer_m: float = 1.5  # stop this far before the point
+    # While avoiding, the aim is pushed against the persistent drift from the plan (corner cutting):
+    # the push accumulates correction_rate x error per scan, up to correction_max_m.
+    correction_rate: float = 0.3
+    correction_max_m: float = 1.0
 
 
 class AvoidancePlanner:
@@ -57,6 +66,11 @@ class AvoidancePlanner:
         self.hold_limit = 0.0
         self.reach = self.cfg.detection_max_m
         self.extent = None       # centre-line-relative (x_min, x_max) of the avoided target
+        self.nearest = None      # nearest obstacle of the last scan (diagnostics)
+        self.ego = None          # measured centre-line-relative position of the car
+        self.raw_points = []
+        self.correction = 0.0    # accumulated lateral push against drift while avoiding
+        self.emergency = None    # (z, speed cap) of the last emergency brake, for logs
         self.side = 0            # -1 passing on its left, +1 on its right
 
     def brake_limit(self, z):
@@ -83,9 +97,62 @@ class AvoidancePlanner:
             clusters.append(current)
         return [c for c in clusters if len(c) >= self.cfg.min_points]
 
+    def band_at(self, z, ego, aim):
+        """Centre-line-relative lateral span the car may occupy after z metres: from where it is
+        now (it can keep cutting a corner) to where the plan moves it at lateral_per_m."""
+        delta = aim - ego
+        planned = ego + math.copysign(min(abs(delta), self.cfg.lateral_per_m * max(0.0, z)), delta)
+        return min(ego, planned), max(ego, planned)
+
     def update(self, ranges, angle_min, angle_inc, fit, speed_mps, dt,
                range_min=0.15, range_max=35.0, *, vehicle_confirmed=False,
-               passed_confirmed=False, vehicle_check=None):
+               passed_confirmed=False, vehicle_check=None, lookahead_m=8.0):
+        """Plan, correct the car's lateral drift while avoiding, then cap the speed for anything on
+        the arc the lane controller will actually drive (car frame, no centre-line extrapolation)."""
+        self.ego = None
+        decision = self._plan(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max,
+                              vehicle_confirmed=vehicle_confirmed, passed_confirmed=passed_confirmed,
+                              vehicle_check=vehicle_check)
+        self.emergency = None
+        if self.ego is None:
+            return decision
+        c, v = self.cfg, max(0.0, speed_mps)
+        offset = decision.offset_m
+        if self.state != 'NORMAL':
+            # In corners the car runs inside its plan; accumulate a push of the aim the other way.
+            error = self.base_offset_m + self.offset - self.ego
+            self.correction = max(-c.correction_max_m, min(c.correction_max_m,
+                                                           self.correction + c.correction_rate * error))
+            offset = self.offset + self.correction
+        else:
+            self.correction = 0.0
+        if decision.speed_limit_mps == 0.0:
+            return AvoidDecision(decision.active, offset, 0.0)
+        # The controller steers towards (x_L, L): approximate its path by the circle through it.
+        L = max(1.0, lookahead_m)
+        x_l = fit.x_at(L) + self.base_offset_m + offset
+        k = 2.0 * x_l / (L * L + x_l * x_l)
+        stop = v * c.latency_sec + v * v / (2.0 * c.emergency_decel_mps2) + c.emergency_buffer_m + 2.0
+        width = c.vehicle_half_width_m + c.emergency_margin_m
+        hits = []
+        for x, z in self.raw_points:
+            if z <= stop:
+                kz = k * z
+                arc = 0.0 if abs(k) < 1e-6 else (1.0 - math.sqrt(max(0.0, 1.0 - kz * kz))) / k
+                if abs(x - arc) <= width:
+                    hits.append(z)
+        if not hits:
+            return AvoidDecision(decision.active, offset, decision.speed_limit_mps)
+        z = min(hits)
+        limit = math.sqrt(2.0 * c.emergency_decel_mps2 * max(0.0, z - c.emergency_buffer_m))
+        self.emergency = (z, limit)
+        if decision.speed_limit_mps is not None and decision.speed_limit_mps <= limit:
+            limit = decision.speed_limit_mps
+        return AvoidDecision(decision.active, offset, limit)
+
+    def _plan(self, ranges, angle_min, angle_inc, fit, speed_mps, dt,
+              range_min=0.15, range_max=35.0, *, vehicle_confirmed=False,
+              passed_confirmed=False, vehicle_check=None):
         """Classification and pass confirmation must come from a trusted external source.
 
         vehicle_check(obstacle) may confirm the specific corridor obstacle
@@ -102,6 +169,9 @@ class AvoidancePlanner:
         self.reach = min(c.detection_far_m, max(
             c.detection_max_m, v * v / (2.0 * c.brake_decel_mps2) + v * c.latency_sec + c.standoff_m))
         clusters = self._clusters(ranges, angle_min, angle_inc, range_min, range_max)
+        # Where the car really is: in corners it runs off the centre line (e.g. cuts inside).
+        self.ego = -fit.x_at(0.0)
+        self.raw_points = [(x, z) for cluster in clusters for x, z in cluster if 0.0 < z <= self.reach]
         # Project each cluster into centre-line-relative coordinates.
         obstacles = []
         nearby = []
@@ -113,11 +183,16 @@ class AvoidancePlanner:
                 raw = tuple((x, z) for x, z in cluster if c.near_min_m <= z <= self.reach)
                 obstacles.append((min(x for x, _ in ahead), max(x for x, _ in ahead),
                                   min(z for _, z in ahead), raw))
+        self.nearest = min(obstacles, key=lambda o: o[2]) if obstacles else None   # for diagnostics
         # Path feasibility/blocking only uses the near range where the lane fit is reliable.
         local = [o for o in obstacles if o[2] <= c.detection_max_m]
         half = c.vehicle_half_width_m + c.margin_m
-        corridor = [o for o in obstacles if o[0] <= self.base_offset_m + half
-                    and o[1] >= self.base_offset_m - half]
+        # Corridor along the car's predicted span (from its measured position to the lane line).
+        corridor = []
+        for o in obstacles:
+            lo, hi = self.band_at(o[2], self.ego, self.base_offset_m)
+            if o[0] <= hi + half and o[1] >= lo - half:
+                corridor.append(o)
         obstacle = min(corridor, key=lambda o: o[2]) if corridor else None
         body = c.vehicle_half_width_m
 
@@ -213,8 +288,8 @@ class AvoidancePlanner:
                 self.extent = (o[0], o[1])
                 self.remaining = max(self.remaining, o[2] + c.pass_clearance_m)
                 self.state = 'AVOID_OUT'
-            # While still shifting out, never drive into something right in front of the car.
-            if self.state == 'AVOID_OUT' and near(self.base_offset_m + self.offset, body):
+            # Never drive into something right in front of where the car actually is.
+            if near(self.ego, body):
                 return AvoidDecision(True, self.offset, 0.0)
             if self.state == 'AVOID_OUT' and abs(self.offset - self.target) < 0.01:
                 self.state = 'PASSING'

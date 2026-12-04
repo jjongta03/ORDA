@@ -88,7 +88,9 @@ class AvoidanceTests(unittest.TestCase):
         decision = self.update(data)
         self.assertTrue(decision.active)
         self.assertGreater(abs(decision.offset_m), 0)
-        self.assertLessEqual(abs(decision.offset_m), 0.035001)
+        self.assertLessEqual(abs(self.planner.offset), 0.035001)          # planned ramp
+        # The fake centre line does not move, so the car seems to lag its plan: the aim is pushed further.
+        self.assertGreaterEqual(abs(decision.offset_m), abs(self.planner.offset))
         self.assertEqual(decision.speed_limit_mps, 1.0)
 
     def test_side_object_does_not_trigger(self):
@@ -164,6 +166,37 @@ class AvoidanceTests(unittest.TestCase):
         self.assertEqual(self.planner.target, wider)
         self.assertGreater(self.planner.remaining, remaining - 1.0)
         self.assertEqual(self.planner.extent[0] < 0, True)
+
+    def passing_with(self, centre_x, data):
+        """Planner mid-bypass (aim +0.24, target far away) seen from a car whose centre line is at centre_x."""
+        self.planner = AvoidancePlanner(AvoidConfig(speed_limit_mps=22.2))
+        self.planner.state, self.planner.target, self.planner.offset = 'PASSING', 0.24, 0.24
+        self.planner.extent, self.planner.side, self.planner.remaining = (5.0, 6.0), 1, 10.0
+        self.fit.x_at = lambda z: centre_x
+        return self.update(data, speed=14.0)
+
+    def test_emergency_brake_uses_where_the_car_really_is(self):
+        ahead = scan({59: 6.0, 60: 6.0, 61: 6.0})                 # straight ahead of the car, ~5 m
+        cut = self.passing_with(0.77, ahead)                      # car 0.77 m left of the centre line
+        self.assertIsNotNone(self.planner.emergency)
+        self.assertLess(cut.speed_limit_mps, 12.0)                # braking for it
+        side = self.passing_with(-0.24, scan({66: 6.0, 67: 6.0}))  # on its path, object ~1 m to the left
+        self.assertIsNone(self.planner.emergency)
+        self.assertEqual(side.speed_limit_mps, 22.2)
+
+    def test_persistent_drift_from_plan_is_corrected_in_the_aim(self):
+        self.passing_with(0.6, scan({}))                          # car 0.6 m left of centre, plan +0.24
+        pushes = [self.update(scan({}), speed=14.0).offset_m - self.planner.offset for _ in range(20)]
+        self.assertTrue(all(b >= a for a, b in zip(pushes, pushes[1:])))   # builds up, no oscillation
+        self.assertAlmostEqual(pushes[-1], 1.0, places=2)                    # capped at correction_max_m
+
+    def test_hard_stop_right_in_front_of_the_real_position(self):
+        self.planner = AvoidancePlanner(AvoidConfig(speed_limit_mps=22.2))
+        self.planner.state, self.planner.target, self.planner.offset = 'PASSING', 1.0, 1.0
+        self.planner.extent, self.planner.side, self.planner.remaining = (5.0, 6.0), 1, 10.0
+        self.fit.x_at = lambda z: 0.0                             # car still on the centre line
+        result = self.update(scan({59: 2.5, 60: 2.5, 61: 2.5}), speed=3.0)   # 1.45 m ahead
+        self.assertEqual(result.speed_limit_mps, 0.0)
 
     def test_lidar_left_is_negative_x(self):
         left = self.planner._clusters(scan({100: 5.0, 101: 5.0}), -math.pi / 2, math.pi / 120, 0.15, 35.0)
