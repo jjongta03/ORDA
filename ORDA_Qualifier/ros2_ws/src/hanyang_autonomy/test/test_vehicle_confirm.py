@@ -76,11 +76,18 @@ class VehicleConfirmTest(unittest.TestCase):
     def test_pass_after_target_missing_for_clear_scans(self):
         self.c.band = (-0.6, 0.6)
         fit = Fit()
-        self.assertFalse(self.c.passed([[(0.2, -1.0)]], fit))            # still beside the car
-        self.assertFalse(self.c.passed([], fit))
-        self.assertFalse(self.c.passed([], fit))
-        self.assertTrue(self.c.passed([], fit))                          # 3 scans without it
-        self.assertFalse(self.c.passed([[(0.0, 1.0)]], fit))             # seen again just ahead
+        self.assertFalse(self.c.passed([[(0.2, -1.0)]], fit, 2.0))       # still beside the car
+        self.assertFalse(self.c.passed([], fit, 2.0))
+        self.assertFalse(self.c.passed([], fit, 2.0))
+        self.assertTrue(self.c.passed([], fit, 2.0))                     # 3 scans and 4 m without it
+        self.assertFalse(self.c.passed([[(0.0, 1.0)]], fit, 2.0))        # seen again just ahead
+
+    def test_pass_waits_until_the_rear_has_cleared(self):
+        self.c.band = (-0.6, 0.6)
+        fit = Fit()
+        self.c.passed([[(0.2, -1.0)]], fit, 0.5)
+        self.assertFalse(any(self.c.passed([], fit, 0.5) for _ in range(6)))   # 2.5 m < pass_tail_m
+        self.assertTrue(any(self.c.passed([], fit, 0.5) for _ in range(3)))
 
 
 class PlannerFlowTest(unittest.TestCase):
@@ -100,7 +107,7 @@ class PlannerFlowTest(unittest.TestCase):
             ns = round(t * 1e9)
             episode = planner.state != 'NORMAL'
             clusters = planner._clusters(ranges, -math.pi / 2, math.pi / 120, 0.15, 35.0)
-            passed = episode and confirm.passed(clusters, fit)
+            passed = episode and confirm.passed(clusters, fit, speed * 0.1)
             decision = planner.update(ranges, -math.pi / 2, math.pi / 120, fit, speed, 0.1,
                                       vehicle_confirmed=episode, passed_confirmed=passed,
                                       vehicle_check=lambda o: confirm.check(o, ns, speed))
@@ -147,8 +154,8 @@ class PlannerFlowTest(unittest.TestCase):
         confirm = VehicleConfirmer()
         confirm.band = (-0.6, 0.6)
         far = [(0.0, 20.0), (0.1, 20.0)]                          # unrelated object far ahead in the band
-        self.assertFalse(confirm.passed([[(0.2, -1.0), (0.3, -1.0)], far], Fit()))
-        results = [confirm.passed([far], Fit()) for _ in range(3)]
+        self.assertFalse(confirm.passed([[(0.2, -1.0), (0.3, -1.0)], far], Fit(), 2.0))
+        results = [confirm.passed([far], Fit(), 2.0) for _ in range(3)]
         self.assertTrue(results[-1])
 
     def test_bool_confidence_is_rejected(self):

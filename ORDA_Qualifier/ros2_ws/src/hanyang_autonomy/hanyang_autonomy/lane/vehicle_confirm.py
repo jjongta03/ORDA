@@ -23,6 +23,7 @@ class ConfirmConfig:
     clear_scans: int = 3
     band_margin_m: float = 0.3
     pass_zone_max_m: float = 2.5   # pass is judged beside/just ahead, where the lane fit is reliable
+    pass_tail_m: float = 3.5       # ego body behind the LiDAR (estimate) still beside the target
 
 
 def vehicle_boxes(payload, min_confidence):
@@ -53,6 +54,7 @@ class VehicleConfirmer:
         self.track = []          # (t_s, z_min, x_center_rel, speed, camera_match)
         self.band = None         # centre-line-relative lateral band of the confirmed target
         self.clear = 0
+        self.clear_distance = 0.0
 
     def set_detections(self, stamp_ns, boxes):
         self.detections = (stamp_ns, boxes)
@@ -98,11 +100,17 @@ class VehicleConfirmer:
             self.clear = 0
         return ok
 
-    def passed(self, clusters, fit):
-        """True once the target band beside/just ahead of the car has been empty for clear_scans."""
+    def passed(self, clusters, fit, travelled_m):
+        """True once the target band beside/just ahead of the LiDAR has been empty for clear_scans
+        and the car has moved pass_tail_m further, so its rear is past the target too."""
         if self.band is None:
             return False
         in_band = any(z <= self.cfg.pass_zone_max_m and self.band[0] <= x - fit.x_at(z) <= self.band[1]
                       for cluster in clusters for x, z in cluster)
-        self.clear = 0 if in_band else self.clear + 1
-        return self.clear >= self.cfg.clear_scans
+        if in_band:
+            self.clear, self.clear_distance = 0, 0.0
+        else:
+            self.clear += 1
+            if self.clear > 1:
+                self.clear_distance += max(0.0, travelled_m)
+        return self.clear >= self.cfg.clear_scans and self.clear_distance >= self.cfg.pass_tail_m

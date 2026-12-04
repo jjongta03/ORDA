@@ -75,7 +75,10 @@ class LaneNode(Node):
         """Avoidance state changes, and why the car is being held, for later diagnosis."""
         state = self.avoid.state
         if state != self.last_avoid_state:
-            self.get_logger().info(f'avoid {state} offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f}')
+            ext = self.avoid.extent
+            self.get_logger().info(
+                f'avoid {state} offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f} '
+                f'remaining={self.avoid.remaining:.1f} extent={"-" if ext is None else f"{ext[0]:+.2f}..{ext[1]:+.2f}"}')
         self.last_avoid_state = state
         if state == 'NORMAL' and decision.speed_limit_mps is not None:
             boxes = len(self.confirm.detections[1]) if self.confirm.detections else 0
@@ -134,7 +137,11 @@ class LaneNode(Node):
                     episode = self.avoid.state != 'NORMAL'
                     clusters = self.avoid._clusters(scan.ranges, scan.angle_min, scan.angle_increment,
                                                     scan.range_min, scan.range_max)
-                    passed = episode and self.confirm.passed(clusters, fit)
+                    if episode and self.avoid.extent is not None:   # pass band follows the tracked target
+                        m = self.confirm.cfg.band_margin_m
+                        self.confirm.band = (self.avoid.extent[0] - m, self.avoid.extent[1] + m)
+                    self.confirm.last = None                        # log only this scan's check
+                    passed = episode and self.confirm.passed(clusters, fit, max(0.0, self.speed_mps) * scan_dt)
                     decision = self.avoid.update(
                         scan.ranges, scan.angle_min, scan.angle_increment, fit,
                         self.speed_mps, scan_dt, scan.range_min, scan.range_max,

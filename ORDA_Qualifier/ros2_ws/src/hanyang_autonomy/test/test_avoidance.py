@@ -119,6 +119,26 @@ class AvoidanceTests(unittest.TestCase):
             self.assertEqual(self.update(scan({}), speed=22.0, vehicle=False).speed_limit_mps, limit)
         self.assertIsNone(self.update(scan({}), speed=22.0, vehicle=False).speed_limit_mps)
 
+    def test_far_confirmed_target_only_brakes(self):
+        self.planner.cfg.confirm_scans = 1
+        decision = self.update(scan({59: 20.0, 60: 20.0, 61: 20.0}), speed=22.0)   # z ~19 m > 12 m
+        self.assertEqual(self.planner.state, 'NORMAL')
+        self.assertAlmostEqual(decision.speed_limit_mps, self.planner.brake_limit(18.95), places=1)
+
+    def test_closer_wider_view_widens_bypass_but_never_narrows(self):
+        self.planner.cfg.confirm_scans = 1
+        self.update(scan({59: 10.0, 60: 10.0, 61: 10.0}))
+        self.assertEqual(self.planner.state, 'AVOID_OUT')
+        first, remaining = self.planner.target, self.planner.remaining
+        self.assertLess(first, 0)                                              # passes on the left
+        self.update(scan({59: 8.0, 60: 8.0, 61: 8.0, 62: 8.0}))               # left edge now visible
+        wider = self.planner.target
+        self.assertLess(wider, first - 0.1)
+        self.update(scan({60: 7.5, 61: 7.5}))                                 # narrower view
+        self.assertEqual(self.planner.target, wider)
+        self.assertGreater(self.planner.remaining, remaining - 1.0)
+        self.assertEqual(self.planner.extent[0] < 0, True)
+
     def test_lidar_left_is_negative_x(self):
         left = self.planner._clusters(scan({100: 5.0, 101: 5.0}), -math.pi / 2, math.pi / 120, 0.15, 35.0)
         right = self.planner._clusters(scan({20: 5.0, 21: 5.0}), -math.pi / 2, math.pi / 120, 0.15, 35.0)

@@ -52,6 +52,8 @@ class AvoidancePlanner:
         self.clear_scans = 0
         self.hold_limit = 0.0
         self.reach = self.cfg.detection_max_m
+        self.extent = None       # centre-line-relative (x_min, x_max) of the avoided target
+        self.side = 0            # -1 passing on its left, +1 on its right
 
     def brake_limit(self, z):
         """Speed from which the car can still stop standoff_m before an obstacle at z."""
@@ -136,7 +138,10 @@ class AvoidancePlanner:
             else:
                 # Brake towards standoff_m behind it until it is confirmed and bypassed.
                 self.hold_limit = self.brake_limit(obstacle[2])
-                if not (vehicle_confirmed or (vehicle_check is not None and vehicle_check(obstacle))):
+                # Beyond detection_max_m the lane fit is extrapolated and LiDAR is sparse:
+                # brake only; confirm and plan once it is within the accurate range.
+                if obstacle[2] > c.detection_max_m or not (
+                        vehicle_confirmed or (vehicle_check is not None and vehicle_check(obstacle))):
                     self.confirm, self.last_candidate = 0, None
                     self.unclassified_stop = True
                     self.clear_scans = 0
@@ -165,12 +170,30 @@ class AvoidancePlanner:
                     path = min(feasible, key=lambda x: abs(x - self.base_offset_m))
                     self.target = path - self.base_offset_m
                     self.remaining = obstacle[2] + c.pass_clearance_m
+                    self.extent = (obstacle[0], obstacle[1])
+                    self.side = -1 if path < (obstacle[0] + obstacle[1]) / 2 else 1
                     self.state = 'AVOID_OUT'
         else:
             if not vehicle_confirmed:
                 return AvoidDecision(True, self.offset, 0.0)
             # Conservative distance estimate; no return solely because LiDAR lost sight.
             self.remaining -= max(0.0, speed_mps) * dt
+            # Keep tracking the target while it is ahead: widen the bypass (never narrow it)
+            # and extend the pass distance from the newest, closer measurement.
+            if self.state in ('AVOID_OUT', 'PASSING') and self.extent is not None:
+                seen = [o for o in local if o[0] <= self.extent[1] + 0.5 and o[1] >= self.extent[0] - 0.5]
+                if seen:
+                    o = min(seen, key=lambda item: item[2])
+                    self.extent = (o[0], o[1])
+                    self.remaining = max(self.remaining, o[2] + c.pass_clearance_m)
+                    path = (o[0] - half - 0.05) if self.side < 0 else (o[1] + half + 0.05)
+                    if path - half < c.road_min_m or path + half > c.road_max_m:
+                        return AvoidDecision(True, self.offset, 0.0)      # gap too narrow
+                    wanted = path - self.base_offset_m
+                    if self.side * (wanted - self.target) > 0:
+                        self.target = wanted
+                        if abs(self.offset - self.target) >= 0.01:
+                            self.state = 'AVOID_OUT'
             # Stop if an obstacle is in the chosen path ahead. The vehicle body (no margin) is
             # used so the avoided target, cleared by margin + 0.05 m, does not block its own bypass.
             path = self.base_offset_m + self.target
