@@ -17,4 +17,7 @@ def generate_launch_description():
         Node(package="hanyang_autonomy", executable="object_detection",
              name="object_detection", output="screen",
              parameters=[LaunchConfiguration("params_file")]),
+        Node(package='hanyang_autonomy', executable='perception_judge',
+             name='perception_judge', output='screen',
+             parameters=[LaunchConfiguration('params_file')]),
     ])

@@ -1,0 +1,168 @@
+"""Raw detections + LiDAR -> PerceptionResult. Signals stay with traffic.py."""
+from dataclasses import dataclass
+import json
+import math
+
+from .protocol import PerceptionResult, _number
+
+LABELS = ('finish_line', 'barrier_closed', 'barrier_open')
+
+
+@dataclass(frozen=True)
+class JudgeConfig:
+    min_confidence: float = 0.5
+    max_scan_age_sec: float = 0.5
+    stop_distance_m: float = 3.0
+    stop_half_width_m: float = 0.9
+    stop_min_points: int = 2
+    barrier_min_height_ratio: float = 0.05
+    gate_min_width_ratio: float = 0.8
+    gate_min_center_y_ratio: float = 0.7
+    gate_confirm_frames: int = 2
+    gate_rearm_sec: float = 5.0
+    finish_lap_count: int = 2
+
+    def __post_init__(self):
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f'{name} must be finite and positive')
+        for name in ('stop_min_points', 'gate_confirm_frames', 'finish_lap_count'):
+            if type(getattr(self, name)) is not int:
+                raise ValueError(f'{name} must be an integer')
+        if max(self.min_confidence, self.barrier_min_height_ratio, self.gate_min_width_ratio,
+               self.gate_min_center_y_ratio) > 1:
+            raise ValueError('Ratios and confidence must be <= 1')
+
+
+@dataclass(frozen=True)
+class Box:
+    label: str
+    confidence: float
+    xyxy: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
+class DetectionFrame:
+    stamp_ns: int
+    valid: bool
+    image_width: int
+    image_height: int
+    objects: tuple[Box, ...]
+
+
+def decode_detections(payload):
+    if len(payload) > 65536:
+        raise ValueError('Detection frame exceeds 65536 characters')
+    try:
+        data = json.loads(payload)
+    except RecursionError:
+        raise ValueError('Detection JSON is nested too deeply') from None
+    if not isinstance(data, dict) or type(data.get('schema_version')) is not int or data['schema_version'] != 1:
+        raise ValueError('Expected detection schema_version 1')
+    stamp = data.get('stamp')
+    if not isinstance(stamp, dict):
+        raise ValueError('Missing sensor stamp')
+    sec, nanosec = stamp.get('sec'), stamp.get('nanosec')
+    if (type(sec) is not int or not 0 <= sec <= 2147483647
+            or type(nanosec) is not int or not 0 <= nanosec < 1_000_000_000):
+        raise ValueError('Invalid sensor stamp')
+    width, height = data.get('image_width'), data.get('image_height')
+    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+        raise ValueError('Image dimensions must be positive integers')
+    if type(data.get('valid')) is not bool:
+        raise ValueError('valid must be boolean')
+    objects = data.get('objects')
+    if not isinstance(objects, list) or len(objects) > 256:
+        raise ValueError('objects must be a list with at most 256 entries')
+    boxes = []
+    for obj in objects:
+        if not isinstance(obj, dict):
+            raise ValueError('Invalid detected object')
+        if obj.get('label') not in LABELS:
+            continue
+        box = obj.get('xyxy')
+        if not isinstance(box, list) or len(box) != 4:
+            raise ValueError('xyxy must contain four coordinates')
+        box = tuple(_number(value, 'xyxy', 0, width if i % 2 == 0 else height)
+                    for i, value in enumerate(box))
+        if box[0] >= box[2] or box[1] >= box[3]:
+            raise ValueError('xyxy must have positive width and height')
+        boxes.append(Box(obj['label'], _number(obj.get('confidence'), 'confidence', 0, 1), box))
+    return DetectionFrame(sec * 1_000_000_000 + nanosec, data['valid'], width, height, tuple(boxes))
+
+
+def path_blocked(config, ranges, angle_min, angle_increment, range_min, range_max):
+    """Count LiDAR points in the straight corridor ahead (x forward, y left)."""
+    hits = 0
+    for i, distance in enumerate(ranges):
+        if not math.isfinite(distance) or not range_min <= distance <= range_max:
+            continue
+        angle = angle_min + i * angle_increment
+        x, y = distance * math.cos(angle), distance * math.sin(angle)
+        if 0 < x <= config.stop_distance_m and abs(y) <= config.stop_half_width_m:
+            hits += 1
+    return hits >= config.stop_min_points
+
+
+class PerceptionJudge:
+    def __init__(self, config):
+        self.config = config
+        self.last_stamp_ns = None
+        self.laps = 0
+        self.armed = False
+        self.away_since_ns = None
+        self.gate_streak = 0
+        self.finished = False
+
+    def _gate(self, stamp_ns, at_gate):
+        """Count returns to the start/finish gate; it must be left for gate_rearm_sec first."""
+        if not at_gate:
+            self.gate_streak = 0
+            if self.away_since_ns is None:
+                self.away_since_ns = stamp_ns
+            if (stamp_ns - self.away_since_ns) / 1e9 >= self.config.gate_rearm_sec:
+                self.armed = True
+            return
+        self.away_since_ns = None
+        self.gate_streak += 1
+        if self.armed and self.gate_streak >= self.config.gate_confirm_frames:
+            self.armed = False
+            self.laps += 1
+            self.finished = self.finished or self.laps >= self.config.finish_lap_count
+
+    def update(self, frame, scan_stamp_ns=None, blocked=False):
+        """Returns None for an old or repeated frame; otherwise a result with the frame stamp."""
+        if self.last_stamp_ns is not None and frame.stamp_ns <= self.last_stamp_ns:
+            return None
+        self.last_stamp_ns = frame.stamp_ns
+        scan_ok = (scan_stamp_ns is not None
+                   and abs(frame.stamp_ns - scan_stamp_ns) / 1e9 <= self.config.max_scan_age_sec)
+        if not frame.valid or not scan_ok:
+            self.gate_streak = 0
+            return PerceptionResult(frame.stamp_ns, False, False, False, 'none',
+                                    finish_confirmed=self.finished)
+
+        w, h = frame.image_width, frame.image_height
+        boxes = [b for b in frame.objects if b.confidence >= self.config.min_confidence]
+        at_gate = any(b.label == 'finish_line'
+                      and (b.xyxy[2] - b.xyxy[0]) / w >= self.config.gate_min_width_ratio
+                      and (b.xyxy[1] + b.xyxy[3]) / (2 * h) >= self.config.gate_min_center_y_ratio
+                      for b in boxes)
+        self._gate(frame.stamp_ns, at_gate)
+
+        closed = [b for b in boxes if b.label == 'barrier_closed']
+        closed_in_path = any(b.xyxy[0] <= w / 2 <= b.xyxy[2]
+                             and (b.xyxy[3] - b.xyxy[1]) / h >= self.config.barrier_min_height_ratio
+                             for b in closed)
+        if closed_in_path:
+            barrier = 'closed'
+        elif any(b.label == 'barrier_open' for b in boxes):
+            barrier = 'open'
+        else:
+            barrier = 'closed' if closed else 'none'
+
+        return PerceptionResult(
+            frame.stamp_ns, True, start_allowed=True, stop_required=blocked,
+            traffic_signal='none', barrier_state=barrier, barrier_in_path=closed_in_path,
+            finish_confirmed=self.finished)

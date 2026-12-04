@@ -27,3 +27,19 @@ hanyang_autonomy:
     traffic_roi_left: 0.15
     traffic_roi_right: 0.90
     traffic_roi_bottom: 0.65
+
+perception_judge:
+  ros__parameters:
+    # Initial estimates; tune with real model boxes and driving.
+    min_confidence: 0.5
+    max_scan_age_sec: 0.5
+    stop_distance_m: 3.0
+    stop_half_width_m: 0.9
+    stop_min_points: 2
+    barrier_min_height_ratio: 0.05
+    gate_min_width_ratio: 0.8
+    gate_min_center_y_ratio: 0.7
+    gate_confirm_frames: 2
+    gate_rearm_sec: 5.0
+    # All four dataset runs end at the second return to the start gate.
+    finish_lap_count: 2

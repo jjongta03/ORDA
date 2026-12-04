@@ -7,4 +7,4 @@ setup(name='hanyang_autonomy', version='1.0.0', packages=find_packages(),
  ('share/hanyang_autonomy/config',glob('config/*')),
  ('share/hanyang_autonomy/models',glob('models/*'))],
  install_requires=['setuptools'], zip_safe=True,
- entry_points={'console_scripts':['autonomy = hanyang_autonomy.main_node:main', 'object_detection = hanyang_autonomy.object_detection:main']})
+ entry_points={'console_scripts':['autonomy = hanyang_autonomy.main_node:main', 'object_detection = hanyang_autonomy.object_detection:main', 'perception_judge = hanyang_autonomy.judgment_node:main']})
