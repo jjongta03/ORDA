@@ -31,7 +31,8 @@ class ExitRosTests(unittest.TestCase):
             params.write_text('hanyang_autonomy:\n  ros__parameters:\n    cone_input_mode: observations\n    cone_test_mode: true\n    cone_exit_min_distance_m: 0.1\n')
             log=(Path(folder)/'ros.log').open('w+')
             child=subprocess.Popen(['ros2','launch','hanyang_autonomy','participant.launch.py',f'params_file:={params}',
-                                    'enable_cone_observer:=false','enable_road_observer:=false'],stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+                                    'enable_cone_observer:=false','enable_road_observer:=false',
+                                    'enable_lane:=false','enable_object_detection:=false','enable_perception_judge:=false'],stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
             origin=time.monotonic();seen=set()
             def pump(seconds,full=True,aligned=False,moving=False,lane_valid=False):
                 end=time.monotonic()+seconds
