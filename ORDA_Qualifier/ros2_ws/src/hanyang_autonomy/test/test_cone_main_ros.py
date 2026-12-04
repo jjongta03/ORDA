@@ -50,7 +50,9 @@ class MainConeRosTests(unittest.TestCase):
             if virtual_lane:extra+='    cone_virtual_lane_enabled: true\n'
             params.write_text('hanyang_autonomy:\n  ros__parameters:\n    cone_input_mode: observations\n    cone_test_mode: true\n'+extra)
             with (Path(folder)/'ros.log').open('w+') as log:
-                child=subprocess.Popen(['ros2','launch','hanyang_autonomy','participant.launch.py',f'params_file:={params}'],stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+                child=subprocess.Popen(['ros2','launch','hanyang_autonomy','participant.launch.py',f'params_file:={params}',
+                                        'enable_lane:=false','enable_object_detection:=false','enable_perception_judge:=false'],
+                                       stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
                 origin=time.monotonic()
                 def pump(seconds,obstacle=False,send=True):
                     deadline=time.monotonic()+seconds
