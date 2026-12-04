@@ -21,7 +21,11 @@
 
 이 패키지는 **메인 담당자의 상태 판단·결과 선택·최종 차량 명령**을 구현합니다.
 차선 검출, 라바콘 경로 계산, 객체 검출 모델은 각 파트가 구현해 아래 규격으로 연결합니다.
-현재 제공 launch는 메인만 실행하므로, 팀원 노드를 연결하기 전에는 정지를 유지합니다.
+현재 launch는 메인·라바콘 관측·도로 진입 관측 노드를 실행합니다. 메인은 `/autonomy/cone/observations`의
+중심 경로를 검증해 조향을 계산합니다. 일반 설정에서는 차선·객체인식 등 필수 입력이 준비되어야 출발합니다.
+다른 파트 없이 수행하는 로컬 저속 시험은 `config/cone_test.yaml`과 명시적 활성화 서비스를 사용합니다.
+
+라바콘 관측의 제안 규격·실행·미리보기·제약은 [라바콘 모듈 안내](../../../../docs/CONE_MODULE.md)를 참고하세요.
 
 패키지 이름 `hanyang_autonomy`, 실행 파일 `launch/participant.launch.py`는 고정합니다.
 추가 노드·모델도 이 패키지 안에 배치해야 제출에 포함됩니다. 다른 패키지 추가는 금지입니다.
@@ -30,7 +34,7 @@
 
 ```text
 차선 파트 ── /autonomy/lane/result ───────┐
-라바콘 파트 ─ /autonomy/cone/result ──────┼─ main_node.py → /orda/vehicle/command
+라바콘 관측 ─ /autonomy/cone/observations ─┼─ cone_control.py / main_node.py → /orda/vehicle/command
 객체인식 파트 ─ /autonomy/perception/result ┘       │
                                                   └─ /autonomy/main/status → 기록·분석
 ```
@@ -41,7 +45,7 @@
 | `hanyang_autonomy/decision.py` | ROS와 독립적인 상태머신, 모드별 속도 선택, 명령 변화 제한 |
 | `hanyang_autonomy/protocol.py` | 팀 공통 결과 자료형, JSON 인코딩·검증, 토픽 이름 |
 | `config/participant.yaml` | 속도, 신뢰도 기준, 타임아웃 등 조절값 |
-| `launch/participant.launch.py` | 설정을 읽어 메인 실행. 팀 노드 추가 지점 |
+| `launch/participant.launch.py` | 설정을 읽어 메인과 라바콘 관측 노드 실행. 팀 노드 추가 지점 |
 | `test/` | 판단 로직 및 ROS launch·통신 검증 |
 
 참고 저장소의 **ROS 입출력과 로직 분리, 모드별 제어 선택** 구조를 적용했습니다.
@@ -89,7 +93,14 @@
 
 ### 3번 라바콘 파트
 
-토픽: `/autonomy/cone/result`. 차선과 같은 필드에 다음 두 값을 추가합니다.
+기본 입력은 `/autonomy/cone/observations`입니다. 콘 좌표·좌우 배치·단면 중심·품질을 전달하며
+속도·조향은 메인이 결정합니다. 필드와 로컬 시험 절차는 [라바콘 모듈 안내](../../../../docs/CONE_MODULE.md)를 참고하세요.
+관측 기반 연결은 새 콘 측정으로 끝부분을 추종하고, 아스팔트 진입까지만 확인해 인계합니다.
+이후 주행은 다른 담당자의 `/autonomy/lane/result`를 선택하며 입력이 없으면 정지합니다.
+단순한 콘 소실을 완료로 처리하지 않습니다. [아스팔트 진입 인계](../../../../docs/CONE_EXIT_INTEGRATION.md)를 참고하세요.
+
+아래는 `cone_input_mode: legacy`로 선택하는 기존 `/autonomy/cone/result` 계약입니다.
+차선과 같은 필드에 다음 두 값을 추가합니다.
 
 ```json
 {
@@ -222,7 +233,7 @@ Notion의 주행 데이터셋 설명 기준입니다. 첨부 ZIP 내부까지 �
 
 Windows에서는 기존 `실행.bat`을 사용합니다. 메인은 추가 키 입력 없이 결과 토픽에 따라 동작합니다.
 팀 노드의 console script를 `setup.py`에 등록하고 `participant.launch.py`에 Node 액션을 추가해야 전체가 함께 실행됩니다.
-아직 존재하지 않는 팀 노드나 가짜 인식 노드는 자동으로 실행하지 않습니다.
+구현된 라바콘 관측 노드 외에 아직 존재하지 않는 팀 노드나 가짜 인식 노드는 자동으로 실행하지 않습니다.
 
 ```bash
 ros2 launch hanyang_autonomy participant.launch.py
@@ -246,6 +257,11 @@ bag을 되감거나 `--loop`할 때는 각 회차마다 메인과 인식 노드�
 기존 수동 주행 bag은 입력 재현 자료이며, 새 자율주행 명령에 따라 센서가 달라지는 폐루프 주행 성능까지 증명하지는 않습니다.
 
 ## 검증
+
+2026-12-03 별도 가변 속도 시험 프로필 cone_fast_test.yaml·cone_fast_observer.yaml을 추가했다.
+기존 저속 설정은 보존한다. 새 모드는 곡률·관측 거리·제동 여유·원본 LiDAR로 속도를 제한하고
+속도에 따라 조향 목표 거리를 조절한다. 80km/h 상한의 실제 주행에서 최고 20.42km/h,
+아스팔트 진입·인계 16.05초를 확인했다. 상세 실행과 한계는 저장소의 docs/CONE_SPEED_TUNING.md를 참고한다.
 
 패키지 루트에서 ROS 없이 판단 로직을 확인할 수 있습니다.
 

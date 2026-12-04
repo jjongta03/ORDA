@@ -1,0 +1,6 @@
+[
+  {"name":"calibration_cone_scene","start_s":20.5,"end_s":24.0,"expect_corridor":true},
+  {"name":"same_run_replay_check","start_s":26.0,"end_s":30.5,"expect_corridor":true},
+  {"name":"roadside_before_entry","start_s":0.0,"end_s":16.0,"expect_corridor":false},
+  {"name":"road_after_exit","start_s":34.0,"end_s":54.2,"expect_corridor":false}
+]

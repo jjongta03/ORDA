@@ -1,0 +1,22 @@
+# Same gate/shape tests as the verified observer; inspect a longer sensor ROI.
+cone_observer:
+  ros__parameters:
+    max_distance_m: 32.0
+    max_lateral_m: 7.0
+    max_candidates: 60
+    max_object_diameter_m: 0.8
+    max_object_depth_m: 0.75
+    min_points: 1
+    min_width_m: 1.5
+    max_width_m: 8.0
+    expected_width_m: 6.0
+    max_pair_forward_skew_m: 4.5
+    max_gate_step_m: 4.0
+    max_width_change_m: 0.9
+    max_center_slope: 1.0
+    entry_max_distance_m: 4.5
+    entry_max_lateral_m: 2.0
+    min_gate_count: 2
+    lidar_forward_offset_m: 0.3
+    lidar_left_offset_m: 0.0
+    scan_angle_sign: 1.0
