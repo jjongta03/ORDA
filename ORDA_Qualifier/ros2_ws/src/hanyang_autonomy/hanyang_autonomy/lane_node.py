@@ -4,6 +4,7 @@
 알고리즘은 hanyang_autonomy.lane (ROS 비의존) 에 있고, 이 파일은 ROS 입출력만 담당한다.
 """
 from dataclasses import fields
+import json
 
 import cv2
 import numpy as np
@@ -18,7 +19,8 @@ from .lane import ControllerConfig, LanePipeline
 from .lane import bev
 from .lane.avoidance import AvoidConfig, AvoidDecision, AvoidancePlanner
 from .lane.vehicle_confirm import ConfirmConfig, VehicleConfirmer, vehicle_boxes
-from .protocol import LANE_TOPIC, DrivingResult, encode_result
+from .lane.cone_entry import ConeEntry, EntryConfig
+from .protocol import LANE_TOPIC, STATUS_TOPIC, DrivingResult, encode_result
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
 RESTART_JUMP_NS = 1_000_000_000   # 센서 시각이 1초 이상 되돌아가면 시뮬레이터 재시작으로 판단
@@ -49,6 +51,12 @@ class LaneNode(Node):
         self.confirm = VehicleConfirmer(ConfirmConfig(**{
             f.name: self.declare_parameter('confirm_' + f.name, getattr(confirm_defaults, f.name), ro).value
             for f in fields(ConfirmConfig)}), self.avoid.cfg.lidar_behind_camera_m)
+        self.entry_enabled = bool(self.declare_parameter('entry_enabled', False, ro).value)
+        entry_defaults = EntryConfig()
+        self.entry = ConeEntry(EntryConfig(**{
+            f.name: self.declare_parameter('entry_' + f.name, getattr(entry_defaults, f.name), ro).value
+            for f in fields(EntryConfig)}))
+        self.last_entry_phase = 'IDLE'
         self.scan = None
         self.last_scan_ns = None
         self.avoid_decision = AvoidDecision(False, 0.0, None)
@@ -63,8 +71,10 @@ class LaneNode(Node):
         self.create_subscription(LaserScan, '/orda/scan', self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
-        if self.avoid_enabled:
+        if self.avoid_enabled or self.entry_enabled:
             self.create_subscription(String, '/autonomy/perception/detections', self.on_detections, 1)
+        if self.entry_enabled:
+            self.create_subscription(String, STATUS_TOPIC, self.on_status, 1)
         self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
         self.debug_pub = self.create_publisher(Image, DEBUG_TOPIC, 1) if self.publish_debug else None
         self.get_logger().info(f'Lane node ready: {self.config}')
@@ -112,10 +122,24 @@ class LaneNode(Node):
     def on_detections(self, msg):
         try:
             parsed = vehicle_boxes(msg.data, self.confirm.cfg.min_box_confidence)
+            if self.entry_enabled and parsed is not None:
+                data = json.loads(msg.data)
+                opened = [tuple(float(v) for v in o['xyxy']) for o in data.get('objects', [])
+                          if isinstance(o, dict) and o.get('label') == 'barrier_open'
+                          and type(o.get('confidence')) in (int, float)
+                          and o['confidence'] >= self.entry.cfg.min_confidence]
+                self.entry.observe(parsed[0], int(data['image_width']), opened)
         except Exception:                                 # malformed packet must not kill the node
             parsed = None
         if parsed is not None:
             self.confirm.set_detections(*parsed)
+
+    def on_status(self, msg):
+        try:
+            if json.loads(msg.data).get('route_mode') == 'CONE':
+                self.entry.route_is_cone()
+        except Exception:
+            pass
 
     def on_speed(self, msg):
         if np.isfinite(msg.data):
@@ -131,6 +155,7 @@ class LaneNode(Node):
             self.confirm.detections = None
             self.confirm.zone = False
             self.confirm.light_frames = 0
+            self.entry.reset()
             self.scan = None
             self.last_scan_ns = None
             self.avoid_decision = AvoidDecision(False, 0.0, None)
@@ -148,7 +173,8 @@ class LaneNode(Node):
             bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
             fit = self.pipeline.fit(bgr, self.speed_mps, dt)
             decision = AvoidDecision(False, 0.0, None)
-            if self.avoid_enabled:
+            # While turning into the cone area the cones and the barrier pole are not obstacles to avoid.
+            if self.avoid_enabled and self.entry.phase in ('IDLE', 'APPROACH'):
                 scan = self.scan
                 scan_ns = (scan.header.stamp.sec * 1_000_000_000 + scan.header.stamp.nanosec) if scan else None
                 if scan_ns is None or not -100_000_000 <= stamp_ns - scan_ns <= 500_000_000:
@@ -191,13 +217,25 @@ class LaneNode(Node):
             self.get_logger().warning(f'lane processing failed: {error}', throttle_duration_sec=1.0)
             fit, ctrl = None, None
 
-        if ctrl is None:
+        steer, cap = self.entry.step(self.speed_mps, dt) if self.entry_enabled else (None, None)
+        if self.entry.phase != self.last_entry_phase:
+            self.get_logger().info(f'cone entry {self.last_entry_phase} -> {self.entry.phase} '
+                                   f'v={self.speed_mps:.1f} done={self.entry.done}')
+            self.last_entry_phase = self.entry.phase
+        if steer is not None:
+            # Open-loop turn into the cone area: the lane line is behind or out of view here.
+            result = DrivingResult(stamp_ns=stamp_ns, valid=True, steering_command=steer,
+                                   confidence=1.0, speed_limit_mps=cap)
+        elif ctrl is None:
             result = DrivingResult(stamp_ns=stamp_ns, valid=False, steering_command=0.0, confidence=0.0)
         else:
+            limit = ctrl.speed_limit_mps
+            if cap is not None:
+                limit = cap if limit is None else min(limit, cap)
             result = DrivingResult(stamp_ns=stamp_ns, valid=True,
                                    steering_command=ctrl.steering_command,
                                    confidence=fit.confidence,
-                                   speed_limit_mps=ctrl.speed_limit_mps)
+                                   speed_limit_mps=limit)
         self.result_pub.publish(String(data=encode_result(result)))
 
         if self.debug_pub is not None and fit is not None and (
