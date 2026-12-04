@@ -24,7 +24,8 @@ class AvoidConfig:
     min_points: int = 2
     confirm_scans: int = 3
     cluster_gap_m: float = 0.75
-    offset_rate_mps: float = 0.35
+    offset_rate_mps: float = 0.35    # minimum lateral shift rate
+    lateral_per_m: float = 0.35      # lateral shift per metre travelled (same path shape at any speed)
     speed_limit_mps: float = 1.0
     pass_clearance_m: float = 3.0
     min_confidence: float = 0.5
@@ -213,7 +214,7 @@ class AvoidancePlanner:
                     return AvoidDecision(True, self.offset, 0.0)
                 self.target = 0.0
         if self.state != 'NORMAL':
-            step = c.offset_rate_mps * dt
+            step = max(c.offset_rate_mps, c.lateral_per_m * v) * dt
             self.offset += max(-step, min(step, self.target - self.offset))
             if self.state == 'RETURN' and abs(self.offset) < 0.01:
                 self.reset()

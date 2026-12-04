@@ -44,21 +44,27 @@ class VehicleConfirmTest(unittest.TestCase):
                                           {'label': 'vehicle', 'confidence': 0.9, 'xyxy': [5, 6, 7, 8], 'first_car': False},
                                           {'label': 'vehicle', 'confidence': 0.9, 'xyxy': [5, 6, 7, 8]},
                                           {'label': 'vehicle', 'confidence': 0.2, 'xyxy': [1, 2, 3, 4], 'first_car': True},
-                                          {'label': 'person', 'confidence': 0.9, 'xyxy': [1, 2, 3, 4], 'first_car': True}]})
-        self.assertEqual(vehicle_boxes(payload, 0.5), (2_000_000_005, [(1.0, 2.0, 3.0, 4.0)], 3))
+                                          {'label': 'person', 'confidence': 0.9, 'xyxy': [1, 2, 3, 4], 'first_car': True},
+                                          {'label': 'traffic_light', 'confidence': 0.8, 'xyxy': [1, 2, 3, 4]},
+                                          {'label': 'traffic_light', 'confidence': 0.3, 'xyxy': [1, 2, 3, 4]}]})
+        self.assertEqual(vehicle_boxes(payload, 0.5), (2_000_000_005, [(1.0, 2.0, 3.0, 4.0)], 3, 1))
         self.assertIsNone(vehicle_boxes(payload.replace('"valid": true', '"valid": false'), 0.5))
 
-    def test_lidar_target_in_blue_box_is_confirmed(self):
-        self.assertTrue(self.track(8.0, closing=2.0, speed=2.0, scans=2))
-        self.c.reset()
-        self.assertTrue(self.track(8.0, closing=0.0, speed=2.0, scans=2))   # no stationarity test (team rule)
+    def test_blue_match_starts_zone(self):
+        self.assertFalse(self.c.zone)
+        self.assertTrue(self.track(8.0, closing=0.0, speed=2.0, scans=1))   # one match is enough (team rule)
+        self.assertTrue(self.c.zone)
 
-    def test_one_match_in_three_is_not_enough(self):
-        for i, blue in enumerate((True, False, False)):
-            t = 10.0 + 0.1 * i
-            self.c.set_detections(round(t * 1e9), [box_around(0.0, 8.0)] if blue else [])
-            result = self.c.check(obstacle(8.0), round(t * 1e9), 0.0)
-        self.assertFalse(result)
+    def test_zone_targets_every_obstacle_until_a_traffic_light(self):
+        self.track(20.0, closing=2.0, speed=2.0, scans=1)
+        other = obstacle(12.0, x=0.8)                                       # a non-blue parked car
+        self.c.set_detections(11_000_000_000, [])
+        self.assertTrue(self.c.check(other, 11_000_000_000, 2.0))
+        self.c.set_detections(11_100_000_000, [], 0, 1)
+        self.assertTrue(self.c.zone)                                          # one light frame is not enough
+        self.c.set_detections(11_200_000_000, [], 0, 1)
+        self.assertFalse(self.c.zone)
+        self.assertFalse(self.c.check(obstacle(11.0, x=0.8), 11_300_000_000, 2.0))
 
     def test_unclassified_obstacle_is_not_confirmed(self):
         self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, boxes=False))
@@ -70,20 +76,17 @@ class VehicleConfirmTest(unittest.TestCase):
     def test_stale_detection_is_not_used(self):
         self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, det_offset=-0.5))
 
-    def test_far_blue_matches_stay_with_the_track_up_close(self):
-        self.assertTrue(self.track(20.0, closing=2.0, speed=2.0, scans=2))     # seen blue far away
-        for i in range(2, 30):                                                 # camera stops classifying it
+    def test_far_blue_match_keeps_target_up_close(self):
+        self.assertTrue(self.track(20.0, closing=2.0, speed=2.0, scans=1))     # seen blue far away
+        for i in range(1, 30):                                                 # camera stops classifying it
             t = 10.0 + 0.1 * i
             self.c.set_detections(round(t * 1e9), [])
             self.assertTrue(self.c.check(obstacle(20.0 - 0.2 * i), round(t * 1e9), 2.0))
 
-    def test_different_object_starts_over(self):
-        self.assertTrue(self.track(20.0, closing=2.0, speed=2.0, scans=2))
-        self.c.set_detections(10_300_000_000, [])
-        self.assertFalse(self.c.check(obstacle(20.0, x=2.5), 10_300_000_000, 2.0))   # other lane object
-
-    def test_single_scan_is_not_confirmed(self):
-        self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, scans=1))
+    def test_blue_box_on_another_object_does_not_count(self):
+        self.c.set_detections(10_000_000_000, [box_around(4.0, 20.0)])        # blue car in the next lane
+        self.assertFalse(self.c.check(obstacle(20.0, x=0.0), 10_000_000_000, 2.0))
+        self.assertFalse(self.c.zone)
 
     def test_pass_after_target_missing_for_clear_scans(self):
         self.c.band = (-0.6, 0.6)

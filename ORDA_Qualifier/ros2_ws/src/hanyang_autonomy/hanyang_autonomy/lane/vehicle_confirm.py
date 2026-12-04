@@ -1,6 +1,9 @@
-"""Avoidance target evidence (team rule): the corridor LiDAR obstacle must coincide with a
-blue vehicle box (first_car) from object detection; it is passed once LiDAR no longer sees it
-beside/just ahead for a few scans, after the planner has also covered its distance.
+"""Avoidance zone and target evidence (team rule).
+
+The zone starts when a corridor LiDAR obstacle coincides with a blue vehicle box (first_car)
+and ends when a traffic light is seen. Inside the zone every corridor obstacle is avoided by
+LiDAR (the parked cars after the blue one are not blue). A target is passed once LiDAR no
+longer sees it beside/just ahead for a few scans, after the planner has covered its distance.
 
 Coordinates follow bev/avoidance: X right, Z forward from the camera ground point, metres.
 Thresholds are initial estimates; tune in the simulator.
@@ -17,7 +20,8 @@ class ConfirmConfig:
     min_box_confidence: float = 0.5
     max_detection_age_sec: float = 0.3
     box_margin_px: float = 20.0
-    min_blue_matches: int = 2      # blue-box matches on one LiDAR track before it is the target
+    min_blue_matches: int = 1      # blue-box matches on one LiDAR track that start the zone
+    zone_end_light_frames: int = 2 # consecutive frames with a traffic light that end the zone
     track_gate_x_m: float = 1.5    # lateral jump that means a different object
     track_gate_z_m: float = 3.0    # far LiDAR returns are sparse; tolerate range jitter
     track_timeout_sec: float = 0.5
@@ -28,21 +32,25 @@ class ConfirmConfig:
 
 
 def vehicle_boxes(payload, min_confidence):
-    """Parse /autonomy/perception/detections ->
-    (stamp_ns, [xyxy] of blue first_car vehicles, number of confident vehicles of any colour), or None."""
+    """Parse /autonomy/perception/detections -> (stamp_ns, [xyxy] of blue first_car vehicles,
+    number of confident vehicles of any colour, number of confident traffic lights), or None."""
     data = json.loads(payload)
     if not isinstance(data, dict) or data.get('schema_version') != 1 or data.get('valid') is not True:
         return None
     stamp = data['stamp']
-    boxes, vehicles = [], 0
+    boxes, vehicles, lights = [], 0, 0
     for obj in data.get('objects', []):
-        if (isinstance(obj, dict) and obj.get('label') == 'vehicle'
-                and type(obj.get('confidence')) in (int, float) and obj['confidence'] >= min_confidence):
+        if not (isinstance(obj, dict) and type(obj.get('confidence')) in (int, float)
+                and obj['confidence'] >= min_confidence):
+            continue
+        if obj.get('label') == 'traffic_light':
+            lights += 1
+        elif obj.get('label') == 'vehicle':
             vehicles += 1
             box = [float(v) for v in obj['xyxy']]
             if obj.get('first_car') is True and len(box) == 4 and all(math.isfinite(v) for v in box):
                 boxes.append(tuple(box))
-    return int(stamp['sec']) * 1_000_000_000 + int(stamp['nanosec']), boxes, vehicles
+    return int(stamp['sec']) * 1_000_000_000 + int(stamp['nanosec']), boxes, vehicles, lights
 
 
 class VehicleConfirmer:
@@ -50,6 +58,8 @@ class VehicleConfirmer:
         self.cfg = config or ConfirmConfig()
         self.lidar_behind = lidar_behind_camera_m
         self.detections = None
+        self.zone = False        # avoidance zone: from the blue car until a traffic light
+        self.light_frames = 0
         self.reset()
 
     def reset(self):
@@ -60,8 +70,11 @@ class VehicleConfirmer:
         self.clear = 0
         self.clear_distance = 0.0
 
-    def set_detections(self, stamp_ns, boxes, vehicles=0):
+    def set_detections(self, stamp_ns, boxes, vehicles=0, lights=0):
         self.detections = (stamp_ns, boxes, vehicles)
+        self.light_frames = self.light_frames + 1 if lights else 0
+        if self.zone and self.light_frames >= self.cfg.zone_end_light_frames:
+            self.zone = False
 
     def _camera_match(self, points, scan_ns):
         if self.detections is None:
@@ -84,9 +97,9 @@ class VehicleConfirmer:
     def check(self, obstacle, scan_ns, speed_mps):
         """obstacle = (x_min_rel, x_max_rel, z_min, raw_points) from AvoidancePlanner.
 
-        True once this same LiDAR target (followed scan to scan) has matched a blue vehicle box
-        min_blue_matches times, at any distance. The match stays with the track, so the target
-        remains confirmed when the camera stops classifying it up close."""
+        Inside the avoidance zone every corridor obstacle is a target. Outside it, a LiDAR target
+        (followed scan to scan) that matches a blue vehicle box min_blue_matches times, at any
+        distance, starts the zone."""
         x_min, x_max, z_min, points = obstacle
         t, xc = scan_ns / 1e9, (x_min + x_max) / 2
         if self.track is not None:
@@ -99,7 +112,10 @@ class VehicleConfirmer:
         self.track = (t, z_min, xc, speed_mps)
         self.matches += camera
         self.last = camera
-        ok = self.matches >= self.cfg.min_blue_matches
+        if self.matches >= self.cfg.min_blue_matches:
+            self.zone = True
+            self.light_frames = 0
+        ok = self.zone
         if ok:
             self.band = (x_min - self.cfg.band_margin_m, x_max + self.cfg.band_margin_m)
             self.clear = 0

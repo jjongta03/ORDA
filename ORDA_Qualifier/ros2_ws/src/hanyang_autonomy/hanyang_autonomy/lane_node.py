@@ -53,6 +53,7 @@ class LaneNode(Node):
         self.last_scan_ns = None
         self.avoid_decision = AvoidDecision(False, 0.0, None)
         self.last_avoid_state = 'NORMAL'
+        self.last_zone = False
         self.speed_mps = 0.0
         self.last_stamp_ns = None
         self.last_debug_ns = None
@@ -74,6 +75,10 @@ class LaneNode(Node):
     def log_avoid(self, decision):
         """Avoidance state changes, and why the car is being held, for later diagnosis."""
         state = self.avoid.state
+        if self.confirm.zone != self.last_zone:
+            self.get_logger().info('avoid zone ON (blue car)' if self.confirm.zone
+                                   else 'avoid zone OFF (traffic light)')
+            self.last_zone = self.confirm.zone
         if state != self.last_avoid_state:
             ext = self.avoid.extent
             self.get_logger().info(
@@ -85,7 +90,7 @@ class LaneNode(Node):
             self.get_logger().info(
                 f'avoid hold limit={decision.speed_limit_mps:.1f} reach={self.avoid.reach:.1f} '
                 f'confirm={self.avoid.confirm} vehicles={vehicles} blue_boxes={len(blue)} '
-                f'blue_match={self.confirm.last} track_blue={self.confirm.matches}',
+                f'blue_match={self.confirm.last} track_blue={self.confirm.matches} zone={self.confirm.zone}',
                 throttle_duration_sec=0.5)
 
     def on_detections(self, msg):
@@ -108,6 +113,8 @@ class LaneNode(Node):
             self.avoid.reset()
             self.confirm.reset()
             self.confirm.detections = None
+            self.confirm.zone = False
+            self.confirm.light_frames = 0
             self.scan = None
             self.last_scan_ns = None
             self.avoid_decision = AvoidDecision(False, 0.0, None)
