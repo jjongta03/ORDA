@@ -49,6 +49,10 @@ class MainConfig:
     cone_road_entry_clearance_m: float = 3.5
     cone_adaptive_enabled: bool = False
     cone_use_simulator_dynamics: bool = False
+    cone_virtual_lane_enabled: bool = False
+    cone_lane_k_e: float = 20.0
+    cone_lane_k_psi: float = 30.0
+    cone_lane_k_ff: float = 0.0
     cone_lookahead_gain_sec: float = 0.35
     cone_lookahead_max_m: float = 10.0
     cone_lateral_accel_mps2: float = 3.0
@@ -62,16 +66,18 @@ class MainConfig:
     def __post_init__(self):
         if self.initial_drive_mode not in ('cone', 'lane'):
             raise ValueError('initial_drive_mode must be cone or lane')
-        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled,self.cone_use_simulator_dynamics)):
+        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled,self.cone_use_simulator_dynamics,self.cone_virtual_lane_enabled)):
             raise ValueError('require_start_signal and cone_test_mode must be boolean')
         if self.cone_input_mode not in ('legacy','observations'):
             raise ValueError('cone_input_mode must be legacy or observations')
         if self.cone_test_mode and self.cone_input_mode!='observations':
             raise ValueError('Cone test requires observation input')
+        if self.cone_virtual_lane_enabled and self.cone_input_mode!='observations':
+            raise ValueError('Virtual lane requires cone observations')
         if self.cone_adaptive_enabled and self.cone_use_simulator_dynamics:
             raise ValueError('Choose adaptive speed planning or simulator dynamics, not both')
         for name in self.__dataclass_fields__:
-            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled','cone_use_simulator_dynamics'):
+            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled','cone_use_simulator_dynamics','cone_virtual_lane_enabled'):
                 continue
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:

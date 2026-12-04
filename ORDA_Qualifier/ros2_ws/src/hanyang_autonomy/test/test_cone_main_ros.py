@@ -28,7 +28,10 @@ class MainConeRosTests(unittest.TestCase):
     def test_simulator_dynamics_sends_full_target_and_keeps_stop_guards(self):
         self.exercise_profile(True)
 
-    def exercise_profile(self,simulator_dynamics):
+    def test_virtual_lane_main_full_target_single_publisher_and_stop_guards(self):
+        self.exercise_profile(True,True)
+
+    def exercise_profile(self,simulator_dynamics,virtual_lane=False):
         self.assertNotEqual(os.environ.get('ROS_DOMAIN_ID','0'),'42')
         rclpy.init()
         node=Node('main_cone_probe')
@@ -44,6 +47,7 @@ class MainConeRosTests(unittest.TestCase):
             extra=('    cone_use_simulator_dynamics: true\n    max_speed_mps: 0.1\n'
                    '    max_acceleration_mps2: 0.01\n    curve_speed_reduction: 1.0\n'
                    if simulator_dynamics else '')
+            if virtual_lane:extra+='    cone_virtual_lane_enabled: true\n'
             params.write_text('hanyang_autonomy:\n  ros__parameters:\n    cone_input_mode: observations\n    cone_test_mode: true\n'+extra)
             with (Path(folder)/'ros.log').open('w+') as log:
                 child=subprocess.Popen(['ros2','launch','hanyang_autonomy','participant.launch.py',f'params_file:={params}'],stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
@@ -88,6 +92,8 @@ class MainConeRosTests(unittest.TestCase):
                     if simulator_dynamics:
                         self.assertAlmostEqual(commands[-1].target_speed_mps,80/3.6,places=4)
                         self.assertTrue(statuses[-1]['cone_use_simulator_dynamics'])
+                        if virtual_lane:
+                            self.assertTrue(statuses[-1]['cone_virtual_lane']['valid'])
                     else:
                         self.assertLessEqual(commands[-1].target_speed_mps,.6)
                     self.assertEqual(node.count_publishers('/orda/vehicle/command'),1)

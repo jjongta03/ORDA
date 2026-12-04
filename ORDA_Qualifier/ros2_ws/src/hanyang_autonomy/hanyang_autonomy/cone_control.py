@@ -1,5 +1,5 @@
 """Main-side observation validation and local cone-path steering."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import math
 
@@ -121,8 +121,13 @@ class MainConeController:
         self.invalid=False
         self.consecutive_valid=0
         self.speed_plan=None
+        self.virtual_lane=None
+        if config.cone_virtual_lane_enabled:
+            from .cone_virtual_lane import VirtualLaneTracker
+            self.virtual_lane=VirtualLaneTracker()
+        self.raw_measurement=None
 
-    def update(self,payload,now,sensor_stamp_ns):
+    def update(self,payload,now,sensor_stamp_ns,speed_mps=0.,steering=0.):
         value=decode_cone_observation(payload)
         if sensor_stamp_ns is None:
             return False
@@ -130,6 +135,11 @@ class MainConeController:
             raise ValueError('Cone observation is ahead of sensor time')
         if self.measurement and value.stamp_ns<=self.measurement.stamp_ns:
             return False
+        self.raw_measurement=value
+        if self.virtual_lane is not None:
+            fit=self.virtual_lane.update(value,speed_mps,steering,self.config)
+            value=replace(value,valid=fit.valid,confidence=fit.confidence,
+                          centers=fit.centers() if fit.valid else ())
         self.measurement=value
         self.received_at=now
         self.invalid=False
@@ -140,6 +150,7 @@ class MainConeController:
     def invalidate(self):
         self.invalid=True
         self.consecutive_valid=0
+        if self.virtual_lane is not None:self.virtual_lane.reset()
 
     def problem(self,now,sensor_stamp_ns):
         if self.invalid:
@@ -178,6 +189,8 @@ class MainConeController:
             speed_limit=self.speed_plan.speed_limit_mps
         steering=pursuit_command(target_centers,self.config.cone_lookahead_m,
                                  self.config.cone_wheelbase_m,self.config.cone_max_wheel_angle_rad) if good else 0.
+        if good and self.virtual_lane is not None:
+            steering,_=self.virtual_lane.fit.steering(speed_mps,self.config)
         return DrivingResult(value.stamp_ns,good,steering,value.confidence if good else 0.,
                              speed_limit_mps=speed_limit,active=good,completed=False)
 

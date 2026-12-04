@@ -1,7 +1,8 @@
 # 라바콘 모듈: 메인 담당자 인계
 
-2026-12-03 기준. 담당 범위는 **라바콘 통로 통과 → 아스팔트 도로 진입 확인 → 인계**다.
+2026-12-04 기준. 담당 범위는 **라바콘 통로 통과 → 아스팔트 도로 진입 확인 → 인계**다.
 자체 물리 모델로 속도를 제한하지 않는 최신 선택지는 [시뮬레이터 물리 사용 모드](CONE_SIMULATOR_DYNAMICS.md)를 참고한다.
+2026-12-04 추가한 [가상 중앙선](CONE_VIRTUAL_LANE.md)은 같은 시험 프로필에서 선택하며, 메인과 새 추정기 파일을 함께 적용한다.
 도로 진입 후 차선 정렬·주행은 후속 담당자의 `/autonomy/lane/result`를 사용한다.
 
 ## 통합할 코드
@@ -14,6 +15,7 @@
 | --- | --- |
 | `cone_detection.py`, `cone_node.py` | LiDAR 콘 후보·좌우 쌍·통로 단면 관측 |
 | `cone_control.py` | 메인 측 관측 검증·중심 경로 조향 |
+| `cone_virtual_lane.py` | 선택적 연속 중앙 곡선 추정·좌우 경계 연결·횡오차 및 방향오차 조향 |
 | `cone_transition.py` | TRACK → TAIL → MERGE → HANDOFF |
 | `road_detection.py`, `road_node.py` | 새 카메라 영상으로 도로 진입 관측 |
 | `main_node.py`, `decision.py`, `protocol.py` | 입력 선택·속도 제한·인계·단일 차량 명령 |

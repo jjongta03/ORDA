@@ -105,7 +105,7 @@ class HanyangAutonomy(Node):
     def on_cone_observation(self,msg):
         now=time.monotonic()
         try:
-            if self.cone_controller.update(msg.data,now,self.sensor_stamp_ns):
+            if self.cone_controller.update(msg.data,now,self.sensor_stamp_ns,self.speed_mps,self.limiter.steering):
                 self.cone_transition.observe(self.cone_controller.measurement,now,self.speed_mps,self.limiter.steering)
                 result=self.cone_controller.driving_result(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
                 self.engine.update('cone',result,now,self.sensor_stamp_ns)
@@ -137,6 +137,12 @@ class HanyangAutonomy(Node):
         if self.sensor_problem(now):
             route.last_tick=now
             return
+        if (self.config.cone_virtual_lane_enabled and self.cone_driving
+                and self.cone_driving.valid and route.phase=='TAIL'):
+            # Fresh two-sided curve support takes precedence over a temporary
+            # loss of the observer's discrete gate chain. Exit still requires
+            # the existing measured final pair and camera asphalt evidence.
+            route.phase='TRACK';route.tail_distance=0.
         result=route.step(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
         if result is not None:self.cone_driving=result
         elif route.phase in ('TAIL','MERGE') or route.failed:
@@ -177,7 +183,7 @@ class HanyangAutonomy(Node):
         elif front_clearance(self.scan)<self.config.cone_test_stop_distance_m:
             problem='Front obstacle too close'
         response.success=not problem
-        response.message=problem or 'Low-speed cone test armed'
+        response.message=problem or 'Cone test armed'
         if not problem:
             self.cone_test_armed=True
             self.engine.route_mode=Mode.CONE
@@ -234,7 +240,7 @@ class HanyangAutonomy(Node):
             self.cone_test_armed=False
             return Decision(Mode.SAFE_STOP,reason='cone_test_overspeed')
         reason=(self.cone_transition.reason if self.cone_transition.phase in ('TAIL','MERGE')
-                else 'cone_observation_pursuit')
+                else 'cone_virtual_lane' if self.config.cone_virtual_lane_enabled else 'cone_observation_pursuit')
         return Decision(Mode.CONE,speed,driving.steering_command,reason)
 
     def on_speed(self, msg):
@@ -291,6 +297,8 @@ class HanyangAutonomy(Node):
             'cone_completed': self.engine.cone_completed,
             'cone_input_mode': self.config.cone_input_mode,
             'cone_use_simulator_dynamics': self.config.cone_use_simulator_dynamics,
+            'cone_virtual_lane': (asdict(self.cone_controller.virtual_lane.fit)
+                                  if self.cone_controller.virtual_lane is not None else None),
             'cone_test_mode': self.config.cone_test_mode,
             'cone_test_armed': self.cone_test_armed,
             'cone_valid_streak': self.cone_controller.consecutive_valid,

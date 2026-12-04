@@ -8,9 +8,13 @@ hanyang_autonomy:
     require_start_signal: true
     cone_use_simulator_dynamics: true
     cone_adaptive_enabled: false
+    cone_virtual_lane_enabled: true
+    cone_lane_k_e: 20.0
+    cone_lane_k_psi: 30.0
+    cone_lane_k_ff: 0.0
     cone_lookahead_m: 4.0
-    cone_lookahead_gain_sec: 0.35
-    cone_lookahead_max_m: 10.0
+    cone_lookahead_gain_sec: 0.25
+    cone_lookahead_max_m: 12.0
     cone_vehicle_half_width_m: 0.6
     cone_boundary_margin_m: 0.4
     cone_test_stop_distance_m: 2.0
