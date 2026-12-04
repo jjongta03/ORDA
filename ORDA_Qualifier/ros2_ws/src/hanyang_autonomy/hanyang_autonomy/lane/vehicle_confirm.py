@@ -1,4 +1,6 @@
-"""Evidence for one avoidance target: camera vehicle box + LiDAR stationarity, then pass.
+"""Avoidance target evidence (team rule): the corridor LiDAR obstacle must coincide with a
+blue vehicle box (first_car) from object detection; it is passed once LiDAR no longer sees it
+beside/just ahead for a few scans, after the planner has also covered its distance.
 
 Coordinates follow bev/avoidance: X right, Z forward from the camera ground point, metres.
 Thresholds are initial estimates; tune in the simulator.
@@ -15,26 +17,23 @@ class ConfirmConfig:
     min_box_confidence: float = 0.5
     max_detection_age_sec: float = 0.3
     box_margin_px: float = 20.0
-    max_object_speed_mps: float = 1.0
-    min_track_sec: float = 0.3
-    min_track_samples: int = 3
+    min_track_samples: int = 2
     track_gate_m: float = 1.5
     track_timeout_sec: float = 0.5
-    side_angle_deg: float = 60.0
     clear_scans: int = 3
     band_margin_m: float = 0.3
     pass_zone_max_m: float = 2.5   # pass is judged beside/just ahead, where the lane fit is reliable
 
 
 def vehicle_boxes(payload, min_confidence):
-    """Parse /autonomy/perception/detections -> (stamp_ns, [xyxy]) of vehicle boxes, or None."""
+    """Parse /autonomy/perception/detections -> (stamp_ns, [xyxy]) of blue (first_car) vehicles, or None."""
     data = json.loads(payload)
     if not isinstance(data, dict) or data.get('schema_version') != 1 or data.get('valid') is not True:
         return None
     stamp = data['stamp']
     boxes = []
     for obj in data.get('objects', []):
-        if (isinstance(obj, dict) and obj.get('label') == 'vehicle'
+        if (isinstance(obj, dict) and obj.get('label') == 'vehicle' and obj.get('first_car') is True
                 and type(obj.get('confidence')) in (int, float) and obj['confidence'] >= min_confidence):
             box = [float(v) for v in obj['xyxy']]
             if len(box) == 4 and all(math.isfinite(v) for v in box):
@@ -50,10 +49,9 @@ class VehicleConfirmer:
         self.reset()
 
     def reset(self):
-        self.last = None         # (camera_match, object_speed or None) of the latest check, for logs
+        self.last = None         # camera match of the latest check, for logs
         self.track = []          # (t_s, z_min, x_center_rel, speed, camera_match)
         self.band = None         # centre-line-relative lateral band of the confirmed target
-        self.seen_beside = False
         self.clear = 0
 
     def set_detections(self, stamp_ns, boxes):
@@ -78,7 +76,9 @@ class VehicleConfirmer:
         return False
 
     def check(self, obstacle, scan_ns, speed_mps):
-        """obstacle = (x_min_rel, x_max_rel, z_min, raw_points) from AvoidancePlanner."""
+        """obstacle = (x_min_rel, x_max_rel, z_min, raw_points) from AvoidancePlanner.
+
+        True when this same LiDAR target matched a blue vehicle box in 2 of its last 3 scans."""
         x_min, x_max, z_min, points = obstacle
         t, xc = scan_ns / 1e9, (x_min + x_max) / 2
         if self.track:
@@ -90,34 +90,19 @@ class VehicleConfirmer:
         camera = self._camera_match(points, scan_ns)
         self.track.append((t, z_min, xc, speed_mps, camera))
         self.track = self.track[-10:]
-        self.last = (camera, None)
-        first, last = self.track[0], self.track[-1]
-        span = last[0] - first[0]
-        if len(self.track) < self.cfg.min_track_samples or span < self.cfg.min_track_sec:
-            return False
-        ego = sum(s[3] for s in self.track) / len(self.track)
-        object_speed = ego + (last[1] - first[1]) / span       # closing at ego speed => stationary
-        self.last = (camera, object_speed)
+        self.last = camera
         recent = self.track[-3:]
-        ok = (abs(object_speed) <= self.cfg.max_object_speed_mps
-              and 2 * sum(s[4] for s in recent) >= len(recent) + 1)
+        ok = len(self.track) >= self.cfg.min_track_samples and 2 * sum(s[4] for s in recent) >= len(recent) + 1
         if ok:
             self.band = (x_min - self.cfg.band_margin_m, x_max + self.cfg.band_margin_m)
-            self.seen_beside = False
             self.clear = 0
         return ok
 
     def passed(self, clusters, fit):
-        """True after the target band was seen beside the car and then stayed clear."""
+        """True once the target band beside/just ahead of the car has been empty for clear_scans."""
         if self.band is None:
             return False
-        in_band = False
-        side = math.radians(self.cfg.side_angle_deg)
-        for cluster in clusters:
-            for x, z in cluster:
-                if z <= self.cfg.pass_zone_max_m and self.band[0] <= x - fit.x_at(z) <= self.band[1]:
-                    in_band = True
-                    if abs(math.atan2(x, z + self.lidar_behind)) >= side:
-                        self.seen_beside = True
+        in_band = any(z <= self.cfg.pass_zone_max_m and self.band[0] <= x - fit.x_at(z) <= self.band[1]
+                      for cluster in clusters for x, z in cluster)
         self.clear = 0 if in_band else self.clear + 1
-        return self.seen_beside and self.clear >= self.cfg.clear_scans
+        return self.clear >= self.cfg.clear_scans

@@ -78,11 +78,11 @@ class LaneNode(Node):
             self.get_logger().info(f'avoid {state} offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f}')
         self.last_avoid_state = state
         if state == 'NORMAL' and decision.speed_limit_mps is not None:
-            camera, speed = self.confirm.last or (None, None)
+            boxes = len(self.confirm.detections[1]) if self.confirm.detections else 0
             self.get_logger().info(
                 f'avoid hold limit={decision.speed_limit_mps:.1f} reach={self.avoid.reach:.1f} '
-                f'confirm={self.avoid.confirm} camera_match={camera} '
-                f'object_speed={"-" if speed is None else f"{speed:.2f}"}', throttle_duration_sec=0.5)
+                f'confirm={self.avoid.confirm} blue_boxes={boxes} blue_match={self.confirm.last}',
+                throttle_duration_sec=0.5)
 
     def on_detections(self, msg):
         try:

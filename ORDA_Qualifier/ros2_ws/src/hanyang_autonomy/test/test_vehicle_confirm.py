@@ -38,22 +38,27 @@ class VehicleConfirmTest(unittest.TestCase):
             result = self.c.check(obstacle(z), round(t * 1e9), speed)
         return result
 
-    def test_parse_keeps_confident_vehicle_boxes(self):
+    def test_parse_keeps_only_confident_blue_vehicles(self):
         payload = json.dumps({'schema_version': 1, 'valid': True, 'stamp': {'sec': 2, 'nanosec': 5},
-                              'objects': [{'label': 'vehicle', 'confidence': 0.9, 'xyxy': [1, 2, 3, 4]},
-                                          {'label': 'vehicle', 'confidence': 0.2, 'xyxy': [1, 2, 3, 4]},
-                                          {'label': 'person', 'confidence': 0.9, 'xyxy': [1, 2, 3, 4]}]})
+                              'objects': [{'label': 'vehicle', 'confidence': 0.9, 'xyxy': [1, 2, 3, 4], 'first_car': True},
+                                          {'label': 'vehicle', 'confidence': 0.9, 'xyxy': [5, 6, 7, 8], 'first_car': False},
+                                          {'label': 'vehicle', 'confidence': 0.9, 'xyxy': [5, 6, 7, 8]},
+                                          {'label': 'vehicle', 'confidence': 0.2, 'xyxy': [1, 2, 3, 4], 'first_car': True},
+                                          {'label': 'person', 'confidence': 0.9, 'xyxy': [1, 2, 3, 4], 'first_car': True}]})
         self.assertEqual(vehicle_boxes(payload, 0.5), (2_000_000_005, [(1.0, 2.0, 3.0, 4.0)]))
         self.assertIsNone(vehicle_boxes(payload.replace('"valid": true', '"valid": false'), 0.5))
 
-    def test_stationary_vehicle_in_camera_box_is_confirmed(self):
-        self.assertTrue(self.track(8.0, closing=2.0, speed=2.0))      # closes at ego speed
+    def test_lidar_target_in_blue_box_is_confirmed(self):
+        self.assertTrue(self.track(8.0, closing=2.0, speed=2.0, scans=2))
+        self.c.reset()
+        self.assertTrue(self.track(8.0, closing=0.0, speed=2.0, scans=2))   # no stationarity test (team rule)
 
-    def test_stopped_ego_confirms_stopped_vehicle(self):
-        self.assertTrue(self.track(6.0, closing=0.0, speed=0.0))
-
-    def test_moving_vehicle_is_not_confirmed(self):
-        self.assertFalse(self.track(8.0, closing=0.0, speed=2.0))     # keeps distance at 2 m/s
+    def test_one_match_in_three_is_not_enough(self):
+        for i, blue in enumerate((True, False, False)):
+            t = 10.0 + 0.1 * i
+            self.c.set_detections(round(t * 1e9), [box_around(0.0, 8.0)] if blue else [])
+            result = self.c.check(obstacle(8.0), round(t * 1e9), 0.0)
+        self.assertFalse(result)
 
     def test_unclassified_obstacle_is_not_confirmed(self):
         self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, boxes=False))
@@ -65,17 +70,17 @@ class VehicleConfirmTest(unittest.TestCase):
     def test_stale_detection_is_not_used(self):
         self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, det_offset=-0.5))
 
-    def test_too_short_track_is_not_confirmed(self):
-        self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, scans=3))
+    def test_single_scan_is_not_confirmed(self):
+        self.assertFalse(self.track(8.0, closing=2.0, speed=2.0, scans=1))
 
-    def test_pass_needs_side_view_then_clear(self):
+    def test_pass_after_target_missing_for_clear_scans(self):
         self.c.band = (-0.6, 0.6)
         fit = Fit()
-        self.assertFalse(any(self.c.passed([], fit) for _ in range(5)))  # vanished, never seen beside
-        self.assertFalse(self.c.passed([[(0.2, -1.0)]], fit))            # beside the car
+        self.assertFalse(self.c.passed([[(0.2, -1.0)]], fit))            # still beside the car
         self.assertFalse(self.c.passed([], fit))
         self.assertFalse(self.c.passed([], fit))
-        self.assertTrue(self.c.passed([], fit))
+        self.assertTrue(self.c.passed([], fit))                          # 3 scans without it
+        self.assertFalse(self.c.passed([[(0.0, 1.0)]], fit))             # seen again just ahead
 
 
 class PlannerFlowTest(unittest.TestCase):
