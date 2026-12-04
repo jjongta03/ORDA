@@ -17,6 +17,7 @@ from std_msgs.msg import Float32, String
 from .lane import ControllerConfig, LanePipeline
 from .lane import bev
 from .lane.avoidance import AvoidConfig, AvoidDecision, AvoidancePlanner
+from .lane.vehicle_confirm import ConfirmConfig, VehicleConfirmer, vehicle_boxes
 from .protocol import LANE_TOPIC, DrivingResult, encode_result
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
@@ -44,6 +45,10 @@ class LaneNode(Node):
         avoid_values = {f.name: self.declare_parameter('avoid_' + f.name, getattr(avoid_defaults, f.name), ro).value
                         for f in fields(AvoidConfig)}
         self.avoid = AvoidancePlanner(AvoidConfig(**avoid_values), self.config.lane_offset_m)
+        confirm_defaults = ConfirmConfig()
+        self.confirm = VehicleConfirmer(ConfirmConfig(**{
+            f.name: self.declare_parameter('confirm_' + f.name, getattr(confirm_defaults, f.name), ro).value
+            for f in fields(ConfirmConfig)}), self.avoid.cfg.lidar_behind_camera_m)
         self.scan = None
         self.last_scan_ns = None
         self.avoid_decision = AvoidDecision(False, 0.0, None)
@@ -54,12 +59,22 @@ class LaneNode(Node):
         self.create_subscription(LaserScan, '/orda/scan', self.on_scan, LATEST_ONLY)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, LATEST_ONLY)
+        if self.avoid_enabled:
+            self.create_subscription(String, '/autonomy/perception/detections', self.on_detections, 1)
         self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
         self.debug_pub = self.create_publisher(Image, DEBUG_TOPIC, 1) if self.publish_debug else None
         self.get_logger().info(f'Lane node ready: {self.config}')
 
     def on_scan(self, msg):
         self.scan = msg
+
+    def on_detections(self, msg):
+        try:
+            parsed = vehicle_boxes(msg.data, self.confirm.cfg.min_box_confidence)
+        except (ValueError, TypeError, KeyError):
+            parsed = None
+        if parsed is not None:
+            self.confirm.set_detections(*parsed)
 
     def on_speed(self, msg):
         if np.isfinite(msg.data):
@@ -71,6 +86,8 @@ class LaneNode(Node):
             self.get_logger().warning('sensor time jumped back: simulator restart → reset lane state')
             self.pipeline.reset()
             self.avoid.reset()
+            self.confirm.reset()
+            self.confirm.detections = None
             self.scan = None
             self.last_scan_ns = None
             self.avoid_decision = AvoidDecision(False, 0.0, None)
@@ -97,8 +114,18 @@ class LaneNode(Node):
                     decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
                 elif self.last_scan_ns is None or scan_ns > self.last_scan_ns:
                     scan_dt = 0.1 if self.last_scan_ns is None else (scan_ns - self.last_scan_ns) / 1e9
-                    decision = self.avoid.update(scan.ranges, scan.angle_min, scan.angle_increment, fit,
-                                                 self.speed_mps, scan_dt, scan.range_min, scan.range_max)
+                    # Confirmation is tied to the planner's own corridor obstacle and latched per episode.
+                    episode = self.avoid.state != 'NORMAL'
+                    clusters = self.avoid._clusters(scan.ranges, scan.angle_min, scan.angle_increment,
+                                                    scan.range_min, scan.range_max)
+                    passed = episode and self.confirm.passed(clusters, fit)
+                    decision = self.avoid.update(
+                        scan.ranges, scan.angle_min, scan.angle_increment, fit,
+                        self.speed_mps, scan_dt, scan.range_min, scan.range_max,
+                        vehicle_confirmed=episode, passed_confirmed=passed,
+                        vehicle_check=lambda obstacle: self.confirm.check(obstacle, scan_ns, self.speed_mps))
+                    if episode and self.avoid.state == 'NORMAL':
+                        self.confirm.reset()
                     self.last_scan_ns = scan_ns
                     self.avoid_decision = decision
                 else:

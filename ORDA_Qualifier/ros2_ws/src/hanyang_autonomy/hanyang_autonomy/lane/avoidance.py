@@ -67,10 +67,11 @@ class AvoidancePlanner:
 
     def update(self, ranges, angle_min, angle_inc, fit, speed_mps, dt,
                range_min=0.15, range_max=35.0, *, vehicle_confirmed=False,
-               passed_confirmed=False):
+               passed_confirmed=False, vehicle_check=None):
         """Classification and pass confirmation must come from a trusted external source.
 
-        The current perception contract provides neither. Unclassified objects cause
+        vehicle_check(obstacle) may confirm the specific corridor obstacle
+        (x_min_rel, x_max_rel, z_min, raw_points). Unclassified objects cause
         a stop; passing without rear-clearance evidence is never assumed.
         """
         c = self.cfg
@@ -86,8 +87,9 @@ class AvoidancePlanner:
             nearby.extend((x, z) for x, z in pts if z <= c.detection_max_m)
             ahead = [(x, z) for x, z in pts if c.detection_min_m <= z <= c.detection_max_m]
             if ahead:
+                raw = tuple((x, z) for x, z in cluster if c.detection_min_m <= z <= c.detection_max_m)
                 obstacles.append((min(x for x, _ in ahead), max(x for x, _ in ahead),
-                                  min(z for _, z in ahead)))
+                                  min(z for _, z in ahead), raw))
         half = c.vehicle_half_width_m + c.margin_m
         corridor = [o for o in obstacles if o[0] <= self.base_offset_m + half
                     and o[1] >= self.base_offset_m - half]
@@ -101,7 +103,7 @@ class AvoidancePlanner:
                         return AvoidDecision(False, 0.0, 0.0)
                     self.unclassified_stop = False
             else:
-                if not vehicle_confirmed:
+                if not (vehicle_confirmed or (vehicle_check is not None and vehicle_check(obstacle))):
                     self.confirm, self.last_candidate = 0, None
                     self.unclassified_stop = True
                     self.clear_scans = 0
@@ -153,7 +155,8 @@ class AvoidancePlanner:
             self.offset += max(-step, min(step, self.target - self.offset))
             if self.state == 'RETURN' and abs(self.offset) < 0.01:
                 self.reset()
-        if self.state == 'PASSING' and (not passed_confirmed or (self.remaining <= 0 and not base_clear)):
+        # Keep moving beside the target; stop only once the planned distance is used up unconfirmed.
+        if self.state == 'PASSING' and self.remaining <= 0 and (not passed_confirmed or not base_clear):
             return AvoidDecision(True, self.offset, 0.0)
         return AvoidDecision(self.state != 'NORMAL', self.offset,
                              c.speed_limit_mps if self.state != 'NORMAL' else None)
