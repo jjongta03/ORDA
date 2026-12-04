@@ -91,6 +91,24 @@ class AvoidanceTests(unittest.TestCase):
             self.update(scan({}), speed=0.0)
         self.assertNotEqual(self.planner.state, 'RETURN')
 
+    def test_obstacle_inside_detection_min_keeps_stop(self):
+        data = scan({59: 3.0, 60: 3.0, 61: 3.0})                 # camera z ~1.95 m, below detection_min_m
+        for _ in range(6):
+            self.assertEqual(self.update(data, vehicle=False).speed_limit_mps, 0.0)
+
+    def test_avoid_out_stops_for_object_right_ahead(self):
+        self.planner.cfg.confirm_scans = 1
+        self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
+        self.assertEqual(self.planner.state, 'AVOID_OUT')
+        decision = self.update(scan({59: 3.0, 60: 3.0, 61: 3.0}))
+        self.assertEqual(decision.speed_limit_mps, 0.0)
+
+    def test_lidar_left_is_negative_x(self):
+        left = self.planner._clusters(scan({100: 5.0, 101: 5.0}), -math.pi / 2, math.pi / 120, 0.15, 35.0)
+        right = self.planner._clusters(scan({20: 5.0, 21: 5.0}), -math.pi / 2, math.pi / 120, 0.15, 35.0)
+        self.assertTrue(all(x < 0 for x, _ in left[0]))
+        self.assertTrue(all(x > 0 for x, _ in right[0]))
+
     def test_curve_uses_fitted_path(self):
         self.fit.x_at = lambda z: 3.0
         for _ in range(4):

@@ -120,6 +120,13 @@ class TrafficController:
     def interrupt(self):
         self.green_since_ns = None
 
+    def stale_decision(self):
+        """Missing boxes hold only a light we are approaching or stopped for; otherwise no override."""
+        self.interrupt()
+        if self.approaching or self.hold:
+            return TrafficDecision('HOLD_STALE', hold=True, speed_limit_mps=0.0)
+        return None
+
     @staticmethod
     def overlap(first, second):
         width = max(0.0, min(first[2], second[2]) - max(first[0], second[0]))

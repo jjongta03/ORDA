@@ -105,6 +105,29 @@ class TrafficTests(unittest.TestCase):
         self.assertTrue(self.frame(0.24, 'green', x=0.75, step=0.4)[1].hold)
         self.assertTrue(self.frame(0.24, 'green', x=0.75, step=0.4)[1].hold)
 
+    def test_stale_boxes_hold_only_an_approached_light(self):
+        self.frame(0.08)
+        self.assertIsNone(self.controller.stale_decision())          # far tracking only
+        self.frame(0.16)
+        self.assertTrue(self.controller.stale_decision().hold)       # approaching
+        self.frame(0.24)
+        for _ in range(4):
+            self.frame(0.24, 'green')
+        self.assertEqual(self.controller.decision.phase, 'GREEN')
+        self.assertIsNone(self.controller.stale_decision())          # released light
+
+    def test_stale_frame_after_green_does_not_latch_signal_wait(self):
+        engine = DecisionEngine(MainConfig())
+        self.frame(0.24)
+        for _ in range(4):
+            self.frame(0.24, 'green')
+        for traffic in (self.controller.decision, self.controller.stale_decision(), None):
+            stamp = self.stamp_ns
+            engine.update('lane', DrivingResult(stamp, True, 0, 1), stamp / 1e9, stamp)
+            engine.update('perception', PerceptionResult(stamp, True, True, False, 'none'), stamp / 1e9, stamp)
+            self.assertEqual(engine.decide(stamp / 1e9, stamp, traffic=traffic).mode, Mode.LANE)
+            self.stamp_ns += 100_000_000
+
     def test_brake_lead_advances_command_without_changing_goal(self):
         config = replace(self.config, traffic_brake_lead_ratio=0.02)
         self.controller = TrafficController(config)

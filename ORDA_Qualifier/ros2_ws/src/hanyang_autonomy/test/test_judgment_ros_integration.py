@@ -104,6 +104,8 @@ class JudgmentRosIntegrationTest(unittest.TestCase):
                         phase('BARRIER_WAIT', [CLOSED])
                         phase('BARRIER_WAIT')                            # losing the barrier does not release
                         phase('LANE', [OPEN])
+                        phase('LANE', [GATE], seconds=0.3)               # start gate, not a lap
+                        phase('LANE', seconds=0.8)
                         phase('LANE', [GATE], seconds=0.3)               # lap 1
                         phase('LANE', seconds=0.8)
                         phase('FINISHED', [GATE], seconds=0.3)           # lap 2

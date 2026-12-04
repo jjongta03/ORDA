@@ -10,7 +10,7 @@ import numpy as np
 import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.node import Node
-from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
+from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Image, LaserScan
 from std_msgs.msg import Float32, String
 
@@ -56,9 +56,11 @@ class LaneNode(Node):
         self.last_stamp_ns = None
         self.last_debug_ns = None
 
-        self.create_subscription(LaserScan, '/orda/scan', self.on_scan, LATEST_ONLY)
+        # Reliable only for the large camera frames; small scan/speed messages use sensor QoS,
+        # which also matches a best-effort publisher.
+        self.create_subscription(LaserScan, '/orda/scan', self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
-        self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, LATEST_ONLY)
+        self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
         if self.avoid_enabled:
             self.create_subscription(String, '/autonomy/perception/detections', self.on_detections, 1)
         self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
@@ -71,7 +73,7 @@ class LaneNode(Node):
     def on_detections(self, msg):
         try:
             parsed = vehicle_boxes(msg.data, self.confirm.cfg.min_box_confidence)
-        except (ValueError, TypeError, KeyError):
+        except Exception:                                 # malformed packet must not kill the node
             parsed = None
         if parsed is not None:
             self.confirm.set_detections(*parsed)

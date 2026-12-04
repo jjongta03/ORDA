@@ -72,8 +72,8 @@ class HanyangAutonomy(Node):
         self.sequence = 0
         self.last_state = None
         self.last_warning = {}
-        camera_qos=(QoSProfile(depth=1,reliability=ReliabilityPolicy.RELIABLE)
-                    if self.config.cone_adaptive_enabled or self.config.cone_use_simulator_dynamics else qos_profile_sensor_data)
+        # Large camera frames are lost under best-effort in WSL; the bridge publishes them reliable.
+        camera_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, camera_qos)
         self.create_subscription(LaserScan, '/orda/scan', self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
@@ -123,7 +123,10 @@ class HanyangAutonomy(Node):
             if self.cone_controller.update(msg.data,now,self.sensor_stamp_ns,self.speed_mps,self.limiter.steering):
                 self.cone_transition.observe(self.cone_controller.measurement,now,self.speed_mps,self.limiter.steering)
                 result=self.cone_controller.driving_result(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
-                self.engine.update('cone',result,now,self.sensor_stamp_ns)
+                # MERGE/HANDOFF results carry camera road stamps; a newer scan-stamped result
+                # here would make the engine discard them every tick.
+                if not (self.cone_transition.active and self.cone_transition.phase in ('MERGE','HANDOFF')):
+                    self.engine.update('cone',result,now,self.sensor_stamp_ns)
         except (ValueError,TypeError,OverflowError) as error:
             self.cone_controller.invalidate()
             self.cone_transition.measurement=None
@@ -161,8 +164,8 @@ class HanyangAutonomy(Node):
         result=route.step(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
         if result is not None:self.cone_driving=result
         elif route.phase in ('TAIL','MERGE') or route.failed:
-            from .protocol import DrivingResult
-            self.cone_driving=DrivingResult(self.sensor_stamp_ns,False,0.,0.,active=False)
+            self.cone_driving=None
+            self.engine.invalidate('cone')
         if self.cone_driving is not None:
             self.engine.update('cone',self.cone_driving,now,self.sensor_stamp_ns)
 
@@ -304,8 +307,7 @@ class HanyangAutonomy(Node):
         age = (self.sensor_stamp_ns - self.traffic_stamp_ns) / 1e9
         if (not self.traffic_valid or now - self.traffic_received > self.config.result_timeout_sec
                 or not -self.config.future_stamp_tolerance_sec <= age <= self.config.result_max_sensor_age_sec):
-            self.traffic.interrupt()
-            return TrafficDecision('HOLD_STALE', hold=True, speed_limit_mps=0.0)
+            return self.traffic.stale_decision()
         return self.traffic.decision
 
     def sensor_problem(self, now):

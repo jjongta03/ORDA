@@ -116,8 +116,8 @@ class PlannerFlowTest(unittest.TestCase):
             if planner.state != 'NORMAL':
                 break
         self.assertEqual(planner.state, 'AVOID_OUT')
-        self.assertEqual(limits[0], 0.0)                         # unclassified until confirmed
         confirmed_at = len(limits)
+        self.assertEqual(set(limits[:confirmed_at - 1]), {0.0})  # stopped until avoidance starts
         for _ in range(60):                                       # move out and alongside
             step([math.inf] * 121)
             if planner.state == 'PASSING':
@@ -135,6 +135,19 @@ class PlannerFlowTest(unittest.TestCase):
         self.assertEqual(planner.state, 'NORMAL')
         self.assertIsNone(limits[-1])
         self.assertNotIn(0.0, limits[confirmed_at - 1:])          # never stalled during the pass
+
+    def test_far_points_do_not_block_pass(self):
+        confirm = VehicleConfirmer()
+        confirm.band = (-0.6, 0.6)
+        far = [(0.0, 20.0), (0.1, 20.0)]                          # unrelated object far ahead in the band
+        self.assertFalse(confirm.passed([[(0.2, -1.0), (0.3, -1.0)], far], Fit()))
+        results = [confirm.passed([far], Fit()) for _ in range(3)]
+        self.assertTrue(results[-1])
+
+    def test_bool_confidence_is_rejected(self):
+        payload = json.dumps({'schema_version': 1, 'valid': True, 'stamp': {'sec': 1, 'nanosec': 0},
+                              'objects': [{'label': 'vehicle', 'confidence': True, 'xyxy': [1, 2, 3, 4]}]})
+        self.assertEqual(vehicle_boxes(payload, 0.5)[1], [])
 
     def test_unconfirmed_obstacle_still_stops(self):
         planner = AvoidancePlanner(AvoidConfig())

@@ -23,6 +23,7 @@ class ConfirmConfig:
     side_angle_deg: float = 60.0
     clear_scans: int = 3
     band_margin_m: float = 0.3
+    pass_zone_max_m: float = 2.5   # pass is judged beside/just ahead, where the lane fit is reliable
 
 
 def vehicle_boxes(payload, min_confidence):
@@ -34,7 +35,7 @@ def vehicle_boxes(payload, min_confidence):
     boxes = []
     for obj in data.get('objects', []):
         if (isinstance(obj, dict) and obj.get('label') == 'vehicle'
-                and isinstance(obj.get('confidence'), (int, float)) and obj['confidence'] >= min_confidence):
+                and type(obj.get('confidence')) in (int, float) and obj['confidence'] >= min_confidence):
             box = [float(v) for v in obj['xyxy']]
             if len(box) == 4 and all(math.isfinite(v) for v in box):
                 boxes.append(tuple(box))
@@ -110,7 +111,7 @@ class VehicleConfirmer:
         side = math.radians(self.cfg.side_angle_deg)
         for cluster in clusters:
             for x, z in cluster:
-                if self.band[0] <= x - fit.x_at(z) <= self.band[1]:
+                if z <= self.cfg.pass_zone_max_m and self.band[0] <= x - fit.x_at(z) <= self.band[1]:
                     in_band = True
                     if abs(math.atan2(x, z + self.lidar_behind)) >= side:
                         self.seen_beside = True

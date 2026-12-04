@@ -102,6 +102,23 @@ class JudgmentTest(unittest.TestCase):
         self.assertEqual(self.judge.laps, 2)
         self.assertTrue(run(10.0).finish_confirmed)                # latched
 
+    def test_start_before_the_gate_does_not_count_the_start_pass(self):
+        t = 0.0
+
+        def run(seconds, *boxes):
+            nonlocal t
+            for _ in range(round(seconds * 10)):
+                t += 0.1
+                self.update(t, *boxes)
+
+        run(8.0)                      # waiting behind the gate longer than gate_rearm_sec
+        run(1.0, GATE)                # driving through the start gate
+        self.assertEqual(self.judge.laps, 0)
+        run(10.0)
+        run(1.0, GATE)
+        self.assertEqual(self.judge.laps, 1)
+        self.assertFalse(self.judge.finished)
+
     def test_far_or_narrow_finish_line_is_not_the_gate(self):
         far = Box('finish_line', 0.9, (180, 190, 460, 200))
         t = 0.0

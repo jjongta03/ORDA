@@ -94,7 +94,18 @@ class AvoidancePlanner:
         corridor = [o for o in obstacles if o[0] <= self.base_offset_m + half
                     and o[1] >= self.base_offset_m - half]
         obstacle = min(corridor, key=lambda o: o[2]) if corridor else None
+        body = c.vehicle_half_width_m
+
+        def near(lateral, width):
+            """Points closer than detection_min_m (not tracked as obstacles) at this lateral position."""
+            return any(abs(x - lateral) <= width for x, z in nearby if 0.0 < z < c.detection_min_m)
+
         if self.state == 'NORMAL':
+            if near(self.base_offset_m, half):
+                self.confirm, self.last_candidate = 0, None
+                self.unclassified_stop = True
+                self.clear_scans = 0
+                return AvoidDecision(False, 0.0, 0.0)
             if obstacle is None:
                 self.confirm, self.last_candidate = 0, None
                 if self.unclassified_stop:
@@ -115,6 +126,8 @@ class AvoidancePlanner:
                 else:
                     self.confirm = 1
                 self.last_candidate = center
+                if self.confirm < c.confirm_scans:
+                    return AvoidDecision(False, 0.0, 0.0)      # still confirming: keep stopped
                 if self.confirm >= c.confirm_scans:
                     candidates = [obstacle[0] - half - 0.05, obstacle[1] + half + 0.05]
                     feasible = []
@@ -136,10 +149,14 @@ class AvoidancePlanner:
                 return AvoidDecision(True, self.offset, 0.0)
             # Conservative distance estimate; no return solely because LiDAR lost sight.
             self.remaining -= max(0.0, speed_mps) * dt
-            # Stop if another obstacle is in the chosen path ahead.
+            # Stop if an obstacle is in the chosen path ahead. The vehicle body (no margin) is
+            # used so the avoided target, cleared by margin + 0.05 m, does not block its own bypass.
             path = self.base_offset_m + self.target
-            blocked = any(o[0] <= path + half and o[1] >= path - half for o in obstacles)
+            blocked = any(o[0] <= path + body and o[1] >= path - body for o in obstacles)
             if blocked:
+                return AvoidDecision(True, self.offset, 0.0)
+            # While still shifting out, never drive into something right in front of the car.
+            if self.state == 'AVOID_OUT' and near(self.base_offset_m + self.offset, body):
                 return AvoidDecision(True, self.offset, 0.0)
             if self.state == 'AVOID_OUT' and abs(self.offset - self.target) < 0.01:
                 self.state = 'PASSING'

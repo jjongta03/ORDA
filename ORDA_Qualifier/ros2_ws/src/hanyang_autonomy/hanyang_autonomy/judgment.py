@@ -113,20 +113,26 @@ class PerceptionJudge:
         self.armed = False
         self.away_since_ns = None
         self.gate_streak = 0
+        self.gate_seen = False
         self.finished = False
 
     def _gate(self, stamp_ns, at_gate):
-        """Count returns to the start/finish gate; it must be left for gate_rearm_sec first."""
+        """Count returns to the start/finish gate. The first gate visit (start) is not a lap,
+        and the gate must be left for gate_rearm_sec before the next visit counts."""
         if not at_gate:
             self.gate_streak = 0
             if self.away_since_ns is None:
                 self.away_since_ns = stamp_ns
-            if (stamp_ns - self.away_since_ns) / 1e9 >= self.config.gate_rearm_sec:
+            if self.gate_seen and (stamp_ns - self.away_since_ns) / 1e9 >= self.config.gate_rearm_sec:
                 self.armed = True
             return
         self.away_since_ns = None
         self.gate_streak += 1
-        if self.armed and self.gate_streak >= self.config.gate_confirm_frames:
+        if self.gate_streak < self.config.gate_confirm_frames:
+            return
+        if not self.gate_seen:
+            self.gate_seen = True
+        elif self.armed:
             self.armed = False
             self.laps += 1
             self.finished = self.finished or self.laps >= self.config.finish_lap_count
