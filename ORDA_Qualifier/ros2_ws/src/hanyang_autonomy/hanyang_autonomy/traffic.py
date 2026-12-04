@@ -222,7 +222,11 @@ class TrafficController:
                 return self.decision
         else:
             self.interrupt()
-            if size >= self.config.traffic_slow_height_ratio:
+            # A far box of unknown colour (a green light flickering between frames) does not start
+            # the braking profile; red/yellow do, and unknown does once the light is near.
+            near = self.config.traffic_lost_stop_height_ratio
+            if size >= self.config.traffic_slow_height_ratio and (
+                    color != 'unknown' or near <= 0 or size >= near):
                 self.approaching = True
 
         stop_ratio = self.config.traffic_target_height_ratio - self.config.traffic_brake_lead_ratio

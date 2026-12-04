@@ -33,6 +33,7 @@ class JudgeConfig:
     person_decel_mps2: float = 8.0
     person_max_distance_m: float = 40.0
     person_height_m: float = 1.7
+    person_band_growth: float = 0.1   # extra lateral band per metre ahead
 
     def __post_init__(self):
         for name in self.__dataclass_fields__:
@@ -140,7 +141,10 @@ def person_limit(config, frame):
         if not 0.5 * expected <= b.xyxy[3] - b.xyxy[1] <= 2.5 * expected:
             continue                                   # size does not fit a person at that distance
         x = ((b.xyxy[0] + b.xyxy[2]) / 2.0 - frame.image_width / 2.0) * z / focal
-        if z > config.person_max_distance_m or abs(x) > config.person_half_width_m:
+        # The band widens with distance: a pedestrian beside the lane far ahead can walk into it
+        # before the car gets there (run 234152 hit one crossing at the finish at 22 m/s).
+        band = config.person_half_width_m + config.person_band_growth * z
+        if z > config.person_max_distance_m or abs(x) > band:
             continue
         room = z - config.person_min_distance_m
         if room <= 0:

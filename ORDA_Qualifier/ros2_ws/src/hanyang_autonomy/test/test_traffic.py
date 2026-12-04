@@ -127,6 +127,13 @@ class TrafficTests(unittest.TestCase):
         self.assertLess(caps[-1].speed_limit_mps, 7.0)
         self.assertTrue(self.frame(0.282, 'red', x=0.69)[1].hold)
 
+    def test_far_unknown_colour_does_not_brake_but_near_unknown_does(self):
+        self.controller = TrafficController(self.braking_config())
+        far = self.frame(0.10, 'unknown')[1]                         # green flickering to unknown
+        self.assertEqual(far.phase, 'TRACKING')
+        self.assertIsNone(far.speed_limit_mps)
+        self.assertTrue(self.frame(0.25, 'unknown')[1].hold)          # near: still stops
+
     def test_far_light_lost_for_a_frame_does_not_stop(self):
         self.controller = TrafficController(self.braking_config())
         self.frame(0.06); self.frame(0.06)

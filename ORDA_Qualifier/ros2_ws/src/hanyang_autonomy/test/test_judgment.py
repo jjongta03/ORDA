@@ -68,6 +68,10 @@ class JudgmentTest(unittest.TestCase):
         self.assertIsNone(wall.speed_limit_mps)
         tiny = judge((300, 220, 306, 232), 1.6)          # 12 px tall at ~8 m: not a person's size
         self.assertIsNone(tiny.speed_limit_mps)
+        # ~20 m ahead, 3.5 m to the side (about to cross): outside 2.2 m but inside the grown band
+        crossing_far = judge((362, 180, 388, 201), 1.7)
+        self.assertIsNotNone(crossing_far.speed_limit_mps)
+        self.assertLess(crossing_far.speed_limit_mps, 15.0)
 
     def test_missing_detection_or_scan_is_invalid(self):
         self.assertFalse(self.update(1.0, valid=False).valid)

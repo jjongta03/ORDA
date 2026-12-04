@@ -168,9 +168,13 @@ class HanyangAutonomy(Node):
             # the existing measured final pair and camera asphalt evidence.
             route.phase='TRACK';route.tail_distance=0.
         result=route.step(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
-        if (self.config.cone_merge_fast_enabled and route.phase=='MERGE'
-                and result is not None and result.active):
-            # Road in view: keep the merge steering onto the road, at speed, until the centre line is found.
+        if (self.config.cone_merge_fast_enabled and result is not None and result.active
+                and (route.phase=='MERGE'
+                     or route.phase=='TAIL' and route.distance>=20.
+                     and route.road_fresh(now,self.sensor_stamp_ns))):
+            # Road in view: keep the cone steering onto the road, at speed, until the centre line
+            # is found. In TAIL the last cone pair otherwise brakes the car to ~0 (run 230159);
+            # only late in the corridor, since the main road is still in view just after entry.
             result=DrivingResult(result.stamp_ns,True,result.steering_command,result.confidence,
                                  speed_limit_mps=self.config.cone_merge_fast_speed_mps,active=True)
         if result is not None:self.cone_driving=result
