@@ -43,3 +43,24 @@ perception_judge:
     gate_rearm_sec: 5.0
     # All four dataset runs end at the second return to the start gate.
     finish_lap_count: 2
+
+lane_node:
+  ros__parameters:
+    # 주행 라인: 중앙선 기준 오프셋 [m] (0 = 중앙선 위, + = 오른쪽)
+    lane_offset_m: 0.0
+    # 전방 주시거리 L = base + gain * 속도, [min, max] 로 제한 [m]
+    lookahead_base_m: 4.0
+    lookahead_gain_s: 0.25
+    lookahead_min_m: 4.0
+    lookahead_max_m: 12.0
+    # 조향 = k_e * 횡오차[m] + k_psi * 방향오차[rad] + k_ff * 곡률[1/m]  (초기값, 시뮬레이터에서 튜닝)
+    k_e: 20.0
+    k_psi: 30.0
+    k_ff: 0.0
+    ff_preview_sec: 0.4
+    # >0 이면 곡률로 속도 상한 제안 (v <= sqrt(a/kappa)). 0 이면 제안 안 함
+    max_lat_accel: 0.0
+    curve_preview_m: 12.0
+    # 디버그 영상 /autonomy/lane/debug_image (제출 시 false)
+    publish_debug: false
+    debug_rate_hz: 10.0

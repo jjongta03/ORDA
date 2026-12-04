@@ -20,4 +20,7 @@ def generate_launch_description():
         Node(package='hanyang_autonomy', executable='perception_judge',
              name='perception_judge', output='screen',
              parameters=[LaunchConfiguration('params_file')]),
+        Node(package='hanyang_autonomy', executable='lane',
+             name='lane_node', output='screen',
+             parameters=[LaunchConfiguration('params_file')]),
     ])

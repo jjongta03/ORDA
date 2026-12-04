@@ -1,0 +1,127 @@
+"""차선주행 노드: 전방 카메라 → 중앙선 추종 조향 → /autonomy/lane/result (DrivingResult JSON).
+
+차량 명령(/orda/vehicle/command)은 발행하지 않는다. 최종 명령은 메인이 결정한다.
+알고리즘은 hanyang_autonomy.lane (ROS 비의존) 에 있고, 이 파일은 ROS 입출력만 담당한다.
+"""
+from dataclasses import fields
+
+import cv2
+import numpy as np
+import rclpy
+from rcl_interfaces.msg import ParameterDescriptor
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
+from sensor_msgs.msg import Image
+from std_msgs.msg import Float32, String
+
+from .lane import ControllerConfig, LanePipeline
+from .lane import bev
+from .protocol import LANE_TOPIC, DrivingResult, encode_result
+
+DEBUG_TOPIC = '/autonomy/lane/debug_image'
+RESTART_JUMP_NS = 1_000_000_000   # 센서 시각이 1초 이상 되돌아가면 시뮬레이터 재시작으로 판단
+# 카메라 1장 ≈ 690 KB 라 여러 조각으로 전송된다. best-effort 는 조각 하나만 빠져도 프레임을 버리므로
+# WSL 에서 이미지를 거의 못 받는 현상이 있었다. 연결 서버가 reliable 로 발행하므로 reliable + 최신 1장만 유지.
+LATEST_ONLY = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                         history=HistoryPolicy.KEEP_LAST)
+
+
+class LaneNode(Node):
+    def __init__(self):
+        super().__init__('lane_node')
+        ro = ParameterDescriptor(read_only=True)
+        defaults = ControllerConfig()
+        values = {f.name: self.declare_parameter(f.name, getattr(defaults, f.name), ro).value
+                  for f in fields(ControllerConfig)}
+        self.config = ControllerConfig(**{k: float(v) for k, v in values.items()})
+        self.publish_debug = bool(self.declare_parameter('publish_debug', False, ro).value)
+        self.debug_period = 1.0 / float(self.declare_parameter('debug_rate_hz', 10.0, ro).value)
+
+        self.pipeline = LanePipeline(self.config)
+        self.speed_mps = 0.0
+        self.last_stamp_ns = None
+        self.last_debug_ns = None
+
+        self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
+        self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, LATEST_ONLY)
+        self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
+        self.debug_pub = self.create_publisher(Image, DEBUG_TOPIC, 1) if self.publish_debug else None
+        self.get_logger().info(f'Lane node ready: {self.config}')
+
+    def on_speed(self, msg):
+        if np.isfinite(msg.data):
+            self.speed_mps = float(msg.data)
+
+    def on_image(self, msg):
+        stamp_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+        if self.last_stamp_ns is not None and stamp_ns < self.last_stamp_ns - RESTART_JUMP_NS:
+            self.get_logger().warning('sensor time jumped back: simulator restart → reset lane state')
+            self.pipeline.reset()
+            self.last_stamp_ns = None
+        if self.last_stamp_ns is not None and stamp_ns <= self.last_stamp_ns:
+            return                                        # 과거·중복 프레임 무시
+        dt = 0.033 if self.last_stamp_ns is None else (stamp_ns - self.last_stamp_ns) / 1e9
+        self.last_stamp_ns = stamp_ns
+        dt = float(np.clip(dt, 1e-3, 0.2))
+
+        try:
+            if msg.encoding != 'rgb8' or msg.step < msg.width * 3:
+                raise ValueError(f'unexpected image encoding {msg.encoding}')
+            rgb = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step // 3, 3)[:, :msg.width]
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            fit, ctrl = self.pipeline.process(bgr, self.speed_mps, dt)
+        except Exception as error:                        # 노드가 죽지 않게: 실패는 valid=false 로 알림
+            self.get_logger().warning(f'lane processing failed: {error}', throttle_duration_sec=1.0)
+            fit, ctrl = None, None
+
+        if ctrl is None:
+            result = DrivingResult(stamp_ns=stamp_ns, valid=False, steering_command=0.0, confidence=0.0)
+        else:
+            result = DrivingResult(stamp_ns=stamp_ns, valid=True,
+                                   steering_command=ctrl.steering_command,
+                                   confidence=fit.confidence,
+                                   speed_limit_mps=ctrl.speed_limit_mps)
+        self.result_pub.publish(String(data=encode_result(result)))
+
+        if self.debug_pub is not None and fit is not None and (
+                self.last_debug_ns is None or (stamp_ns - self.last_debug_ns) / 1e9 >= self.debug_period):
+            self.last_debug_ns = stamp_ns
+            self.debug_pub.publish(self.debug_image(msg.header, bgr, fit, ctrl))
+
+    def debug_image(self, header, bgr, fit, ctrl):
+        vis = bgr.copy()
+        for pts, color in ((fit.accepted, (0, 255, 255)), (fit.rejected, (0, 0, 255))):
+            for item in pts:
+                u, v = bev.ground_to_image(item[0], item[1])
+                for x, y in zip(u, v):
+                    cv2.circle(vis, (int(x), int(y)), 3, color, -1)
+        if fit.valid:
+            z = np.linspace(2.5, 15.0, 40)
+            u, v = bev.ground_to_image(fit.x_at(z), z)
+            color = (0, 255, 0) if fit.confidence >= 0.5 else (0, 165, 255)
+            cv2.polylines(vis, [np.stack([u, v], 1).astype(np.int32)], False, color, 2)
+        text = f'conf={fit.confidence:.2f} n={fit.n_dashes}'
+        if ctrl is not None:
+            u, v = bev.ground_to_image(fit.x_at(ctrl.lookahead_m) + self.config.lane_offset_m, ctrl.lookahead_m)
+            cv2.circle(vis, (int(u), int(v)), 6, (255, 0, 255), 2)
+            text += f' L={ctrl.lookahead_m:.1f} e={ctrl.lateral_error_m:+.2f} psi={ctrl.heading_rad:+.2f} cmd={ctrl.steering_command:+.0f}'
+        cv2.putText(vis, text, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+        out = Image(header=header, height=vis.shape[0], width=vis.shape[1], encoding='bgr8',
+                    is_bigendian=0, step=vis.shape[1] * 3)
+        out.data = vis.tobytes()
+        return out
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = None
+    try:
+        node = LaneNode()
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if node is not None:
+            node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
