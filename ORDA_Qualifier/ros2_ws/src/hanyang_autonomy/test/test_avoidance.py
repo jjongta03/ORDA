@@ -48,11 +48,12 @@ class AvoidanceTests(unittest.TestCase):
         self.assertEqual(self.planner.state, 'RETURN')
 
     def test_return_is_blocked_by_close_points(self):
+        self.fit.x_at = lambda z: -self.planner.offset            # the car follows its plan
         self.planner.cfg.confirm_scans = 1
         self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
         for _ in range(100):
             self.update(scan({}), speed=10.0)
-        result = self.update(scan({59: 2.0, 60: 2.0, 61: 2.0}), passed=True)
+        result = self.update(scan({39: 2.0, 40: 2.0}), passed=True)   # ~1 m right: in the base lane
         self.assertEqual(self.planner.state, 'PASSING')           # no return into the base lane
         self.assertGreater(self.planner.remaining, 0)              # keeps passing the new object
         self.assertTrue(result.active)
@@ -205,7 +206,7 @@ class AvoidanceTests(unittest.TestCase):
         self.assertTrue(all(x > 0 for x, _ in right[0]))
 
     def test_curve_uses_fitted_path(self):
-        self.fit.x_at = lambda z: 3.0
+        self.fit.x_at = lambda z: 3.0 * (z / 6.0) ** 2           # car on the line, which curves right
         for _ in range(4):
             self.assertFalse(self.update(scan({59: 7.0, 60: 7.0, 61: 7.0})).active)
 

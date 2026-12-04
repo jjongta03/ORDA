@@ -51,6 +51,8 @@ class LaneNode(Node):
         self.confirm = VehicleConfirmer(ConfirmConfig(**{
             f.name: self.declare_parameter('confirm_' + f.name, getattr(confirm_defaults, f.name), ro).value
             for f in fields(ConfirmConfig)}), self.avoid.cfg.lidar_behind_camera_m)
+        # Speed cap inside the avoidance zone (blue car .. traffic light); 0 = none.
+        self.zone_speed = float(self.declare_parameter('zone_speed_mps', 0.0, ro).value)
         self.entry_enabled = bool(self.declare_parameter('entry_enabled', False, ro).value)
         entry_defaults = EntryConfig()
         self.entry = ConeEntry(EntryConfig(**{
@@ -218,6 +220,8 @@ class LaneNode(Node):
             fit, ctrl = None, None
 
         steer, cap = self.entry.step(self.speed_mps, dt) if self.entry_enabled else (None, None)
+        if self.zone_speed > 0 and self.confirm.zone:
+            cap = self.zone_speed if cap is None else min(cap, self.zone_speed)
         if self.entry.phase != self.last_entry_phase:
             self.get_logger().info(f'cone entry {self.last_entry_phase} -> {self.entry.phase} '
                                    f'v={self.speed_mps:.1f} done={self.entry.done}')

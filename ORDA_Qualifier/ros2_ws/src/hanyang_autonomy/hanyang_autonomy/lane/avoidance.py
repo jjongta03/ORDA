@@ -42,6 +42,8 @@ class AvoidConfig:
     emergency_margin_m: float = 0.15
     emergency_decel_mps2: float = 15.0
     emergency_buffer_m: float = 1.5  # stop this far before the point
+    creep_zone_m: float = 2.0        # front-corner points the arc turns away from allow a creep
+    creep_mps: float = 1.0
     # While avoiding, the aim is pushed against the persistent drift from the plan (corner cutting):
     # the push accumulates correction_rate x error per scan, up to correction_max_m.
     correction_rate: float = 0.3
@@ -140,11 +142,16 @@ class AvoidancePlanner:
                 kz = k * z
                 arc = 0.0 if abs(k) < 1e-6 else (1.0 - math.sqrt(max(0.0, 1.0 - kz * kz))) / k
                 if abs(x - arc) <= width:
-                    hits.append(z)
+                    cap = math.sqrt(2.0 * c.emergency_decel_mps2 * max(0.0, z - c.emergency_buffer_m))
+                    # Something at the front corner that the arc is already turning away from: creep
+                    # out instead of freezing beside it.
+                    if z <= c.creep_zone_m and abs(k) > 1e-3 and (x - arc) * k < 0:
+                        cap = max(cap, c.creep_mps)
+                    hits.append((z, cap))
         if not hits:
             return AvoidDecision(decision.active, offset, decision.speed_limit_mps)
-        z = min(hits)
-        limit = math.sqrt(2.0 * c.emergency_decel_mps2 * max(0.0, z - c.emergency_buffer_m))
+        z = min(h[0] for h in hits)
+        limit = min(h[1] for h in hits)
         self.emergency = (z, limit)
         if decision.speed_limit_mps is not None and decision.speed_limit_mps <= limit:
             limit = decision.speed_limit_mps
@@ -200,6 +207,15 @@ class AvoidancePlanner:
             """Points closer than detection_min_m at this lateral position."""
             return any(abs(x - lateral) <= width for x, z in nearby if 0.0 < z < c.detection_min_m)
 
+        # The car drifts off its plan in corners; keep that much more room on the obstacle side.
+        drift = max(-1.0, min(1.0, self.ego - (self.base_offset_m + self.offset)))
+
+        def left_of(o):
+            return o[0] - half - 0.05 - max(0.0, drift)
+
+        def right_of(o):
+            return o[1] + half + 0.05 + max(0.0, -drift)
+
         def clear_path(path, target=None):
             """Inside the road and free of local obstacles other than the one being bypassed."""
             return (c.road_min_m <= path - half and path + half <= c.road_max_m
@@ -236,7 +252,7 @@ class AvoidancePlanner:
                 if self.confirm < c.confirm_scans or obstacle[2] > c.detection_max_m:
                     return AvoidDecision(False, 0.0, self.hold_limit)
                 if self.confirm >= c.confirm_scans:
-                    candidates = [obstacle[0] - half - 0.05, obstacle[1] + half + 0.05]
+                    candidates = [left_of(obstacle), right_of(obstacle)]
                     feasible = [path for path in candidates if clear_path(path, obstacle)]
                     if not feasible:
                         return AvoidDecision(False, 0.0, self.hold_limit)
@@ -259,10 +275,10 @@ class AvoidancePlanner:
                     o = min(seen, key=lambda item: item[2])
                     self.extent = (o[0], o[1])
                     self.remaining = max(self.remaining, o[2] + c.pass_clearance_m)
-                    path = (o[0] - half - 0.05) if self.side < 0 else (o[1] + half + 0.05)
+                    path = left_of(o) if self.side < 0 else right_of(o)
                     if not clear_path(path, o):
                         # This side is closed (road edge or another obstacle): try the other side.
-                        other = (o[1] + half + 0.05) if self.side < 0 else (o[0] - half - 0.05)
+                        other = right_of(o) if self.side < 0 else left_of(o)
                         if not clear_path(other, o):
                             return AvoidDecision(True, self.offset, 0.0)      # no gap either side
                         self.side, self.target = -self.side, other - self.base_offset_m
@@ -280,7 +296,7 @@ class AvoidancePlanner:
             if blocked:
                 # Bypass the nearest blocking obstacle on whichever side is open.
                 o = min(blocked, key=lambda item: item[2])
-                options = [p for p in (o[0] - half - 0.05, o[1] + half + 0.05) if clear_path(p, o)]
+                options = [p for p in (left_of(o), right_of(o)) if clear_path(p, o)]
                 if not options:
                     return AvoidDecision(True, self.offset, 0.0)
                 p = min(options, key=lambda item: abs(item - path))
