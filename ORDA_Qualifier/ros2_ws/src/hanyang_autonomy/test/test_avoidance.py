@@ -53,8 +53,34 @@ class AvoidanceTests(unittest.TestCase):
         for _ in range(100):
             self.update(scan({}), speed=10.0)
         result = self.update(scan({59: 2.0, 60: 2.0, 61: 2.0}), passed=True)
-        self.assertEqual(self.planner.state, 'PASSING')
-        self.assertEqual(result.speed_limit_mps, 0.0)
+        self.assertEqual(self.planner.state, 'PASSING')           # no return into the base lane
+        self.assertGreater(self.planner.remaining, 0)              # keeps passing the new object
+        self.assertTrue(result.active)
+
+    def test_any_obstacle_is_bypassed_when_enabled(self):
+        self.planner.cfg.all_obstacles = True
+        for _ in range(2):
+            self.update(scan({59: 9.0, 60: 9.0, 61: 9.0}), vehicle=False)
+        self.assertEqual(self.planner.state, 'AVOID_OUT')
+
+    def test_edge_obstacle_near_is_bypassed_not_frozen(self):
+        self.planner.cfg.all_obstacles = True
+        edge = scan({72: 2.2, 73: 2.2})                           # ~0.6-0.7 m left, 2 m ahead: corridor edge
+        for _ in range(3):
+            decision = self.update(edge, speed=0.0, vehicle=False)
+        self.assertEqual(self.planner.state, 'AVOID_OUT')
+        self.assertGreater(self.planner.target, 0)                 # moves right, away from it
+        moving = self.update(edge, speed=0.5, vehicle=False)
+        self.assertGreater(moving.speed_limit_mps, 0)              # outside the body: not a hard stop
+
+    def test_switches_side_when_the_first_side_closes(self):
+        self.planner.cfg.all_obstacles = True
+        self.planner.cfg.confirm_scans = 1
+        self.update(scan({59: 9.0, 60: 9.0, 61: 9.0}), vehicle=False)
+        self.assertLess(self.planner.target, 0)                    # left first
+        both = scan({59: 8.0, 60: 8.0, 61: 8.0, 66: 7.0, 67: 7.0, 68: 7.0})   # left lane now occupied
+        self.update(both, vehicle=False)
+        self.assertGreater(self.planner.target, 0)                 # bypass on the right instead
 
     def test_confirm_and_ramp(self):
         data = scan({59: 7.0, 60: 7.0, 61: 7.0})

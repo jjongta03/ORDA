@@ -34,6 +34,9 @@ class AvoidConfig:
     standoff_m: float = 6.0          # stop this far ahead of an unconfirmed obstacle
     latency_sec: float = 0.3         # scan + camera + command delay
     detection_far_m: float = 33.0    # LiDAR range is 35 m
+    # True: bypass any obstacle in the path (no vehicle confirmation needed).
+    all_obstacles: bool = False
+    near_min_m: float = 0.5          # obstacles closer than detection_min_m are still planned around
 
 
 class AvoidancePlanner:
@@ -105,9 +108,9 @@ class AvoidancePlanner:
         for cluster in clusters:
             pts = [(x - fit.x_at(z), z) for x, z in cluster if z > -c.pass_clearance_m]
             nearby.extend((x, z) for x, z in pts if z <= c.detection_max_m)
-            ahead = [(x, z) for x, z in pts if c.detection_min_m <= z <= self.reach]
+            ahead = [(x, z) for x, z in pts if c.near_min_m <= z <= self.reach]
             if ahead:
-                raw = tuple((x, z) for x, z in cluster if c.detection_min_m <= z <= self.reach)
+                raw = tuple((x, z) for x, z in cluster if c.near_min_m <= z <= self.reach)
                 obstacles.append((min(x for x, _ in ahead), max(x for x, _ in ahead),
                                   min(z for _, z in ahead), raw))
         # Path feasibility/blocking only uses the near range where the lane fit is reliable.
@@ -119,16 +122,16 @@ class AvoidancePlanner:
         body = c.vehicle_half_width_m
 
         def near(lateral, width):
-            """Points closer than detection_min_m (not tracked as obstacles) at this lateral position."""
+            """Points closer than detection_min_m at this lateral position."""
             return any(abs(x - lateral) <= width for x, z in nearby if 0.0 < z < c.detection_min_m)
 
+        def clear_path(path, target=None):
+            """Inside the road and free of local obstacles other than the one being bypassed."""
+            return (c.road_min_m <= path - half and path + half <= c.road_max_m
+                    and not any(o is not target and o[0] <= path + half and o[1] >= path - half
+                                for o in local))
+
         if self.state == 'NORMAL':
-            if near(self.base_offset_m, half):
-                self.confirm, self.last_candidate = 0, None
-                self.unclassified_stop = True
-                self.clear_scans = 0
-                self.hold_limit = 0.0
-                return AvoidDecision(False, 0.0, 0.0)
             if obstacle is None:
                 self.confirm, self.last_candidate = 0, None
                 if self.unclassified_stop:
@@ -140,7 +143,8 @@ class AvoidancePlanner:
                 # Brake towards standoff_m behind it until it is confirmed and bypassed.
                 self.hold_limit = self.brake_limit(obstacle[2])
                 # Confirmation may come from far away; planning waits for the accurate range below.
-                if not (vehicle_confirmed or (vehicle_check is not None and vehicle_check(obstacle))):
+                if not (vehicle_confirmed or c.all_obstacles
+                        or (vehicle_check is not None and vehicle_check(obstacle))):
                     self.confirm, self.last_candidate = 0, None
                     self.unclassified_stop = True
                     self.clear_scans = 0
@@ -158,14 +162,7 @@ class AvoidancePlanner:
                     return AvoidDecision(False, 0.0, self.hold_limit)
                 if self.confirm >= c.confirm_scans:
                     candidates = [obstacle[0] - half - 0.05, obstacle[1] + half + 0.05]
-                    feasible = []
-                    for path in candidates:
-                        if path - half < c.road_min_m or path + half > c.road_max_m:
-                            continue
-                        if any(o is not obstacle and o[0] <= path + half and o[1] >= path - half
-                               for o in local):
-                            continue
-                        feasible.append(path)
+                    feasible = [path for path in candidates if clear_path(path, obstacle)]
                     if not feasible:
                         return AvoidDecision(False, 0.0, self.hold_limit)
                     path = min(feasible, key=lambda x: abs(x - self.base_offset_m))
@@ -175,7 +172,7 @@ class AvoidancePlanner:
                     self.side = -1 if path < (obstacle[0] + obstacle[1]) / 2 else 1
                     self.state = 'AVOID_OUT'
         else:
-            if not vehicle_confirmed:
+            if not (vehicle_confirmed or c.all_obstacles):
                 return AvoidDecision(True, self.offset, 0.0)
             # Conservative distance estimate; no return solely because LiDAR lost sight.
             self.remaining -= max(0.0, speed_mps) * dt
@@ -188,19 +185,34 @@ class AvoidancePlanner:
                     self.extent = (o[0], o[1])
                     self.remaining = max(self.remaining, o[2] + c.pass_clearance_m)
                     path = (o[0] - half - 0.05) if self.side < 0 else (o[1] + half + 0.05)
-                    if path - half < c.road_min_m or path + half > c.road_max_m:
-                        return AvoidDecision(True, self.offset, 0.0)      # gap too narrow
-                    wanted = path - self.base_offset_m
-                    if self.side * (wanted - self.target) > 0:
-                        self.target = wanted
-                        if abs(self.offset - self.target) >= 0.01:
-                            self.state = 'AVOID_OUT'
+                    if not clear_path(path, o):
+                        # This side is closed (road edge or another obstacle): try the other side.
+                        other = (o[1] + half + 0.05) if self.side < 0 else (o[0] - half - 0.05)
+                        if not clear_path(other, o):
+                            return AvoidDecision(True, self.offset, 0.0)      # no gap either side
+                        self.side, self.target = -self.side, other - self.base_offset_m
+                        self.state = 'AVOID_OUT'
+                    else:
+                        wanted = path - self.base_offset_m
+                        if self.side * (wanted - self.target) > 0:
+                            self.target = wanted
+                            if abs(self.offset - self.target) >= 0.01:
+                                self.state = 'AVOID_OUT'
             # Stop if an obstacle is in the chosen path ahead. The vehicle body (no margin) is
             # used so the avoided target, cleared by margin + 0.05 m, does not block its own bypass.
             path = self.base_offset_m + self.target
-            blocked = any(o[0] <= path + body and o[1] >= path - body for o in local)
+            blocked = [o for o in local if o[0] <= path + body and o[1] >= path - body]
             if blocked:
-                return AvoidDecision(True, self.offset, 0.0)
+                # Bypass the nearest blocking obstacle on whichever side is open.
+                o = min(blocked, key=lambda item: item[2])
+                options = [p for p in (o[0] - half - 0.05, o[1] + half + 0.05) if clear_path(p, o)]
+                if not options:
+                    return AvoidDecision(True, self.offset, 0.0)
+                p = min(options, key=lambda item: abs(item - path))
+                self.target, self.side = p - self.base_offset_m, (-1 if p < (o[0] + o[1]) / 2 else 1)
+                self.extent = (o[0], o[1])
+                self.remaining = max(self.remaining, o[2] + c.pass_clearance_m)
+                self.state = 'AVOID_OUT'
             # While still shifting out, never drive into something right in front of the car.
             if self.state == 'AVOID_OUT' and near(self.base_offset_m + self.offset, body):
                 return AvoidDecision(True, self.offset, 0.0)
