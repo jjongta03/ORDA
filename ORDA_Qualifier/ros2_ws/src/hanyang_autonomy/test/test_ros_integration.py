@@ -26,7 +26,7 @@ except ImportError:
 
 @unittest.skipIf(rclpy is None, 'Requires a sourced ROS 2 build')
 class RosIntegrationTest(unittest.TestCase):
-    def test_installed_launch_and_team_handoffs(self):
+    def test_installed_main_and_team_handoffs(self):
         self.assertNotEqual(os.environ.get('ROS_DOMAIN_ID', '0'), '42',
                             'Use a test domain, never the simulator domain 42')
         rclpy.init()
@@ -38,8 +38,8 @@ class RosIntegrationTest(unittest.TestCase):
                 params.write_text('hanyang_autonomy:\n  ros__parameters:\n    lane_speed_mps: 0.7\n')
                 with (Path(temp) / 'launch.log').open('w+') as log:
                     process = subprocess.Popen(
-                        ['ros2', 'launch', 'hanyang_autonomy', 'participant.launch.py',
-                         f'params_file:={params}'], stdout=log, stderr=subprocess.STDOUT,
+                        ['ros2', 'run', 'hanyang_autonomy', 'autonomy',
+                         '--ros-args', '--params-file', str(params)], stdout=log, stderr=subprocess.STDOUT,
                         start_new_session=True)
                     try:
                         pubs = {

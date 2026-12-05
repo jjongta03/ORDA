@@ -22,7 +22,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import Image, LaserScan
 from std_msgs.msg import Float32
 
 from orda_interfaces.msg import OrdaDriveCommand
@@ -30,6 +30,7 @@ from orda_interfaces.msg import OrdaDriveCommand
 PKG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ORDA_Qualifier', 'ros2_ws', 'src', 'hanyang_autonomy')
 sys.path.insert(0, os.path.abspath(PKG))
 from hanyang_autonomy.lane import ControllerConfig, LanePipeline, bev  # noqa: E402
+from hanyang_autonomy.lane.avoidance import AvoidConfig, AvoidDecision, AvoidancePlanner  # noqa: E402
 
 RESTART_JUMP_NS = 1_000_000_000   # 센서 시각이 1초 이상 되돌아가면 시뮬레이터 재시작으로 판단
 def latest_only(reliable):
@@ -45,6 +46,10 @@ class LaneDriveTest(Node):
             lane_offset_m=args.offset, lookahead_base_m=args.lookahead_base, lookahead_gain_s=args.lookahead_gain,
             k_e=args.k_e, k_psi=args.k_psi, k_ff=args.k_ff, max_lat_accel=args.max_lat_accel)
         self.pipeline = LanePipeline(self.cfg)
+        self.avoid = AvoidancePlanner(AvoidConfig(road_min_m=args.road_min, road_max_m=args.road_max), args.offset)
+        self.scan = None
+        self.last_scan_ns = None
+        self.avoid_decision = AvoidDecision(False, 0.0, None)
         self.speed = 0.0
         self.seq = 0
         self.last_ns = None
@@ -55,6 +60,7 @@ class LaneDriveTest(Node):
             self.log = open(args.log, 'w', buffering=1)
             self.log.write('wall_s,stamp_s,speed,target,valid,conf,n_dash,a,b,c,lookahead,err,psi,kappa,steer,cam_hz,max_gap\n')
         qos = latest_only(not args.best_effort)
+        self.create_subscription(LaserScan, '/orda/scan', self.on_scan, qos)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, qos)
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos)
         self.start_time = time.monotonic()
@@ -75,6 +81,9 @@ class LaneDriveTest(Node):
             self.get_logger().warning(f'camera stopped for {now - last:.1f} s (vehicle stops after 0.5 s without command)',
                                       throttle_duration_sec=2.0)
 
+    def on_scan(self, msg):
+        self.scan = msg
+
     def on_speed(self, msg):
         if np.isfinite(msg.data):
             self.speed = float(msg.data)
@@ -94,6 +103,10 @@ class LaneDriveTest(Node):
         if self.last_ns is not None and ns < self.last_ns - RESTART_JUMP_NS:
             self.get_logger().warning('sensor time jumped back: simulator restart → reset lane state')
             self.pipeline.reset()
+            self.avoid.reset()
+            self.scan = None
+            self.last_scan_ns = None
+            self.avoid_decision = AvoidDecision(False, 0.0, None)
             self.last_ns = None
         if self.last_ns is not None and ns <= self.last_ns:
             return
@@ -103,7 +116,25 @@ class LaneDriveTest(Node):
         self.last_ns = ns
         rgb = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step // 3, 3)[:, :msg.width]
         bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        fit, ctrl = self.pipeline.process(bgr, self.speed, dt)
+        fit = self.pipeline.fit(bgr, self.speed, dt)
+        decision = AvoidDecision(False, 0.0, None)
+        if self.args.avoid:
+            scan = self.scan
+            scan_ns = (scan.header.stamp.sec * 1_000_000_000 + scan.header.stamp.nanosec) if scan else None
+            if (scan_ns is None or not -100_000_000 <= ns - scan_ns <= 500_000_000
+                    or not fit.valid or fit.confidence < self.avoid.cfg.min_confidence):
+                decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
+            elif self.last_scan_ns is None or scan_ns > self.last_scan_ns:
+                scan_dt = 0.1 if self.last_scan_ns is None else (scan_ns - self.last_scan_ns) / 1e9
+                decision = self.avoid.update(scan.ranges, scan.angle_min, scan.angle_increment, fit,
+                                             self.speed, scan_dt, scan.range_min, scan.range_max)
+                self.last_scan_ns = scan_ns
+                self.avoid_decision = decision
+            else:
+                decision = self.avoid_decision
+        ctrl = self.pipeline.controller.compute(fit, self.speed, decision.offset_m) if fit.valid else None
+        if ctrl is not None and decision.speed_limit_mps is not None:
+            ctrl.speed_limit_mps = min(ctrl.speed_limit_mps, decision.speed_limit_mps) if ctrl.speed_limit_mps is not None else decision.speed_limit_mps
 
         if self.paused or ctrl is None or fit.confidence < self.args.min_conf:
             target, steer = 0.0, 0.0                       # 차선을 못 믿으면 정지
@@ -127,7 +158,7 @@ class LaneDriveTest(Node):
         if self.args.verbose:
             e = f'{ctrl.lateral_error_m:+.2f}' if ctrl else '  -  '
             self.get_logger().info(f'conf={fit.confidence:.2f} e={e} cmd={steer:+5.1f} v={self.speed:.1f} '
-                                   f'{self.rx_stats()}', throttle_duration_sec=0.2)
+                                   f'avoid={self.avoid.state} offset={self.avoid.offset:+.2f} {self.rx_stats()}', throttle_duration_sec=0.2)
         elif len(self.rx_times) > 3 and self.rx_stats(gap_only=True) > 0.5:
             self.get_logger().warning(f'camera gap > 0.5 s: {self.rx_stats()}', throttle_duration_sec=1.0)
         if self.args.show:
@@ -154,7 +185,7 @@ class LaneDriveTest(Node):
             cv2.polylines(vis, [np.stack([u, v], 1).astype(np.int32)], False,
                           (0, 255, 0) if fit.confidence >= self.args.min_conf else (0, 165, 255), 2)
         if ctrl is not None:
-            u, v = bev.ground_to_image(fit.x_at(ctrl.lookahead_m) + self.cfg.lane_offset_m, ctrl.lookahead_m)
+            u, v = bev.ground_to_image(fit.x_at(ctrl.lookahead_m) + self.cfg.lane_offset_m + (self.avoid.offset if self.args.avoid else 0.0), ctrl.lookahead_m)
             cv2.circle(vis, (int(u), int(v)), 7, (255, 0, 255), 2)
         state = 'PAUSED' if self.paused else f'target={target:.1f} m/s'
         cv2.putText(vis, self.rx_stats(), (8, 44), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
@@ -170,6 +201,9 @@ class LaneDriveTest(Node):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--avoid', action='store_true', help='실험용 LiDAR 회피 활성화')
+    p.add_argument('--road-min', type=float, default=-2.5, help='중앙선 기준 왼쪽 도로 경계 [m]')
+    p.add_argument('--road-max', type=float, default=2.5, help='중앙선 기준 오른쪽 도로 경계 [m]')
     p.add_argument('--speed', type=float, default=2.0, help='목표 속도 [m/s] (처음엔 낮게)')
     p.add_argument('--offset', type=float, default=-2.0, help='중앙선 기준 주행 라인 [m], +는 오른쪽 (기본 -2.0 = 1차선)')
     p.add_argument('--k-e', type=float, default=ControllerConfig.k_e)

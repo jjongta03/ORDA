@@ -1,8 +1,31 @@
 # ORDA 팀 통합 메인
 
+## 신호등 크기 기준 추가 — 2026-12-03
+
+기존 `/autonomy/perception/result` 입력과 `PerceptionResult` 규격을 유지합니다.
+출발 허용·정지 요청·도착·차단봉·기존 속도 상한은 이 입력의 값을 그대로 사용합니다.
+이 판단 입력이 없거나 오래되면 이전과 같이 정지를 유지하며, 원본 객체 검출로 대신 만들지 않습니다.
+
+추가로 `/autonomy/perception/detections`에서 신호등 박스만 읽어 신호등 대기 상태와 속도 상한을 보정합니다.
+신호등 박스가 없으면 기존 신호등 판단을 사용합니다. 사람·차량 검출만으로 정지하는 규칙은 추가하지 않습니다.
+
+- `traffic_slow_height_ratio: 0.12`: 빨강·노랑·색 불명 신호의 감속 시작 비율
+- `traffic_target_height_ratio: 0.238994`: 선택한 영상의 신호등 라벨 높이 약 86px / 360px, 약 24%
+- `traffic_brake_lead_ratio: 0.0`: 정지 명령 기준은 `target - brake_lead`. 실제 주행 보정 전 초기값
+- 같은 신호등의 초록이 0.3초 이상 지속되면 신호등 대기를 해제합니다. 기존 정지 요청·차단봉 대기는 해제하지 않습니다.
+- 접근 중 신호를 잃거나 사용 중인 박스 정보가 오래되면 신호등 대기를 유지합니다.
+- `/autonomy/main/status`의 `traffic`에서 관측 색·높이 비율·접근 단계를 확인할 수 있습니다.
+
+박스 크기·ROI는 선택한 장면 기준 초기값이며 실제 모델 출력과 제동 응답은 아직 보정 전입니다.
+객체인식 노드가 원본 검출만 발행하는 경우, 기존 판단 결과 토픽은 별도의 판단 코드에서 연결해야 합니다.
+
 이 패키지는 **메인 담당자의 상태 판단·결과 선택·최종 차량 명령**을 구현합니다.
 차선 검출, 라바콘 경로 계산, 객체 검출 모델은 각 파트가 구현해 아래 규격으로 연결합니다.
-현재 제공 launch는 메인만 실행하므로, 팀원 노드를 연결하기 전에는 정지를 유지합니다.
+현재 launch는 메인·라바콘 관측·도로 진입 관측 노드를 실행합니다. 메인은 `/autonomy/cone/observations`의
+중심 경로를 검증해 조향을 계산합니다. 일반 설정에서는 차선·객체인식 등 필수 입력이 준비되어야 출발합니다.
+다른 파트 없이 수행하는 로컬 저속 시험은 `config/cone_test.yaml`과 명시적 활성화 서비스를 사용합니다.
+
+라바콘 관측의 제안 규격·실행·미리보기·제약은 [라바콘 모듈 안내](../../../../docs/CONE_MODULE.md)를 참고하세요.
 
 패키지 이름 `hanyang_autonomy`, 실행 파일 `launch/participant.launch.py`는 고정합니다.
 추가 노드·모델도 이 패키지 안에 배치해야 제출에 포함됩니다. 다른 패키지 추가는 금지입니다.
@@ -11,7 +34,7 @@
 
 ```text
 차선 파트 ── /autonomy/lane/result ───────┐
-라바콘 파트 ─ /autonomy/cone/result ──────┼─ main_node.py → /orda/vehicle/command
+라바콘 관측 ─ /autonomy/cone/observations ─┼─ cone_control.py / main_node.py → /orda/vehicle/command
 객체인식 파트 ─ /autonomy/perception/result ┘       │
                                                   └─ /autonomy/main/status → 기록·분석
 ```
@@ -22,7 +45,7 @@
 | `hanyang_autonomy/decision.py` | ROS와 독립적인 상태머신, 모드별 속도 선택, 명령 변화 제한 |
 | `hanyang_autonomy/protocol.py` | 팀 공통 결과 자료형, JSON 인코딩·검증, 토픽 이름 |
 | `config/participant.yaml` | 속도, 신뢰도 기준, 타임아웃 등 조절값 |
-| `launch/participant.launch.py` | 설정을 읽어 메인 실행. 팀 노드 추가 지점 |
+| `launch/participant.launch.py` | 설정을 읽어 메인과 라바콘 관측 노드 실행. 팀 노드 추가 지점 |
 | `test/` | 판단 로직 및 ROS launch·통신 검증 |
 
 참고 저장소의 **ROS 입출력과 로직 분리, 모드별 제어 선택** 구조를 적용했습니다.
@@ -70,7 +93,14 @@
 
 ### 3번 라바콘 파트
 
-토픽: `/autonomy/cone/result`. 차선과 같은 필드에 다음 두 값을 추가합니다.
+기본 입력은 `/autonomy/cone/observations`입니다. 콘 좌표·좌우 배치·단면 중심·품질을 전달하며
+속도·조향은 메인이 결정합니다. 필드와 로컬 시험 절차는 [라바콘 모듈 안내](../../../../docs/CONE_MODULE.md)를 참고하세요.
+관측 기반 연결은 새 콘 측정으로 끝부분을 추종하고, 아스팔트 진입까지만 확인해 인계합니다.
+이후 주행은 다른 담당자의 `/autonomy/lane/result`를 선택하며 입력이 없으면 정지합니다.
+단순한 콘 소실을 완료로 처리하지 않습니다. [아스팔트 진입 인계](../../../../docs/CONE_EXIT_INTEGRATION.md)를 참고하세요.
+
+아래는 `cone_input_mode: legacy`로 선택하는 기존 `/autonomy/cone/result` 계약입니다.
+차선과 같은 필드에 다음 두 값을 추가합니다.
 
 ```json
 {
@@ -203,7 +233,7 @@ Notion의 주행 데이터셋 설명 기준입니다. 첨부 ZIP 내부까지 �
 
 Windows에서는 기존 `실행.bat`을 사용합니다. 메인은 추가 키 입력 없이 결과 토픽에 따라 동작합니다.
 팀 노드의 console script를 `setup.py`에 등록하고 `participant.launch.py`에 Node 액션을 추가해야 전체가 함께 실행됩니다.
-아직 존재하지 않는 팀 노드나 가짜 인식 노드는 자동으로 실행하지 않습니다.
+구현된 라바콘 관측 노드 외에 아직 존재하지 않는 팀 노드나 가짜 인식 노드는 자동으로 실행하지 않습니다.
 
 ```bash
 ros2 launch hanyang_autonomy participant.launch.py
@@ -228,6 +258,11 @@ bag을 되감거나 `--loop`할 때는 각 회차마다 메인과 인식 노드�
 
 ## 검증
 
+2026-12-03 별도 가변 속도 시험 프로필 cone_fast_test.yaml·cone_fast_observer.yaml을 추가했다.
+기존 저속 설정은 보존한다. 새 모드는 곡률·관측 거리·제동 여유·원본 LiDAR로 속도를 제한하고
+속도에 따라 조향 목표 거리를 조절한다. 80km/h 상한의 실제 주행에서 최고 20.42km/h,
+아스팔트 진입·인계 16.05초를 확인했다. 상세 실행과 한계는 저장소의 docs/CONE_SPEED_TUNING.md를 참고한다.
+
 패키지 루트에서 ROS 없이 판단 로직을 확인할 수 있습니다.
 
 ```bash
@@ -243,3 +278,34 @@ ROS_DOMAIN_ID=142 ROS_LOCALHOST_ONLY=1 python3 -m unittest discover -s test -p t
 
 공식 제출 구조 검사와 빌드는 상위 배포판의 `scripts/validate.sh`와 `실행.bat` 절차를 유지합니다.
 최종 차량 명령은 원래 규격대로 최신 센서 stamp 복사, `frame_id=base_link`, 증가하는 sequence를 사용합니다.
+
+## 객체인식 노드
+
+6클래스 YOLO11n 가중치는 기본 v1 `models/best.pt`와 추가 학습 v2 `models/best_v2.pt`입니다.
+ROS 노드를 실행하는 Python 환경에 `ultralytics`, `scipy`, `Pillow`가 필요합니다.
+학습 환경의 Ultralytics 버전은 8.4.220입니다. `config/participant.yaml`의 `object_detection.ros__parameters.model_path`를 바꾸고 재실행하면 모델이 전환됩니다. 상대 경로는 설치된 패키지의 공유 폴더를 기준으로 해석하며 절대 경로도 사용할 수 있습니다.
+participant launch가 객체인식 노드를 함께 실행합니다.
+
+### 상세 검출 토픽
+
+`/autonomy/perception/detections`는 카메라 프레임당 JSON 메시지 하나를 발행합니다.
+`ros2 topic echo /autonomy/perception/detections --once`로 확인할 수 있습니다.
+
+- 프레임 최상위의 `image_width`와 `image_height`는 입력 카메라의 원본 해상도이며 단위는 픽셀입니다.
+  `stamp.sec`, `stamp.nanosec`, `frame_id`는 원본 카메라 헤더에서 가져옵니다.
+- `objects` 배열에는 같은 클래스의 객체도 각각 별도 항목으로 들어갑니다. 각 항목에는
+  `label`, `confidence`, `xyxy`, `signal_color`가 있습니다.
+- `xyxy`는 원본 영상의 픽셀 좌표 `[x1, y1, x2, y2]`입니다. 좌상단이 원점이고,
+  x는 오른쪽, y는 아래쪽으로 증가합니다. 폭은 `x2 - x1`, 높이는 `y2 - y1`입니다.
+
+객체인식 노드는 영상 관측 결과를 발행합니다. 신호등 색은 신호등 객체별로 제공합니다.
+메인이 주행 판단에 사용하는 `/autonomy/perception/result`는 별도의 판단 노드에서
+발행해야 합니다. 현재 메인에 해당 결과가 들어오지 않으면 `SAFE_STOP`으로 전환합니다.
+
+### 첫 번째 파란 차량 후보
+
+상세 검출의 객체별 first_car는 불리언입니다. vehicle로 검출된 박스에서 파란색이
+충분히 확인되면 true를 보냅니다. 나머지 객체에는 false를 보냅니다.
+label은 vehicle로 유지됩니다. first_car는 프레임 단위의 색상 관측이며,
+파란 차량이 여러 대면 여러 항목이 true일 수 있습니다.
+회피 진입 여부는 이 관측을 받는 쪽에서 결정합니다.

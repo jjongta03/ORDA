@@ -15,8 +15,11 @@ class LanePipeline:
     def reset(self):
         self.fitter.reset()
 
+    def fit(self, bgr, speed_mps, dt):
+        return self.fitter.step(warp(yellow_lane_mask(bgr)), speed_mps, dt)
+
     def process(self, bgr, speed_mps, dt):
-        fit = self.fitter.step(warp(yellow_lane_mask(bgr)), speed_mps, dt)
+        fit = self.fit(bgr, speed_mps, dt)
         ctrl = self.controller.compute(fit, speed_mps) if fit.valid else None
         return fit, ctrl
 

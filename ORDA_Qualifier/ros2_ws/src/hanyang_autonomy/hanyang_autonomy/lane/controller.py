@@ -41,13 +41,13 @@ class LaneController:
     def __init__(self, config: ControllerConfig):
         self.cfg = config
 
-    def compute(self, fit, speed_mps):
+    def compute(self, fit, speed_mps, extra_offset_m=0.0):
         """fit: lane_fit.FitResult (valid 여야 함)."""
         c = self.cfg
         v = max(speed_mps, 0.0)
         L = float(np.clip(c.lookahead_base_m + c.lookahead_gain_s * v,
                           c.lookahead_min_m, c.lookahead_max_m))
-        e = fit.x_at(L) + c.lane_offset_m
+        e = fit.x_at(L) + c.lane_offset_m + extra_offset_m
         psi = fit.heading_at(L)
         z_ff = float(np.clip(v * c.ff_preview_sec, 2.5, c.lookahead_max_m))
         kappa = fit.curvature_at(z_ff)

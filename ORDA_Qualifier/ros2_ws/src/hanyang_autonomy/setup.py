@@ -9,5 +9,11 @@ setup(name='hanyang_autonomy', version='1.0.0', packages=find_packages(),
  install_requires=['setuptools'], zip_safe=True,
  entry_points={'console_scripts':[
   'autonomy = hanyang_autonomy.main_node:main',
+  'object_detection = hanyang_autonomy.object_detection:main',
+  'perception_judge = hanyang_autonomy.judgment_node:main',
   'lane = hanyang_autonomy.lane_node:main',
+  'road_observer = hanyang_autonomy.road_node:main',
+  'cone_observer = hanyang_autonomy.cone_node:main',
+  'cone_preview = hanyang_autonomy.cone_preview:main',
+  'cone_evaluate = hanyang_autonomy.cone_evaluate:main',
  ]})
