@@ -11,7 +11,7 @@ def generate_launch_description():
         FindPackageShare('hanyang_autonomy'), 'config', 'participant.yaml',
     ])
     cone_params = PathJoinSubstitution([
-        FindPackageShare('hanyang_autonomy'), 'config', 'cone_observer.yaml',
+        FindPackageShare('hanyang_autonomy'), 'config', 'cone_fast_observer.yaml',
     ])
     return LaunchDescription([
         DeclareLaunchArgument('params_file', default_value=default_params),

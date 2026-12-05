@@ -6,13 +6,19 @@ hanyang_autonomy:
 
     # Simulator maximum (80 km/h); untested with the lane controller.
     lane_speed_mps: 22.2
-    # Cone corridor: the cone team's adaptive speed plan (cone_fast_test.yaml, 2026-12-03 run:
-    # entry to handoff in 16 s, peak 5.7 m/s, no collisions). Curvature, observed horizon, raw
-    # LiDAR obstacles and the handoff approach still limit the speed below the 22.2 m/s ceiling.
+    # Cone corridor: cone-perception 178b9b8's virtual centre line and simulator dynamics.
+    # The simulator receives the official 80 km/h target; it handles acceleration and slew.
+    # Raw-obstacle, stale-sensor and external perception/traffic stops still take priority.
     cone_speed_mps: 22.2
-    cone_adaptive_enabled: true
-    cone_lookahead_gain_sec: 0.35
-    cone_lookahead_max_m: 10.0
+    cone_use_simulator_dynamics: true
+    cone_virtual_lane_enabled: true
+    cone_adaptive_enabled: false
+    cone_lane_k_e: 20.0
+    cone_lane_k_psi: 30.0
+    cone_lane_k_ff: 0.0
+    cone_lookahead_gain_sec: 0.25
+    cone_lookahead_max_m: 12.0
+    # Retained adaptive-mode tuning below is inactive in simulator-dynamics mode.
     # Lap-time push (2026-12-04): the corridor ran at 3-4 m/s, bound by the curvature limit
     # sqrt(a_lat / curvature). 8 m/s^2 clipped a cone inside the corridor at 5.7 m/s (run 145200): 5.
     cone_lateral_accel_mps2: 5.0
@@ -24,7 +30,7 @@ hanyang_autonomy:
     cone_curvature_min_chord_m: 3.0
     # LiDAR clear-path driving: steer off cones inside 1.3 m of the driven line; when the steered
     # arc (1.1 m half band) is free, brake-to-free-distance replaces the horizon/bend caps.
-    cone_clear_path_enabled: true
+    cone_clear_path_enabled: false
     cone_clear_half_width_m: 1.1
     cone_clear_side_m: 1.3
     cone_clear_max_shift_m: 1.5
@@ -44,7 +50,8 @@ hanyang_autonomy:
     cone_full_speed_confidence: 0.8
     cone_merge_speed_mps: 22.2
     cone_handoff_speed_mps: 0.35
-    # Cone exit: road in view -> merge steering at 8 m/s; centre line found -> lane driving.
+    # Legacy fast-exit cap is used only outside simulator-dynamics mode.
+    # Existing centre-line handoff remains available at the corridor end.
     cone_merge_fast_enabled: true
     cone_merge_fast_speed_mps: 10.0
     cone_lane_handoff_enabled: true
