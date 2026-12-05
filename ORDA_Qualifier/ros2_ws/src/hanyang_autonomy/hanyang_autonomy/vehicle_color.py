@@ -1,4 +1,4 @@
-"""Identify blue vehicle paint inside a YOLO box on a BGR image."""
+"""Classify a detected competition vehicle as blue when red/yellow paint is absent."""
 
 import numpy as np
 from PIL import Image
@@ -16,6 +16,8 @@ def is_blue_vehicle(frame, box):
     hue, saturation, value = np.asarray(
         Image.fromarray(crop[:, :, ::-1]).convert('HSV')
     ).transpose(2, 0, 1)
-    blue = (hue >= 135) & (hue <= 185) & (saturation >= 90) & (value >= 45)
-    count = np.count_nonzero(blue)
-    return bool(count >= 8 and count / blue.size >= 0.20)
+    # PIL hue uses 0..255. Red wraps across zero; yellow lies below 50.
+    warm_paint = ((hue < 50) | (hue > 235)) & (saturation >= 100) & (value >= 70)
+    # A single noisy pixel should not veto a vehicle-sized crop.
+    min_pixels = max(2, int(np.ceil(warm_paint.size * 0.10)))
+    return bool(np.count_nonzero(warm_paint) < min(min_pixels, warm_paint.size))
