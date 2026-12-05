@@ -125,16 +125,18 @@ lane_node:
     avoid_all_obstacles: false
     # Ego half width (estimate for a ~1.8 m car) and side clearance; code defaults 0.5/0.3 were placeholders.
     avoid_vehicle_half_width_m: 0.9
-    avoid_margin_m: 0.4
+    avoid_margin_m: 0.6
     # Road edges measured ~3.9 m either side of the centre line in dataset frames (camera-height estimate).
     avoid_road_min_m: -3.6
     avoid_road_max_m: 3.6
     # Distance past the target's near face before returning: its length (~4.5) + ego rear (~3.5).
     avoid_pass_clearance_m: 8.0
-    # Speed cap while avoiding (out, beside, return): the simulator maximum.
-    avoid_speed_limit_mps: 22.2
+    # Teammate avoidance update (3515c8d): trial speed cap while avoiding; obstacle and curve limits still apply.
+    avoid_speed_limit_mps: 12.0
+    # Curve speed limit used only while a vehicle avoidance is active.
+    avoid_curve_lat_accel_mps2: 4.0
     # Whole avoidance zone (blue car .. traffic light): its sharp curve cannot be held at 18+ m/s.
-    zone_speed_mps: 8.0
+    zone_speed_mps: 14.0
     # Lateral shift: 0.35 m per metre travelled, at least 1.75 m/s.
     avoid_lateral_per_m: 0.35
     avoid_offset_rate_mps: 1.75

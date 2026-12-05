@@ -26,6 +26,13 @@ class AvoidanceTests(unittest.TestCase):
         return self.planner.update(data, -math.pi / 2, math.pi / 120, self.fit, speed, dt,
                                    vehicle_confirmed=vehicle, passed_confirmed=passed)
 
+    def test_avoidance_curve_limit_uses_maximum_preview_curvature(self):
+        self.planner.cfg.curve_lat_accel_mps2 = 4.0
+        self.fit.curvature_at = lambda z: 0.04 if z >= 10.0 else 0.01
+        self.assertAlmostEqual(self.planner.curve_speed_limit(self.fit), 10.0)
+        self.fit.curvature_at = lambda z: 0.0
+        self.assertIsNone(self.planner.curve_speed_limit(self.fit))
+
     def test_unclassified_obstacle_stops_without_avoiding(self):
         data = scan({59: 7.0, 60: 7.0, 61: 7.0})
         for _ in range(4):
@@ -33,11 +40,37 @@ class AvoidanceTests(unittest.TestCase):
             self.assertFalse(decision.active)
             self.assertEqual(decision.speed_limit_mps, 0.0)
             self.assertEqual(decision.offset_m, 0.0)
+            self.assertEqual(self.planner.limit_reason, 'unclassified_obstacle')
         self.assertEqual(self.update(scan({}), vehicle=False).speed_limit_mps, 0.0)
         self.assertIsNone(self.update(scan({}), vehicle=False).speed_limit_mps)
 
+    def test_confirmed_target_starts_after_two_consecutive_scans(self):
+        self.planner = AvoidancePlanner(AvoidConfig(confirm_scans=3, confirmed_scans=2))
+        target = scan({59: 9.0, 60: 9.0, 61: 9.0})
+        self.assertFalse(self.update(target, vehicle=True).active)
+        self.assertTrue(self.update(target, vehicle=True).active)
+
+    def test_unconfirmed_detection_resets_target_confirmation(self):
+        self.planner = AvoidancePlanner(AvoidConfig(confirm_scans=3, confirmed_scans=2))
+        target = scan({59: 9.0, 60: 9.0, 61: 9.0})
+        self.assertFalse(self.update(target, vehicle=True).active)
+        self.assertFalse(self.update(target, vehicle=False).active)
+        self.assertFalse(self.update(target, vehicle=True).active)
+        self.assertTrue(self.update(target, vehicle=True).active)
+
+    def test_off_path_near_point_does_not_set_corridor_braking_distance(self):
+        self.planner._clusters = lambda *args: [[(2.0, 1.0), (0.3, 10.0)]]
+        decision = self.update(scan({}), speed=10.0, vehicle=False)
+        self.assertAlmostEqual(decision.speed_limit_mps, self.planner.brake_limit(10.0))
+        self.assertGreater(decision.speed_limit_mps, 0.0)
+
+    def test_near_point_in_predicted_corridor_still_stops(self):
+        self.planner._clusters = lambda *args: [[(0.1, 1.0), (0.3, 10.0)]]
+        decision = self.update(scan({}), speed=10.0, vehicle=False)
+        self.assertEqual(decision.speed_limit_mps, 0.0)
+
     def test_no_return_without_independent_pass_confirmation(self):
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
         for _ in range(100):
             result = self.update(scan({}), speed=10.0)
@@ -49,7 +82,7 @@ class AvoidanceTests(unittest.TestCase):
 
     def test_return_is_blocked_by_close_points(self):
         self.fit.x_at = lambda z: -self.planner.offset            # the car follows its plan
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
         for _ in range(100):
             self.update(scan({}), speed=10.0)
@@ -76,7 +109,7 @@ class AvoidanceTests(unittest.TestCase):
 
     def test_switches_side_when_the_first_side_closes(self):
         self.planner.cfg.all_obstacles = True
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         self.update(scan({59: 9.0, 60: 9.0, 61: 9.0}), vehicle=False)
         self.assertLess(self.planner.target, 0)                    # left first
         both = scan({59: 8.0, 60: 8.0, 61: 8.0, 66: 7.0, 67: 7.0, 68: 7.0})   # left lane now occupied
@@ -100,12 +133,12 @@ class AvoidanceTests(unittest.TestCase):
             self.assertFalse(self.update(data).active)
 
     def test_no_road_space_stops(self):
-        self.planner = AvoidancePlanner(AvoidConfig(confirm_scans=1, road_min_m=-0.9, road_max_m=0.9))
+        self.planner = AvoidancePlanner(AvoidConfig(confirmed_scans=1, road_min_m=-0.9, road_max_m=0.9))
         result = self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
         self.assertEqual(result.speed_limit_mps, 0.0)
 
     def test_invalid_fit_freezes_offset_and_stops(self):
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
         prior = self.planner.offset
         self.fit.valid = False
@@ -114,11 +147,28 @@ class AvoidanceTests(unittest.TestCase):
         self.assertEqual(decision.speed_limit_mps, 0.0)
 
     def test_no_immediate_return_after_loss(self):
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
         for _ in range(25):
             self.update(scan({}), speed=0.0)
         self.assertNotEqual(self.planner.state, 'RETURN')
+
+    def test_return_waits_on_current_line_when_original_line_blocked(self):
+        self.planner.state, self.planner.offset = 'RETURN', 2.0
+        self.fit.x_at = lambda z: -2.0
+        self.planner._clusters = lambda *args: [[(-2.0, 5.0), (-2.1, 5.0)]]
+        result = self.update(scan({}), passed=True)
+        self.assertEqual(self.planner.limit_reason, 'return_wait_clear')
+        self.assertEqual(self.planner.offset, 2.0)
+        self.assertEqual(result.speed_limit_mps, self.planner.cfg.creep_mps)
+        self.planner._clusters = lambda *args: []
+        self.update(scan({}), passed=True)
+        self.assertLess(self.planner.offset, 2.0)
+
+    def test_return_without_pass_confirmation_still_stops(self):
+        self.planner.state, self.planner.offset = 'RETURN', 2.0
+        result = self.update(scan({}), passed=False)
+        self.assertEqual(result.speed_limit_mps, 0.0)
 
     def test_obstacle_inside_detection_min_keeps_stop(self):
         data = scan({59: 3.0, 60: 3.0, 61: 3.0})                 # camera z ~1.95 m, below detection_min_m
@@ -126,11 +176,12 @@ class AvoidanceTests(unittest.TestCase):
             self.assertEqual(self.update(data, vehicle=False).speed_limit_mps, 0.0)
 
     def test_avoid_out_stops_for_object_right_ahead(self):
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         self.update(scan({59: 7.0, 60: 7.0, 61: 7.0}))
         self.assertEqual(self.planner.state, 'AVOID_OUT')
         decision = self.update(scan({59: 3.0, 60: 3.0, 61: 3.0}))
         self.assertEqual(decision.speed_limit_mps, 0.0)
+        self.assertEqual(self.planner.limit_reason, 'obstacle_immediately_ahead')
 
     def test_high_speed_sees_far_and_brakes_to_standoff(self):
         far = scan({59: 20.0, 60: 20.0, 61: 20.0})               # camera z ~19 m
@@ -149,13 +200,13 @@ class AvoidanceTests(unittest.TestCase):
         self.assertIsNone(self.update(scan({}), speed=22.0, vehicle=False).speed_limit_mps)
 
     def test_far_confirmed_target_only_brakes(self):
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         decision = self.update(scan({59: 20.0, 60: 20.0, 61: 20.0}), speed=22.0)   # z ~19 m > 12 m
         self.assertEqual(self.planner.state, 'NORMAL')
         self.assertAlmostEqual(decision.speed_limit_mps, self.planner.brake_limit(18.95), places=1)
 
     def test_closer_wider_view_widens_bypass_but_never_narrows(self):
-        self.planner.cfg.confirm_scans = 1
+        self.planner.cfg.confirmed_scans = 1
         self.update(scan({59: 10.0, 60: 10.0, 61: 10.0}))
         self.assertEqual(self.planner.state, 'AVOID_OUT')
         first, remaining = self.planner.target, self.planner.remaining
@@ -190,6 +241,17 @@ class AvoidanceTests(unittest.TestCase):
         pushes = [self.update(scan({}), speed=14.0).offset_m - self.planner.offset for _ in range(20)]
         self.assertTrue(all(b >= a for a, b in zip(pushes, pushes[1:])))   # builds up, no oscillation
         self.assertAlmostEqual(pushes[-1], 1.0, places=2)                    # capped at correction_max_m
+
+    def test_drift_correction_cannot_push_aim_outside_road(self):
+        config = AvoidConfig(road_min_m=-3.6, road_max_m=3.6,
+                             vehicle_half_width_m=0.9, margin_m=0.6)
+        self.planner = AvoidancePlanner(config)
+        self.planner.state, self.planner.target, self.planner.offset = 'PASSING', 1.99, 1.99
+        self.planner.extent, self.planner.side, self.planner.remaining = (-4.0, -3.0), 1, 10.0
+        self.fit.x_at = lambda z: 0.0
+        for _ in range(10):
+            result = self.update(scan({}), speed=0.0)
+            self.assertLessEqual(result.offset_m, 2.1 + 1e-9)
 
     def test_hard_stop_right_in_front_of_the_real_position(self):
         self.planner = AvoidancePlanner(AvoidConfig(speed_limit_mps=22.2))

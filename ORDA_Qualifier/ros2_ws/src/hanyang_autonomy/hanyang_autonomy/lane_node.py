@@ -107,7 +107,9 @@ class LaneNode(Node):
         if state == 'NORMAL' and decision.speed_limit_mps is not None:
             _, blue, vehicles = self.confirm.detections or (None, [], 0)
             self.get_logger().info(
-                f'avoid hold limit={decision.speed_limit_mps:.1f} reach={self.avoid.reach:.1f} '
+                f'avoid hold limit={decision.speed_limit_mps:.1f} reason={self.avoid.limit_reason} '
+                f'corridor_z={self.avoid.corridor_obstacle[2] if self.avoid.corridor_obstacle else None} '
+                f'reach={self.avoid.reach:.1f} '
                 f'confirm={self.avoid.confirm} vehicles={vehicles} blue_boxes={len(blue)} '
                 f'blue_match={self.confirm.last} track_blue={self.confirm.matches} zone={self.confirm.zone}',
                 throttle_duration_sec=0.5)
@@ -121,7 +123,7 @@ class LaneNode(Node):
                 obstacle = f'raw=({rx:+.2f},{rz:.1f}) rel={near[0]:+.2f}..{near[1]:+.2f}@{near[2]:.1f}'
             limit = decision.speed_limit_mps
             self.get_logger().info(
-                f'avoid diag {state} limit={"-" if limit is None else f"{limit:.1f}"} v={self.speed_mps:.1f} '
+                f'avoid diag {state} limit={"-" if limit is None else f"{limit:.1f}"} reason={self.avoid.limit_reason} v={self.speed_mps:.1f} '
                 f'offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f} '
                 f'centre@0/5/10={fit.x_at(0.0):+.2f}/{fit.x_at(5.0):+.2f}/{fit.x_at(10.0):+.2f} '
                 f'conf={fit.confidence:.2f} ego={"-" if self.avoid.ego is None else f"{self.avoid.ego:+.2f}"} '
@@ -234,6 +236,10 @@ class LaneNode(Node):
             entry_offset = self.entry.offset_m if self.entry_enabled else 0.0   # drift left before the pole
             ctrl = (self.pipeline.controller.compute(fit, self.speed_mps, decision.offset_m + entry_offset)
                     if fit.valid else None)
+            if ctrl is not None and decision.active and self.avoid.cfg.curve_lat_accel_mps2 > 0:
+                # Only substitute the lane curve cap during avoidance; obstacle, traffic and
+                # emergency limits remain independent and are still applied below/by main.
+                ctrl.speed_limit_mps = self.avoid.curve_speed_limit(fit)
             if ctrl is not None and decision.speed_limit_mps is not None:
                 ctrl.speed_limit_mps = min(ctrl.speed_limit_mps, decision.speed_limit_mps) if ctrl.speed_limit_mps is not None else decision.speed_limit_mps
         except Exception as error:                        # 노드가 죽지 않게: 실패는 valid=false 로 알림
