@@ -281,9 +281,9 @@ ROS_DOMAIN_ID=142 ROS_LOCALHOST_ONLY=1 python3 -m unittest discover -s test -p t
 
 ## 객체인식 노드
 
-빌드 전에 팀의 6클래스 YOLO11n 가중치를 이 패키지의 `models/best.pt`로 복사하세요.
+6클래스 YOLO11n 가중치는 기본 v1 `models/best.pt`와 추가 학습 v2 `models/best_v2.pt`입니다.
 ROS 노드를 실행하는 Python 환경에 `ultralytics`, `scipy`, `Pillow`가 필요합니다.
-학습 환경의 Ultralytics 버전은 8.4.220입니다. 모델 경로는 ROS 파라미터 `model_path`로 지정할 수 있습니다.
+학습 환경의 Ultralytics 버전은 8.4.220입니다. `config/participant.yaml`의 `object_detection.ros__parameters.model_path`를 바꾸고 재실행하면 모델이 전환됩니다. 상대 경로는 설치된 패키지의 공유 폴더를 기준으로 해석하며 절대 경로도 사용할 수 있습니다.
 participant launch가 객체인식 노드를 함께 실행합니다.
 
 ### 상세 검출 토픽

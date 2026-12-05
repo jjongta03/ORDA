@@ -20,8 +20,10 @@ CLASSES = ('person', 'vehicle', 'traffic_light', 'finish_line', 'barrier_closed'
 class ObjectDetection(Node):
     def __init__(self):
         super().__init__('object_detection')
-        default = Path(get_package_share_directory('hanyang_autonomy')) / 'models' / 'best.pt'
-        path = Path(self.declare_parameter('model_path', str(default)).value)
+        package_share = Path(get_package_share_directory('hanyang_autonomy'))
+        path = Path(self.declare_parameter('model_path', 'models/best.pt').value)
+        if not path.is_absolute():
+            path = package_share / path
         if not path.is_file():
             raise FileNotFoundError(f'Expected ORDA weights at {path}')
         # Cap PyTorch's CPU threads (0 = library default). With every core taken, inference

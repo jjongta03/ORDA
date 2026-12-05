@@ -15,6 +15,8 @@ hanyang_autonomy:
     cone_lookahead_max_m: 10.0
     # Lap-time push (2026-12-04): the corridor ran at 3-4 m/s, bound by the curvature limit
     # sqrt(a_lat / curvature). 8 m/s^2 clipped a cone inside the corridor at 5.7 m/s (run 145200): 5.
+    cone_curvature_limit_enabled: false
+    cone_steering_rate_limit_enabled: false
     cone_lateral_accel_mps2: 5.0
     cone_braking_mps2: 10.0
     cone_reaction_time_sec: 0.2
@@ -196,6 +198,7 @@ lane_node:
 
 object_detection:
   ros__parameters:
+    model_path: models/best.pt  # v1; use models/best_v2.pt for v2
     # Leave cores for the simulator and the other nodes: uncapped PyTorch used ~7 cores and
     # results arrived late at 100 % CPU (perception_timeout, 2026-12-05).
     torch_threads: 6
