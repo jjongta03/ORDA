@@ -4,24 +4,29 @@
 알고리즘은 hanyang_autonomy.lane (ROS 비의존) 에 있고, 이 파일은 ROS 입출력만 담당한다.
 """
 from dataclasses import fields
+import json
 
 import cv2
 import numpy as np
 import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.node import Node
-from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
+from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Image, LaserScan
 from std_msgs.msg import Float32, String
 
 from .lane import ControllerConfig, LanePipeline
 from .lane import bev
 from .lane.avoidance import AvoidConfig, AvoidDecision, AvoidancePlanner
-from .protocol import LANE_TOPIC, DrivingResult, encode_result
+from .lane.vehicle_confirm import ConfirmConfig, VehicleConfirmer, vehicle_boxes
+from .lane.cone_entry import ConeEntry, EntryConfig
+from .protocol import LANE_TOPIC, STATUS_TOPIC, DrivingResult, encode_result
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
 RESTART_JUMP_NS = 1_000_000_000   # 센서 시각이 1초 이상 되돌아가면 시뮬레이터 재시작으로 판단
-LATEST_ONLY = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
+# 카메라 1장 ≈ 690 KB 라 여러 조각으로 전송된다. best-effort 는 조각 하나만 빠져도 프레임을 버리므로
+# WSL 에서 이미지를 거의 못 받는 현상이 있었다. 연결 서버가 reliable 로 발행하므로 reliable + 최신 1장만 유지.
+LATEST_ONLY = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                          history=HistoryPolicy.KEEP_LAST)
 
 
@@ -42,22 +47,103 @@ class LaneNode(Node):
         avoid_values = {f.name: self.declare_parameter('avoid_' + f.name, getattr(avoid_defaults, f.name), ro).value
                         for f in fields(AvoidConfig)}
         self.avoid = AvoidancePlanner(AvoidConfig(**avoid_values), self.config.lane_offset_m)
+        confirm_defaults = ConfirmConfig()
+        self.confirm = VehicleConfirmer(ConfirmConfig(**{
+            f.name: self.declare_parameter('confirm_' + f.name, getattr(confirm_defaults, f.name), ro).value
+            for f in fields(ConfirmConfig)}), self.avoid.cfg.lidar_behind_camera_m)
+        # Speed cap inside the avoidance zone (blue car .. traffic light); 0 = none.
+        self.zone_speed = float(self.declare_parameter('zone_speed_mps', 0.0, ro).value)
+        self.entry_enabled = bool(self.declare_parameter('entry_enabled', False, ro).value)
+        entry_defaults = EntryConfig()
+        self.entry = ConeEntry(EntryConfig(**{
+            f.name: self.declare_parameter('entry_' + f.name, getattr(entry_defaults, f.name), ro).value
+            for f in fields(EntryConfig)}))
+        self.last_entry_phase = 'IDLE'
         self.scan = None
         self.last_scan_ns = None
         self.avoid_decision = AvoidDecision(False, 0.0, None)
+        self.last_avoid_state = 'NORMAL'
+        self.last_zone = False
         self.speed_mps = 0.0
         self.last_stamp_ns = None
         self.last_debug_ns = None
 
-        self.create_subscription(LaserScan, '/orda/scan', self.on_scan, LATEST_ONLY)
+        # Reliable only for the large camera frames; small scan/speed messages use sensor QoS,
+        # which also matches a best-effort publisher.
+        self.create_subscription(LaserScan, '/orda/scan', self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Image, '/orda/camera/front/image_raw', self.on_image, LATEST_ONLY)
-        self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, LATEST_ONLY)
+        self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
+        if self.avoid_enabled or self.entry_enabled:
+            self.create_subscription(String, '/autonomy/perception/detections', self.on_detections, 1)
+        if self.entry_enabled:
+            self.create_subscription(String, STATUS_TOPIC, self.on_status, 1)
         self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
         self.debug_pub = self.create_publisher(Image, DEBUG_TOPIC, 1) if self.publish_debug else None
         self.get_logger().info(f'Lane node ready: {self.config}')
 
     def on_scan(self, msg):
         self.scan = msg
+
+    def log_avoid(self, decision, fit):
+        """Avoidance state changes, and why the car is being held, for later diagnosis."""
+        state = self.avoid.state
+        if self.confirm.zone != self.last_zone:
+            self.get_logger().info('avoid zone ON (blue car)' if self.confirm.zone
+                                   else 'avoid zone OFF (traffic light)')
+            self.last_zone = self.confirm.zone
+        if state != self.last_avoid_state:
+            ext = self.avoid.extent
+            self.get_logger().info(
+                f'avoid {state} offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f} '
+                f'remaining={self.avoid.remaining:.1f} extent={"-" if ext is None else f"{ext[0]:+.2f}..{ext[1]:+.2f}"}')
+        self.last_avoid_state = state
+        if state == 'NORMAL' and decision.speed_limit_mps is not None:
+            _, blue, vehicles = self.confirm.detections or (None, [], 0)
+            self.get_logger().info(
+                f'avoid hold limit={decision.speed_limit_mps:.1f} reason={self.avoid.limit_reason} '
+                f'corridor_z={self.avoid.corridor_obstacle[2] if self.avoid.corridor_obstacle else None} '
+                f'reach={self.avoid.reach:.1f} '
+                f'confirm={self.avoid.confirm} vehicles={vehicles} blue_boxes={len(blue)} '
+                f'blue_match={self.confirm.last} track_blue={self.confirm.matches} zone={self.confirm.zone}',
+                throttle_duration_sec=0.5)
+        if state != 'NORMAL' or decision.speed_limit_mps is not None:
+            # Centre line in the car frame (X right) and the nearest obstacle, raw and centre-relative.
+            near = self.avoid.nearest
+            if near is None:
+                obstacle = '-'
+            else:
+                rx, rz = min(near[3], key=lambda p: p[1]) if near[3] else (float('nan'), near[2])
+                obstacle = f'raw=({rx:+.2f},{rz:.1f}) rel={near[0]:+.2f}..{near[1]:+.2f}@{near[2]:.1f}'
+            limit = decision.speed_limit_mps
+            self.get_logger().info(
+                f'avoid diag {state} limit={"-" if limit is None else f"{limit:.1f}"} reason={self.avoid.limit_reason} v={self.speed_mps:.1f} '
+                f'offset={self.avoid.offset:+.2f} target={self.avoid.target:+.2f} '
+                f'centre@0/5/10={fit.x_at(0.0):+.2f}/{fit.x_at(5.0):+.2f}/{fit.x_at(10.0):+.2f} '
+                f'conf={fit.confidence:.2f} ego={"-" if self.avoid.ego is None else f"{self.avoid.ego:+.2f}"} '
+                f'emergency={"-" if self.avoid.emergency is None else "%.1fm cap %.1f" % self.avoid.emergency} '
+                f'nearest {obstacle}', throttle_duration_sec=0.5)
+
+    def on_detections(self, msg):
+        try:
+            parsed = vehicle_boxes(msg.data, self.confirm.cfg.min_box_confidence)
+            if self.entry_enabled and parsed is not None:
+                data = json.loads(msg.data)
+                opened = [tuple(float(v) for v in o['xyxy']) for o in data.get('objects', [])
+                          if isinstance(o, dict) and o.get('label') == 'barrier_open'
+                          and type(o.get('confidence')) in (int, float)
+                          and o['confidence'] >= self.entry.cfg.min_confidence]
+                self.entry.observe(parsed[0], int(data['image_width']), int(data['image_height']), opened)
+        except Exception:                                 # malformed packet must not kill the node
+            parsed = None
+        if parsed is not None:
+            self.confirm.set_detections(*parsed)
+
+    def on_status(self, msg):
+        try:
+            if json.loads(msg.data).get('route_mode') == 'CONE':
+                self.entry.route_is_cone()
+        except Exception:
+            pass
 
     def on_speed(self, msg):
         if np.isfinite(msg.data):
@@ -69,6 +155,11 @@ class LaneNode(Node):
             self.get_logger().warning('sensor time jumped back: simulator restart → reset lane state')
             self.pipeline.reset()
             self.avoid.reset()
+            self.confirm.reset()
+            self.confirm.detections = None
+            self.confirm.zone = False
+            self.confirm.light_frames = 0
+            self.entry.reset()
             self.scan = None
             self.last_scan_ns = None
             self.avoid_decision = AvoidDecision(False, 0.0, None)
@@ -86,35 +177,82 @@ class LaneNode(Node):
             bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
             fit = self.pipeline.fit(bgr, self.speed_mps, dt)
             decision = AvoidDecision(False, 0.0, None)
-            if self.avoid_enabled:
+            # While turning into the cone area the cones and the barrier pole are not obstacles to avoid.
+            if self.avoid_enabled and self.entry.phase in ('IDLE', 'APPROACH'):
                 scan = self.scan
                 scan_ns = (scan.header.stamp.sec * 1_000_000_000 + scan.header.stamp.nanosec) if scan else None
                 if scan_ns is None or not -100_000_000 <= stamp_ns - scan_ns <= 500_000_000:
                     decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
                 elif not fit.valid or fit.confidence < self.avoid.cfg.min_confidence:
                     decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
+                    self.get_logger().info(
+                        f'avoid lane_lost {self.avoid.state} valid={fit.valid} conf={fit.confidence:.2f} '
+                        f'offset={self.avoid.offset:+.2f} v={self.speed_mps:.1f}', throttle_duration_sec=0.5)
                 elif self.last_scan_ns is None or scan_ns > self.last_scan_ns:
                     scan_dt = 0.1 if self.last_scan_ns is None else (scan_ns - self.last_scan_ns) / 1e9
-                    decision = self.avoid.update(scan.ranges, scan.angle_min, scan.angle_increment, fit,
-                                                 self.speed_mps, scan_dt, scan.range_min, scan.range_max)
+                    # Confirmation is tied to the planner's own corridor obstacle and latched per episode.
+                    episode = self.avoid.state != 'NORMAL'
+                    clusters = self.avoid._clusters(scan.ranges, scan.angle_min, scan.angle_increment,
+                                                    scan.range_min, scan.range_max)
+                    if episode and self.avoid.extent is not None:   # pass band follows the tracked target
+                        m = self.confirm.cfg.band_margin_m
+                        self.confirm.band = (self.avoid.extent[0] - m, self.avoid.extent[1] + m)
+                    self.confirm.last = None                        # log only this scan's check
+                    passed = episode and self.confirm.passed(clusters, fit, max(0.0, self.speed_mps) * scan_dt)
+                    decision = self.avoid.update(
+                        scan.ranges, scan.angle_min, scan.angle_increment, fit,
+                        self.speed_mps, scan_dt, scan.range_min, scan.range_max,
+                        vehicle_confirmed=episode, passed_confirmed=passed,
+                        vehicle_check=lambda obstacle: self.confirm.check(obstacle, scan_ns, self.speed_mps),
+                        lookahead_m=float(np.clip(
+                            self.config.lookahead_base_m + self.config.lookahead_gain_s * max(0.0, self.speed_mps),
+                            self.config.lookahead_min_m, self.config.lookahead_max_m)))
+                    if episode and self.avoid.state == 'NORMAL':
+                        self.confirm.reset()
+                    self.log_avoid(decision, fit)
                     self.last_scan_ns = scan_ns
                     self.avoid_decision = decision
                 else:
                     decision = self.avoid_decision
-            ctrl = self.pipeline.controller.compute(fit, self.speed_mps, decision.offset_m) if fit.valid else None
+            entry_offset = self.entry.offset_m if self.entry_enabled else 0.0   # drift left before the pole
+            ctrl = (self.pipeline.controller.compute(fit, self.speed_mps, decision.offset_m + entry_offset)
+                    if fit.valid else None)
+            if ctrl is not None and decision.active and self.avoid.cfg.curve_lat_accel_mps2 > 0:
+                # Only substitute the lane curve cap during avoidance; obstacle, traffic and
+                # emergency limits remain independent and are still applied below/by main.
+                ctrl.speed_limit_mps = self.avoid.curve_speed_limit(fit)
             if ctrl is not None and decision.speed_limit_mps is not None:
                 ctrl.speed_limit_mps = min(ctrl.speed_limit_mps, decision.speed_limit_mps) if ctrl.speed_limit_mps is not None else decision.speed_limit_mps
         except Exception as error:                        # 노드가 죽지 않게: 실패는 valid=false 로 알림
             self.get_logger().warning(f'lane processing failed: {error}', throttle_duration_sec=1.0)
             fit, ctrl = None, None
 
-        if ctrl is None:
+        steer, cap = self.entry.step(self.speed_mps, dt) if self.entry_enabled else (None, None)
+        if self.entry_enabled and self.entry.phase != 'IDLE' and self.confirm.zone:
+            # A blue car seen past the open barrier must not start the avoidance zone and its
+            # speed cap during the cone entry (runs 225217/225529 entered at 8 m/s instead of full).
+            self.confirm.zone = False
+            self.confirm.light_frames = 0
+        if self.zone_speed > 0 and self.confirm.zone:
+            cap = self.zone_speed if cap is None else min(cap, self.zone_speed)
+        if self.entry.phase != self.last_entry_phase:
+            self.get_logger().info(f'cone entry {self.last_entry_phase} -> {self.entry.phase} '
+                                   f'v={self.speed_mps:.1f} done={self.entry.done}')
+            self.last_entry_phase = self.entry.phase
+        if steer is not None:
+            # Open-loop turn into the cone area: the lane line is behind or out of view here.
+            result = DrivingResult(stamp_ns=stamp_ns, valid=True, steering_command=steer,
+                                   confidence=1.0, speed_limit_mps=cap)
+        elif ctrl is None:
             result = DrivingResult(stamp_ns=stamp_ns, valid=False, steering_command=0.0, confidence=0.0)
         else:
+            limit = ctrl.speed_limit_mps
+            if cap is not None:
+                limit = cap if limit is None else min(limit, cap)
             result = DrivingResult(stamp_ns=stamp_ns, valid=True,
                                    steering_command=ctrl.steering_command,
                                    confidence=fit.confidence,
-                                   speed_limit_mps=ctrl.speed_limit_mps)
+                                   speed_limit_mps=limit)
         self.result_pub.publish(String(data=encode_result(result)))
 
         if self.debug_pub is not None and fit is not None and (
