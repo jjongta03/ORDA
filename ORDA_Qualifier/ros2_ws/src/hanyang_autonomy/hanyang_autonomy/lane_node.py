@@ -6,6 +6,7 @@
 from dataclasses import fields, replace
 from types import SimpleNamespace
 import json
+import time
 
 import cv2
 import numpy as np
@@ -24,6 +25,7 @@ from .lane.cone_entry import ConeEntry, EntryConfig
 from .cone_detection import OBSERVATION_TOPIC
 from .cone_speed import lidar_steering, scan_xy
 from .protocol import LANE_TOPIC, STATUS_TOPIC, DrivingResult, encode_result
+from .processing_gate import ProcessingGate
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
 RESTART_JUMP_NS = 1_000_000_000   # 센서 시각이 1초 이상 되돌아가면 시뮬레이터 재시작으로 판단
@@ -43,6 +45,9 @@ class LaneNode(Node):
         self.config = ControllerConfig(**{k: float(v) for k, v in values.items()})
         self.publish_debug = bool(self.declare_parameter('publish_debug', False, ro).value)
         self.debug_period = 1.0 / float(self.declare_parameter('debug_rate_hz', 10.0, ro).value)
+        self.processing = ProcessingGate('lane',
+            bool(self.declare_parameter('stage_aware_processing', False, ro).value),
+            float(self.declare_parameter('cone_track_processing_hz', 8.0, ro).value))
 
         self.pipeline = LanePipeline(self.config)
         self.avoid_enabled = bool(self.declare_parameter('avoid_enabled', False, ro).value)
@@ -86,8 +91,9 @@ class LaneNode(Node):
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
         if self.avoid_enabled or self.entry_enabled:
             self.create_subscription(String, '/autonomy/perception/detections', self.on_detections, 1)
-        if self.entry_enabled:
+        if self.entry_enabled or self.processing.enabled:
             self.create_subscription(String, STATUS_TOPIC, self.on_status, 1)
+        if self.entry_enabled:
             # LiDAR cone candidates steer the turn into the cone area.
             self.create_subscription(String, OBSERVATION_TOPIC, self.on_cones, qos_profile_sensor_data)
         self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
@@ -174,8 +180,9 @@ class LaneNode(Node):
             pass
 
     def on_status(self, msg):
+        self.processing.observe(msg.data, time.monotonic())
         try:
-            if json.loads(msg.data).get('route_mode') == 'CONE':
+            if self.entry_enabled and json.loads(msg.data).get('route_mode') == 'CONE':
                 self.entry.route_is_cone()
         except Exception:
             pass
@@ -199,8 +206,11 @@ class LaneNode(Node):
             self.last_scan_ns = None
             self.avoid_decision = AvoidDecision(False, 0.0, None)
             self.last_stamp_ns = None
+            self.processing.reset()
         if self.last_stamp_ns is not None and stamp_ns <= self.last_stamp_ns:
             return                                        # 과거·중복 프레임 무시
+        if not self.processing.allow(time.monotonic()):
+            return  # No renewed result or sensor stamp for an unprocessed frame.
         dt = 0.033 if self.last_stamp_ns is None else (stamp_ns - self.last_stamp_ns) / 1e9
         self.last_stamp_ns = stamp_ns
         dt = float(np.clip(dt, 1e-3, 0.2))
@@ -312,7 +322,7 @@ class LaneNode(Node):
             result = replace(result, active=True)
         self.result_pub.publish(String(data=encode_result(result)))
 
-        if self.debug_pub is not None and fit is not None and (
+        if self.debug_pub is not None and self.debug_pub.get_subscription_count() > 0 and fit is not None and (
                 self.last_debug_ns is None or (stamp_ns - self.last_debug_ns) / 1e9 >= self.debug_period):
             self.last_debug_ns = stamp_ns
             self.debug_pub.publish(self.debug_image(msg.header, bgr, fit, ctrl))
