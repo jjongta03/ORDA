@@ -205,7 +205,7 @@ def main():
     p.add_argument('--road-min', type=float, default=-2.5, help='중앙선 기준 왼쪽 도로 경계 [m]')
     p.add_argument('--road-max', type=float, default=2.5, help='중앙선 기준 오른쪽 도로 경계 [m]')
     p.add_argument('--speed', type=float, default=2.0, help='목표 속도 [m/s] (처음엔 낮게)')
-    p.add_argument('--offset', type=float, default=-2.0, help='중앙선 기준 주행 라인 [m], +는 오른쪽 (기본 -2.0 = 1차선)')
+    p.add_argument('--offset', type=float, default=0.0, help='중앙선 기준 주행 라인 [m], +는 오른쪽 (기본 -2.0 = 1차선)')
     p.add_argument('--k-e', type=float, default=ControllerConfig.k_e)
     p.add_argument('--k-psi', type=float, default=ControllerConfig.k_psi)
     p.add_argument('--k-ff', type=float, default=ControllerConfig.k_ff)
