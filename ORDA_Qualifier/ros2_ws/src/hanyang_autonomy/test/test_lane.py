@@ -69,6 +69,13 @@ class LaneTest(unittest.TestCase):
         _, ctrl = run(LanePipeline(cfg), 20, a=-1.0)          # 중앙선이 1 m 왼쪽 → 목표 정확히 정면
         self.assertAlmostEqual(ctrl.steering_command, 0.0, delta=4.0)
 
+    def test_first_lane_driving_initializes_and_holds(self):
+        cfg = ControllerConfig(lane_offset_m=-2.0)            # 1차선: 중앙선 2 m 왼쪽을 목표로
+        fit, ctrl = run(LanePipeline(cfg), 20, a=2.2)         # 차가 이미 1차선에 있음 (중앙선이 2.2 m 오른쪽)
+        self.assertTrue(fit.valid)
+        self.assertAlmostEqual(fit.a, 2.2, delta=0.2)
+        self.assertAlmostEqual(ctrl.steering_command, 4.0, delta=5.0)   # 목표보다 0.2 m 왼쪽 → 살짝 오른쪽
+
     def test_no_line_is_invalid(self):
         img = render(a=100.0)                                  # 화면 밖
         fit, ctrl = LanePipeline().process(img, 10.0, 1 / 30)

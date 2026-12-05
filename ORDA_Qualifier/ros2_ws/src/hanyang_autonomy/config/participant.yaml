@@ -19,8 +19,9 @@ hanyang_autonomy:
 
 lane_node:
   ros__parameters:
-    # 주행 라인: 중앙선 기준 오프셋 [m] (0 = 중앙선 위, + = 오른쪽)
-    lane_offset_m: 0.0
+    # 주행 라인: 중앙선 기준 오프셋 [m] (0 = 중앙선 위, + = 오른쪽, - = 왼쪽)
+    # -2.0 = 1차선(중앙선 왼쪽) 중앙. 코스가 전부 왼쪽 커브라 안쪽 차선이 더 짧음 (룰북 3.3: 중앙선 침범 페널티 없음)
+    lane_offset_m: -2.0
     # 전방 주시거리 L = base + gain * 속도, [min, max] 로 제한 [m]
     lookahead_base_m: 4.0
     lookahead_gain_s: 0.25

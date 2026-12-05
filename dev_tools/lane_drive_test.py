@@ -171,7 +171,7 @@ class LaneDriveTest(Node):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--speed', type=float, default=2.0, help='목표 속도 [m/s] (처음엔 낮게)')
-    p.add_argument('--offset', type=float, default=0.0, help='중앙선 기준 주행 라인 [m], +는 오른쪽')
+    p.add_argument('--offset', type=float, default=-2.0, help='중앙선 기준 주행 라인 [m], +는 오른쪽 (기본 -2.0 = 1차선)')
     p.add_argument('--k-e', type=float, default=ControllerConfig.k_e)
     p.add_argument('--k-psi', type=float, default=ControllerConfig.k_psi)
     p.add_argument('--k-ff', type=float, default=ControllerConfig.k_ff)
