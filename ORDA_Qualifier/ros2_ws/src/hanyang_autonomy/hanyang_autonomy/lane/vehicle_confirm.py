@@ -21,6 +21,9 @@ class ConfirmConfig:
     max_detection_age_sec: float = 0.3
     box_margin_px: float = 20.0
     min_blue_matches: int = 1      # blue-box matches on one LiDAR track that start the zone
+    # The zone starts only once the blue car's box is at least this tall (fraction of the image
+    # height; 0 = any size). Run 155400 started it ~100 m early and bypassed a roadside object.
+    min_blue_box_height_ratio: float = 0.0
     zone_end_light_frames: int = 2 # consecutive frames with a traffic light that end the zone
     track_gate_x_m: float = 1.5    # lateral jump that means a different object
     track_gate_z_m: float = 3.0    # far LiDAR returns are sparse; tolerate range jitter
@@ -58,6 +61,8 @@ class VehicleConfirmer:
         self.cfg = config or ConfirmConfig()
         self.lidar_behind = lidar_behind_camera_m
         self.detections = None
+        self.image_height = None # of the latest detection frame (pixels)
+        self.zone_box_ratio = None # blue box height ratio of the match that started the zone
         self.zone = False        # avoidance zone: from the blue car until a traffic light
         self.light_frames = 0
         self.reset()
@@ -91,6 +96,11 @@ class VehicleConfirmer:
         for x1, y1, x2, y2 in boxes:
             inside = sum(x1 - m <= u <= x2 + m for u in us)
             if 2 * inside >= len(pts) and y1 <= v_near <= y2 + m:
+                ratio = (y2 - y1) / self.image_height if self.image_height else None
+                if (not self.zone and self.cfg.min_blue_box_height_ratio > 0
+                        and (ratio is None or ratio < self.cfg.min_blue_box_height_ratio)):
+                    continue                        # blue car still far: no zone yet
+                self.last_ratio = ratio
                 return True
         return False
 
@@ -113,6 +123,8 @@ class VehicleConfirmer:
         self.matches += camera
         self.last = camera
         if self.matches >= self.cfg.min_blue_matches:
+            if not self.zone:
+                self.zone_box_ratio = getattr(self, 'last_ratio', None)
             self.zone = True
             self.light_frames = 0
         ok = self.zone

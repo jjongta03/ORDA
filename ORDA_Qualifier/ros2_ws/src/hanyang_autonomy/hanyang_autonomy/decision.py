@@ -59,6 +59,31 @@ class MainConfig:
     cone_braking_mps2: float = 6.0
     cone_reaction_time_sec: float = 0.2
     cone_horizon_margin_m: float = 1.5
+    # Upcoming-bend curvature from gate centres at least this far apart along the measured path
+    # (0: adjacent gates). Gates ~1.5 m apart turn centimetre errors into full-lock curvatures.
+    cone_curvature_min_chord_m: float = 0.0
+    # LiDAR clear-path driving (2026-12-05 team request): steer away from cones that come inside
+    # cone_clear_side_m of the driven line, and when the arc the car is steering along is free of
+    # LiDAR returns, the free distance (braking at cone_clear_braking_mps2) replaces the
+    # observed-horizon and bend-curvature caps, so an open corridor runs at full speed.
+    cone_clear_path_enabled: bool = False
+    cone_clear_half_width_m: float = 1.1
+    cone_clear_side_m: float = 1.3
+    cone_clear_max_shift_m: float = 1.5
+    cone_clear_braking_mps2: float = 12.0
+    cone_clear_max_range_m: float = 30.0
+    # LiDAR-checked steering: every candidate command (step below) is driven along its real arc
+    # (simulator yaw ~ gain x bicycle model) out to a speed-dependent horizon; arcs that come
+    # within cone_steer_half_width_m of a return are rejected, and of the rest the one closest to
+    # the gate-centre pursuit command (and with cone_steer_clearance_m to spare) is chosen.
+    cone_steer_yaw_gain: float = 0.5
+    cone_steer_half_width_m: float = 1.1
+    cone_steer_clearance_m: float = 0.7
+    cone_steer_clearance_weight: float = 1.5   # cost per metre of missing clearance (command cost: 1 per 100)
+    cone_steer_horizon_sec: float = 0.6
+    cone_steer_min_horizon_m: float = 4.0
+    cone_steer_max_horizon_m: float = 10.0
+    cone_steer_step: float = 5.0
     cone_vehicle_half_width_m: float = 0.6
     cone_boundary_margin_m: float = 0.4
     cone_full_speed_confidence: float = 0.8
@@ -75,7 +100,7 @@ class MainConfig:
     def __post_init__(self):
         if self.initial_drive_mode not in ('cone', 'lane'):
             raise ValueError('initial_drive_mode must be cone or lane')
-        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled,self.cone_use_simulator_dynamics,self.cone_virtual_lane_enabled,self.cone_merge_fast_enabled,self.cone_lane_handoff_enabled)):
+        if any(type(v) is not bool for v in (self.require_start_signal,self.cone_test_mode,self.cone_exit_enabled,self.cone_adaptive_enabled,self.cone_use_simulator_dynamics,self.cone_virtual_lane_enabled,self.cone_merge_fast_enabled,self.cone_lane_handoff_enabled,self.cone_clear_path_enabled)):
             raise ValueError('require_start_signal and cone_test_mode must be boolean')
         if self.cone_input_mode not in ('legacy','observations'):
             raise ValueError('cone_input_mode must be legacy or observations')
@@ -86,7 +111,7 @@ class MainConfig:
         if self.cone_adaptive_enabled and self.cone_use_simulator_dynamics:
             raise ValueError('Choose adaptive speed planning or simulator dynamics, not both')
         for name in self.__dataclass_fields__:
-            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled','cone_use_simulator_dynamics','cone_virtual_lane_enabled','cone_merge_fast_enabled','cone_lane_handoff_enabled'):
+            if name in ('initial_drive_mode', 'require_start_signal','cone_input_mode','cone_test_mode','cone_exit_enabled','cone_adaptive_enabled','cone_use_simulator_dynamics','cone_virtual_lane_enabled','cone_merge_fast_enabled','cone_lane_handoff_enabled','cone_clear_path_enabled'):
                 continue
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:

@@ -4,6 +4,7 @@
 알고리즘은 hanyang_autonomy.lane (ROS 비의존) 에 있고, 이 파일은 ROS 입출력만 담당한다.
 """
 from dataclasses import fields, replace
+from types import SimpleNamespace
 import json
 
 import cv2
@@ -21,6 +22,7 @@ from .lane.avoidance import AvoidConfig, AvoidDecision, AvoidancePlanner
 from .lane.vehicle_confirm import ConfirmConfig, VehicleConfirmer, vehicle_boxes
 from .lane.cone_entry import ConeEntry, EntryConfig
 from .cone_detection import OBSERVATION_TOPIC
+from .cone_speed import lidar_steering, scan_xy
 from .protocol import LANE_TOPIC, STATUS_TOPIC, DrivingResult, encode_result
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
@@ -60,6 +62,14 @@ class LaneNode(Node):
             f.name: self.declare_parameter('entry_' + f.name, getattr(entry_defaults, f.name), ro).value
             for f in fields(EntryConfig)}))
         self.last_entry_phase = 'IDLE'
+        ec = self.entry.cfg
+        # Same arc check as the cone module (cone_speed.lidar_steering), in the LiDAR vehicle frame.
+        self.entry_lidar = SimpleNamespace(
+            cone_steer_yaw_gain=ec.yaw_gain, cone_steer_half_width_m=ec.lidar_half_width_m,
+            cone_steer_clearance_m=ec.lidar_clearance_m, cone_steer_clearance_weight=1.5,
+            cone_steer_horizon_sec=0.6, cone_steer_min_horizon_m=4.0, cone_steer_max_horizon_m=10.0,
+            cone_steer_step=5.0, cone_max_wheel_angle_rad=ec.max_wheel_angle_rad,
+            cone_wheelbase_m=ec.wheelbase_m, cone_clear_max_range_m=30.0)
         self.scan = None
         self.last_scan_ns = None
         self.avoid_decision = AvoidDecision(False, 0.0, None)
@@ -95,8 +105,10 @@ class LaneNode(Node):
         """Avoidance state changes, and why the car is being held, for later diagnosis."""
         state = self.avoid.state
         if self.confirm.zone != self.last_zone:
-            self.get_logger().info('avoid zone ON (blue car)' if self.confirm.zone
-                                   else 'avoid zone OFF (traffic light)')
+            ratio = self.confirm.zone_box_ratio
+            self.get_logger().info(
+                f'avoid zone ON (blue car, box height {"-" if ratio is None else f"{ratio:.3f}"})'
+                if self.confirm.zone else 'avoid zone OFF (traffic light)')
             self.last_zone = self.confirm.zone
         if state != self.last_avoid_state:
             ext = self.avoid.extent
@@ -143,6 +155,10 @@ class LaneNode(Node):
         except Exception:                                 # malformed packet must not kill the node
             parsed = None
         if parsed is not None:
+            try:
+                self.confirm.image_height = int(json.loads(msg.data)['image_height'])
+            except Exception:
+                self.confirm.image_height = None
             self.confirm.set_detections(*parsed)
 
     def on_cones(self, msg):
@@ -218,11 +234,15 @@ class LaneNode(Node):
                         self.confirm.band = (self.avoid.extent[0] - m, self.avoid.extent[1] + m)
                     self.confirm.last = None                        # log only this scan's check
                     passed = episode and self.confirm.passed(clusters, fit, max(0.0, self.speed_mps) * scan_dt)
+                    # Approaching the open barrier (lap 2) the car turns into the cones before the
+                    # parked cars: no new bypass there (run 151044 started one on a 0.3 s zone blip and
+                    # stalled). Obstacles still brake as unclassified.
+                    approaching = self.entry.phase == 'APPROACH'
                     decision = self.avoid.update(
                         scan.ranges, scan.angle_min, scan.angle_increment, fit,
                         self.speed_mps, scan_dt, scan.range_min, scan.range_max,
                         vehicle_confirmed=episode, passed_confirmed=passed,
-                        vehicle_check=lambda obstacle: self.confirm.check(obstacle, scan_ns, self.speed_mps),
+                        vehicle_check=lambda obstacle: (not approaching) and self.confirm.check(obstacle, scan_ns, self.speed_mps),
                         lookahead_m=float(np.clip(
                             self.config.lookahead_base_m + self.config.lookahead_gain_s * max(0.0, self.speed_mps),
                             self.config.lookahead_min_m, self.config.lookahead_max_m)))
@@ -247,6 +267,16 @@ class LaneNode(Node):
             fit, ctrl = None, None
 
         steer, cap = self.entry.step(self.speed_mps, dt, stamp_ns) if self.entry_enabled else (None, None)
+        if (steer is not None and self.entry.cfg.lidar_steer and self.scan is not None
+                and not self.entry.steer_source.startswith('no cones')):
+            scan = self.scan
+            scan_ns = scan.header.stamp.sec * 1_000_000_000 + scan.header.stamp.nanosec
+            if -100_000_000 <= stamp_ns - scan_ns <= 300_000_000:
+                points = scan_xy(scan, (0.3, 0.0, 1.0), 30.0)
+                checked, _, clearance, _ = lidar_steering(points, steer, self.entry_lidar, self.speed_mps)
+                if checked != steer:
+                    self.entry.steer_source += f' +lidar {steer:+.0f}->{checked:+.0f} clr={clearance:.2f}'
+                steer = checked
         if steer is not None:
             self.get_logger().info(f'cone entry {self.entry.phase} steer={steer:+.0f} '
                                    f'({self.entry.steer_source}) v={self.speed_mps:.1f}',

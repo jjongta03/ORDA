@@ -19,6 +19,26 @@ hanyang_autonomy:
     cone_braking_mps2: 10.0
     cone_reaction_time_sec: 0.2
     cone_horizon_margin_m: 1.5
+    # Bend curvature from gate centres >= 3 m apart (adjacent 1.5 m gates gave full-lock noise and
+    # held the corridor at 4.5 m/s; offline replay of runs 145711/150201/150654: mean cap 6 -> 8.8).
+    cone_curvature_min_chord_m: 3.0
+    # LiDAR clear-path driving: steer off cones inside 1.3 m of the driven line; when the steered
+    # arc (1.1 m half band) is free, brake-to-free-distance replaces the horizon/bend caps.
+    cone_clear_path_enabled: true
+    cone_clear_half_width_m: 1.1
+    cone_clear_side_m: 1.3
+    cone_clear_max_shift_m: 1.5
+    cone_clear_braking_mps2: 12.0
+    cone_clear_max_range_m: 30.0
+    # Steering checked against LiDAR: candidate arcs (sim yaw 0.5 x bicycle) out to 4 m + 0.6 s of travel (<= 10 m; a fixed arc held longer always meets a corridor row);
+    # reject any that pass within 0.95 m of a return (run 151835 passed a cone 1.0 m off the centre), prefer 0.7 m spare, else stay on the gates.
+    cone_steer_yaw_gain: 0.5
+    cone_steer_half_width_m: 1.0
+    cone_steer_clearance_m: 0.8
+    cone_steer_clearance_weight: 1.5
+    cone_steer_horizon_sec: 0.6
+    cone_steer_min_horizon_m: 4.0
+    cone_steer_max_horizon_m: 10.0
     cone_vehicle_half_width_m: 0.6
     cone_boundary_margin_m: 0.4
     cone_full_speed_confidence: 0.8
@@ -66,8 +86,13 @@ hanyang_autonomy:
     traffic_slow_height_ratio: 0.03
     traffic_target_height_ratio: 0.238994
     traffic_brake_lead_ratio: 0.0
-    traffic_brake_decel_mps2: 12.0
-    traffic_stop_distance_m: 8.8
+    # 2026-12-05: brake late at the simulator maximum (20 m/s^2) so the car spends little time
+    # slowing beside the crosswalk. Distance scale measured from captures (travel vs 1/box height,
+    # runs 150201..152212): K = 3.9..4.4 m, so the stop size 0.239 is ~16.3 m from the light, not
+    # 8.8 (the old value made the car brake twice as early at half the planned rate).
+    traffic_brake_decel_mps2: 20.0
+    traffic_stop_distance_m: 16.3
+    traffic_reaction_time_sec: 0.2
     traffic_lost_stop_height_ratio: 0.17
     traffic_approach_speed_mps: 2.0
     traffic_creep_speed_mps: 2.0
@@ -90,6 +115,10 @@ perception_judge:
     # crosswalk with anyone on it, even at the road edge (runs 220905, 024610), so the band
     # covers the whole road: anyone on it slows the car to stop 3 m short.
     person_half_width_m: 4.5
+    # 2026-12-05 team rule: brake for pedestrians like for the light - full speed until the
+    # last moment, then the simulator maximum (20 m/s^2), stopping 3 m short (person_min_distance_m).
+    person_decel_mps2: 20.0
+    person_reaction_sec: 0.2
     barrier_min_height_ratio: 0.05
     gate_min_width_ratio: 0.8
     gate_min_center_y_ratio: 0.7
@@ -122,6 +151,11 @@ lane_node:
     # ends when a traffic light is seen. Inside it any vehicle or obstacle in the path is bypassed
     # left or right (whichever side is open); outside it obstacles stop the car.
     avoid_enabled: true
+    # 2026-12-05 team rule: the avoidance zone starts only once the blue (first) car's box is
+    # >= 4% of the image height (~14 px of 360: a ~1.5 m tall car ~31 m ahead with F = 300 px).
+    # The zone used to start ~100 m early (run 155400 then bypassed a roadside object and stalled).
+    # The zone-ON log prints the box height ratio for tuning.
+    confirm_min_blue_box_height_ratio: 0.04
     avoid_all_obstacles: false
     # Ego half width (estimate for a ~1.8 m car) and side clearance; code defaults 0.5/0.3 were placeholders.
     avoid_vehicle_half_width_m: 0.9
@@ -148,9 +182,17 @@ lane_node:
     # cone module took over at ~22 m/s and the car ploughed through the cones, so not full speed.
     # 16 m/s ploughed into the cones (233421); 12 m/s swung wide into the right-hand cones of
     # the mouth (030204, team report): 8 m/s turns tighter and enters centred (224307).
-    entry_speed_mps: 8.0
-    entry_turn_speed_mps: 8.0
-    entry_approach_decel_mps2: 8.0    # brake late towards the pole (sim brakes up to 20 m/s^2)
+    # 2026-12-05 team request: enter with as little braking as possible. 12 m/s entered cleanly
+    # before (224529); the LiDAR-checked steering below now guards the cones. Brake late and hard.
+    entry_speed_mps: 12.0
+    entry_turn_speed_mps: 12.0
+    entry_approach_decel_mps2: 15.0
+    # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
+    # the entrance (0.7 towards the left cone put the car ~1 m from the left row inside).
+    entry_lidar_steer: true
+    entry_lidar_half_width_m: 1.0
+    entry_lidar_clearance_m: 0.8
+    entry_gap_aim_left: 0.5
 
 object_detection:
   ros__parameters:

@@ -24,6 +24,8 @@ class TrafficConfig:
     # stop_distance * target / size (box height ~ 1 / distance).
     traffic_brake_decel_mps2: float = 0.0
     traffic_stop_distance_m: float = 8.8
+    # Command-to-brake delay covered at the current speed before braking starts (0 = none).
+    traffic_reaction_time_sec: float = 0.0
     # Light lost from view while approaching: stop only once it was this big (0 = always stop).
     traffic_lost_stop_height_ratio: float = 0.0
     frame_timeout_sec: float = 0.5
@@ -237,8 +239,12 @@ class TrafficController:
         elif self.approaching:
             if self.config.traffic_brake_decel_mps2 > 0:
                 room = self.config.traffic_stop_distance_m * max(0.0, stop_ratio / self.last_size - 1.0)
-                speed = math.sqrt(self.config.traffic_creep_speed_mps ** 2
-                                  + 2.0 * self.config.traffic_brake_decel_mps2 * room)
+                # Solve v*t + (v^2 - creep^2) / (2*decel) = room: full speed until the last moment,
+                # then the planned (maximum) deceleration.
+                a, t = self.config.traffic_brake_decel_mps2, self.config.traffic_reaction_time_sec
+                speed = math.sqrt((a * t) ** 2 + self.config.traffic_creep_speed_mps ** 2
+                                  + 2.0 * a * room) - a * t
+                speed = max(speed, self.config.traffic_creep_speed_mps)
             else:
                 fraction = max(0.0, min(1.0, (filtered_size - self.config.traffic_slow_height_ratio)
                                        / (stop_ratio - self.config.traffic_slow_height_ratio)))

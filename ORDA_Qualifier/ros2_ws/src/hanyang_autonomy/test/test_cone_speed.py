@@ -29,6 +29,35 @@ class AdaptiveConeTests(unittest.TestCase):
         self.assertAlmostEqual(plan.speed_limit_mps, 80/3.6)
         self.assertGreater(plan_speed(self.straight,self.config,20.).speed_limit_mps, 10.)
 
+    def test_chord_curvature_ignores_centimetre_gate_noise_but_keeps_real_bends(self):
+        # Straight corridor, gates 1.5 m apart with +-8 cm centre noise (run 150654 shape).
+        noisy = measurement([(2+1.5*i, 0.08*(-1)**i) for i in range(9)])
+        config = replace(self.config, cone_lateral_accel_mps2=5.)
+        adjacent = plan_speed(noisy, config, 5.)
+        chord = plan_speed(noisy, replace(config, cone_curvature_min_chord_m=3.), 5.)
+        self.assertEqual(adjacent.reason, 'upcoming_curvature')
+        self.assertLess(adjacent.speed_limit_mps, 6.)
+        self.assertGreater(chord.speed_limit_mps, 1.5*adjacent.speed_limit_mps)
+        # A real 6 m radius bend still limits the speed.
+        bend = measurement([(6*math.sin(a/6), 6-6*math.cos(a/6)) for a in (2,3.5,5,6.5,8,9.5)])
+        tight = plan_speed(bend, replace(config, cone_curvature_min_chord_m=3.), 5.)
+        self.assertLess(tight.speed_limit_mps, math.sqrt(5.*6)+0.5)
+
+    def test_lidar_steering_turns_away_from_a_cone_on_the_driven_line(self):
+        from hanyang_autonomy.cone_speed import lidar_steering
+        config = replace(self.config, cone_clear_path_enabled=True, cone_steer_half_width_m=0.95)
+        rows = [(x, y) for x in range(2, 14, 2) for y in (3.5, -3.5)]
+        # Centred in a straight corridor: keep the pursuit command.
+        command, _, clearance, free = lidar_steering(rows, 0.0, config, 8.0)
+        self.assertEqual(command, 0.0)
+        self.assertGreater(clearance, 1.0)
+        self.assertGreaterEqual(free, 25.0)
+        # A cone 0.5 m left of the line 4 m ahead (run 153021): steer right even though the
+        # gate pursuit asks for a left turn.
+        command, _, clearance, _ = lidar_steering(rows + [(4.0, 0.5)], -30.0, config, 5.0)
+        self.assertGreater(command, 0.0)
+        self.assertGreaterEqual(clearance, 0.0)
+
     def test_stage_cap_still_limits_large_requested_cruise(self):
         plan = plan_speed(self.straight, replace(self.config,max_speed_mps=2.), 1.)
         self.assertEqual(plan.speed_limit_mps, 2.)

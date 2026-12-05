@@ -4,7 +4,8 @@ import json
 import math
 
 from .protocol import DrivingResult
-from .cone_speed import plan_speed, simulator_speed_plan, pursuit_target, corridor_obstacle_distance
+from .cone_speed import (plan_speed, simulator_speed_plan, pursuit_target, pursuit_curvature,
+                         corridor_obstacle_distance, scan_xy, lidar_steering)
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,9 @@ class MainConeController:
             from .cone_virtual_lane import VirtualLaneTracker
             self.virtual_lane=VirtualLaneTracker()
         self.raw_measurement=None
+        self.clear_free=None
+        self.clear_margin=None
+        self.lidar_command=None
 
     def update(self,payload,now,sensor_stamp_ns,speed_mps=0.,steering=0.):
         value=decode_cone_observation(payload)
@@ -179,6 +183,7 @@ class MainConeController:
         good=not self.problem(now,sensor_stamp_ns)
         speed_limit=None
         target_centers=value.centers
+        self.lidar_command=None
         if good and (self.config.cone_adaptive_enabled or self.config.cone_use_simulator_dynamics):
             age=max(0.,now-self.received_at,(sensor_stamp_ns-value.stamp_ns)/1e9)
             obstacle=corridor_obstacle_distance(scan,value.centers,
@@ -186,9 +191,24 @@ class MainConeController:
             self.speed_plan=(simulator_speed_plan(value,self.config,speed_mps,obstacle)
                 if self.config.cone_use_simulator_dynamics else plan_speed(value,self.config,speed_mps,age,obstacle))
             target_centers=(pursuit_target(value.centers,self.speed_plan.lookahead_m),)
+            c=self.config
+            if c.cone_clear_path_enabled and not c.cone_use_simulator_dynamics and scan is not None:
+                points=scan_xy(scan,value.lidar_transform,c.cone_clear_max_range_m)
+                pursuit=pursuit_command(target_centers,c.cone_lookahead_m,c.cone_wheelbase_m,
+                                        c.cone_max_wheel_angle_rad)
+                self.lidar_command,k,self.clear_margin,self.clear_free=lidar_steering(
+                    points,pursuit,c,speed_mps)
+                # Speed: free distance along the chosen arc; lateral limit from its driven curvature.
+                L=max(1.0,c.cone_lookahead_m)
+                target=(L,k*L*L/2.0)
+                self.speed_plan=plan_speed(value,c,speed_mps,age,obstacle,free_m=self.clear_free,
+                                           steer_target=target)
             speed_limit=self.speed_plan.speed_limit_mps
-        steering=pursuit_command(target_centers,self.config.cone_lookahead_m,
-                                 self.config.cone_wheelbase_m,self.config.cone_max_wheel_angle_rad) if good else 0.
+        if good and self.lidar_command is not None:
+            steering=self.lidar_command
+        else:
+            steering=pursuit_command(target_centers,self.config.cone_lookahead_m,
+                                     self.config.cone_wheelbase_m,self.config.cone_max_wheel_angle_rad) if good else 0.
         if good and self.virtual_lane is not None:
             steering,_=self.virtual_lane.fit.steering(speed_mps,self.config)
         return DrivingResult(value.stamp_ns,good,steering,value.confidence if good else 0.,

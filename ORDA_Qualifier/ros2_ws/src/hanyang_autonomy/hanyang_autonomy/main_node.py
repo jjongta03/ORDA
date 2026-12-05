@@ -403,6 +403,11 @@ class HanyangAutonomy(Node):
             'cone_distance_m': self.cone_transition.distance,
             'cone_speed_plan': (asdict(self.cone_controller.speed_plan)
                                 if self.cone_controller.speed_plan else None),
+            'cone_lidar': ({'command': self.cone_controller.lidar_command,
+                            'clearance_m': (self.cone_controller.clear_margin
+                                            if math.isfinite(self.cone_controller.clear_margin) else None),
+                            'free_m': self.cone_controller.clear_free}
+                           if self.cone_controller.lidar_command is not None else None),
             'cone_transition_reason': self.cone_transition.reason,
             'road_valid_streak': self.cone_transition.road_streak,
             'lane_aligned_streak': self.cone_transition.aligned_streak,

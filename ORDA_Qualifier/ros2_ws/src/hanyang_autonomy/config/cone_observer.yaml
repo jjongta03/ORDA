@@ -1,7 +1,9 @@
 cone_observer:
   ros__parameters:
     use_sim_time: false
-    max_distance_m: 12.0
+    # LiDAR returns to 22 m (the cone entry already clusters raw cones that far): longer measured
+    # corridor, so the observed-horizon brake starts later.
+    max_distance_m: 22.0
     max_lateral_m: 7.0
     cluster_gap_m: 0.08
     cluster_max_gap_m: 0.45

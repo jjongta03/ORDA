@@ -97,6 +97,11 @@ class EntryConfig:
     track_gate_m: float = 1.5
     track_max_misses: int = 5
     yaw_gain: float = 0.5             # the simulator yaws ~half the bicycle model (runs 214149/215400)
+    # LiDAR check of the cone-based entry steering (lane_node): candidate arcs that pass within
+    # lidar_half_width_m of a raw return are rejected (runs 154259..154856 clipped the left row).
+    lidar_steer: bool = False
+    lidar_half_width_m: float = 1.0
+    lidar_clearance_m: float = 0.8
 
 
 def cone_clusters(ranges, angle_min, angle_increment, max_range_m=22.0, forward_offset_m=0.3):

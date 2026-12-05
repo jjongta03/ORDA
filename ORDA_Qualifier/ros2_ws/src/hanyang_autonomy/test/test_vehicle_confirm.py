@@ -55,6 +55,21 @@ class VehicleConfirmTest(unittest.TestCase):
         self.assertTrue(self.track(8.0, closing=0.0, speed=2.0, scans=1))   # one match is enough (team rule)
         self.assertTrue(self.c.zone)
 
+    def test_zone_waits_for_a_big_enough_blue_box(self):
+        self.c = VehicleConfirmer(ConfirmConfig(min_blue_box_height_ratio=0.2))
+        self.c.image_height = 360
+        z = 20.0
+        u, v = bev.ground_to_image(0.0, z)
+        small = (float(u) - 30, float(v) - 50, float(u) + 30, float(v) + 5)     # 55 px: 0.15
+        self.c.set_detections(10_000_000_000, [small])
+        self.assertFalse(self.c.check(obstacle(z), 10_000_000_000, 2.0))
+        self.assertFalse(self.c.zone)
+        big = (float(u) - 30, float(v) - 80, float(u) + 30, float(v) + 5)       # 85 px: 0.24
+        self.c.set_detections(10_100_000_000, [big])
+        self.assertTrue(self.c.check(obstacle(z - 0.2), 10_100_000_000, 2.0))
+        self.assertTrue(self.c.zone)
+        self.assertAlmostEqual(self.c.zone_box_ratio, 85 / 360)
+
     def test_zone_targets_every_obstacle_until_a_traffic_light(self):
         self.track(20.0, closing=2.0, speed=2.0, scans=1)
         other = obstacle(12.0, x=0.8)                                       # a non-blue parked car
