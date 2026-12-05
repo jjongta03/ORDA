@@ -203,6 +203,8 @@ lane_node:
 
 object_detection:
   ros__parameters:
-    # Leave cores for the simulator and the other nodes: uncapped PyTorch used ~7 cores and
-    # results arrived late at 100 % CPU (perception_timeout, 2026-12-05).
-    torch_threads: 6
+    # Keep this budget after Ultralytics' first-predict thread reset. Process only the
+    # newest pending frame; never extend the existing main/perception watchdogs.
+    torch_threads: 2
+    imgsz: 640
+    max_frame_age_sec: 0.4
