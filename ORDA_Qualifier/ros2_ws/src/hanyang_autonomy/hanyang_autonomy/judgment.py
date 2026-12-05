@@ -20,6 +20,7 @@ class JudgeConfig:
     stop_half_width_m: float = 0.9
     stop_min_points: int = 2
     barrier_min_height_ratio: float = 0.05
+    barrier_path_margin_ratio: float = 0.1   # box must reach this far past the centre on both sides
     gate_min_width_ratio: float = 0.8
     gate_min_center_y_ratio: float = 0.7
     gate_confirm_frames: int = 2
@@ -44,7 +45,7 @@ class JudgeConfig:
             if type(getattr(self, name)) is not int:
                 raise ValueError(f'{name} must be an integer')
         if max(self.min_confidence, self.barrier_min_height_ratio, self.gate_min_width_ratio,
-               self.gate_min_center_y_ratio) > 1:
+               self.gate_min_center_y_ratio, 2 * self.barrier_path_margin_ratio) > 1:
             raise ValueError('Ratios and confidence must be <= 1')
 
 
@@ -207,7 +208,11 @@ class PerceptionJudge:
         self._gate(frame.stamp_ns, at_gate)
 
         closed = [b for b in boxes if b.label == 'barrier_closed']
-        closed_in_path = any(b.xyxy[0] <= w / 2 <= b.xyxy[2]
+        # In the path only if the box covers both sides of the image centre with a margin: the
+        # lap-1 closed barrier lies along the left road edge and, seen around the right-hand bend,
+        # its box reached just past the centre (x2 = 352 of 640) -> endless BARRIER_WAIT (run 133141).
+        m = self.config.barrier_path_margin_ratio * w
+        closed_in_path = any(b.xyxy[0] <= w / 2 - m and b.xyxy[2] >= w / 2 + m
                              and (b.xyxy[3] - b.xyxy[1]) / h >= self.config.barrier_min_height_ratio
                              for b in closed)
         if closed_in_path:

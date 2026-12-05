@@ -7,19 +7,20 @@ entry ahead (main route_mode becomes CONE). Distances come from speed integratio
 
 Course (team, 2026-12-04): turn left right after the barrier; no curb; the winding cone path
 starts about one car length from the road and leads back to the start road (traffic light).
-PASS triggers when the pole box is tall at the left edge, the pole then ~7 m ahead and ~5 m left
-of the camera (bev.py projection). LiDAR map of run 214149 (origin = car at PASS, X right, Y
-forward): the corridor rows start near (-10.5, 20) and (-9, 27) and head ~75 deg left of the
-road; a building corner lies at X < -11, Y 3..15. Full left lock gives R ~15 m at 4 m/s but
-R ~10 m at 2 m/s (LiDAR map fits of runs 215400 and 221508).
+Every quantity here is relative to what the sensors see now; no map or absolute position is
+used. PASS triggers when the pole box is tall at the left edge (the pole then ~7-10 m ahead,
+from its box bottom with the bev.py camera model). Full left lock turns tighter at low speed.
 
-Slow turns (2 m/s) stalled at the road edge in 3 of 5 runs. A manual entry recorded on
-2026-12-04 (manual_20261204_223837) shows the way in: ~16 m before the pole the driver drifts to
-the left road edge, passes right beside the pole, then turns hard left and crosses the sidewalk
-at ~30 deg at 8-11 m/s (the speed then drops 11 -> 4 m/s, a bump the car needs momentum for).
-So the entry shifts the lane line left before the pole, keeps ~8 m/s and turns at the pole.
-The turn ends early when main switches to the cone module, else after turn_m; then the car
-creeps straight.
+A manual entry recorded on 2026-12-04 shows the way in: ~16 m before the pole the driver drifts
+to the left road edge, passes right beside the pole, then turns hard left across the sidewalk.
+So the entry shifts the lane line left before the pole and turns just after it. Through the turn
+it steers from the LiDAR cone candidates towards the corridor between the cone rows (full left
+lock only while no cone is in view yet). The turn ends when main switches to the cone module
+(the observer sees the corridor entry ahead), else after turn_m and search_m.
+
+Excluded from tuning: runs where the car stalled at the road edge during the lap-2 entry with
+nothing ahead on the LiDAR (215744, 220905, 223150, 223450). Other teams report an invisible wall
+that sometimes appears at this entry in lap 2, so those runs say nothing about the manoeuvre.
 """
 from dataclasses import dataclass
 import math
@@ -57,13 +58,76 @@ class EntryConfig:
     turn_offset_m: float = 0.5
     turn_offset_ref_mps: float = 12.0
     turn_offset_slope: float = 0.5
-    turn_steering: float = -100.0     # full left lock
-    turn_speed_mps: float = 8.0       # momentum to cross the road edge (manual entry: 8-11 m/s)
+    turn_steering: float = -100.0     # full left lock while no cone is in view yet
+    turn_speed_mps: float = 8.0       # entered cleanly at 8 m/s; 12-16 m/s swung into the cones
     turn_m: float = 20.0              # cap; normally the cone module takes over first
-    straighten_steering: float = 0.0
-    straighten_m: float = 0.0         # 0: no counter-steer phase
-    search_m: float = 10.0            # creep straight while the cone observer looks for the corridor
+    search_m: float = 10.0            # then keep following the cones (or straight) this far
     lost_sec: float = 0.6             # pole gone from view this long: it is beside the car
+    # Steering in the turn comes from the LiDAR cone candidates (cone observer, base_link x ahead,
+    # y left): aim between the left and right cone rows at the look-ahead, or half a corridor
+    # width beside the one row in view. The funnel row runs from the pole into the corridor's
+    # left boundary and the right row appears as the car turns in (run 033830: rows ~6 m apart).
+    follow_half_width_m: float = 3.0
+    follow_lookahead_m: float = 4.0
+    follow_lookahead_gain_s: float = 0.25
+    follow_lookahead_max_m: float = 8.0
+    follow_window_m: float = 10.0     # use cones 1 m .. this far ahead
+    follow_match_m: float = 3.0       # a row counts at the look-ahead if a cone is this close to it
+    cone_max_age_sec: float = 0.3
+    wheelbase_m: float = 2.5
+    max_wheel_angle_rad: float = 0.55
+    # Entrance gap (team proposal 2026-12-05): the left entrance cone is the far end of the funnel
+    # row (chained from the nearest cone on the left, steps <= funnel_step_m); the right one is
+    # the cone 4-9 m from it further along and to its right. Seen from the road the entrance lies
+    # almost across the car's heading, so a lateral split finds it too late. Steer for a point
+    # gap_aim_left of the way from the right cone to the left one and keep the cone module out
+    # until the right entrance cone is beside the car (run 133343 handed over early and grazed it).
+    funnel_seed_y_m: tuple = (3.5, 7.5)
+    funnel_seed_x_max_m: float = 6.0
+    funnel_step_m: float = 2.6
+    entrance_width_m: tuple = (4.0, 9.0)
+    gap_aim_left: float = 0.7         # 0.6 still passed close to the right cone (runs 144020/144427)
+    gap_passed_x_m: float = 1.0       # right entrance cone this close ahead: through the entrance
+    # Raw LiDAR clusters reach the right entrance cone at ~16-19 m, ~5 m earlier than the cone
+    # observer (12 m range): cone-sized clusters, broken walls (neighbours < 1.2 m) dropped.
+    raw_max_range_m: float = 22.0
+    # Once found, the two entrance cones are tracked scan to scan (moved by the driven distance
+    # and the estimated yaw, then matched within track_gate_m): the angled rows otherwise make the
+    # split pick other cones as the car turns.
+    track_gate_m: float = 1.5
+    track_max_misses: int = 5
+    yaw_gain: float = 0.5             # the simulator yaws ~half the bicycle model (runs 214149/215400)
+
+
+def cone_clusters(ranges, angle_min, angle_increment, max_range_m=22.0, forward_offset_m=0.3):
+    """Cone-sized clusters (x ahead, y left) of a planar scan; walls and wall fragments dropped."""
+    points = []
+    for i, r in enumerate(ranges):
+        if r is None or not math.isfinite(r) or not 0.2 < r <= max_range_m:
+            points.append(None)
+            continue
+        a = angle_min + i * angle_increment
+        points.append((forward_offset_m + r * math.cos(a), r * math.sin(a), r))
+    clusters, current = [], []
+    for p in points + [None]:
+        if p is not None and current:
+            gap = max(0.6, 3.0 * p[2] * abs(angle_increment))
+            if math.dist(p[:2], current[-1][:2]) <= gap:
+                current.append(p)
+                continue
+        if current:
+            clusters.append(current)
+        current = [p] if p is not None else []
+    cones = []
+    for k, c in enumerate(clusters):
+        if len(c) > 4 or math.dist(c[0][:2], c[-1][:2]) > 0.9:
+            continue                                            # wall or vehicle
+        cx, cy = sum(q[0] for q in c) / len(c), sum(q[1] for q in c) / len(c)
+        neighbours = [clusters[j] for j in (k - 1, k + 1) if 0 <= j < len(clusters)]
+        if any(min(math.dist((cx, cy), q[:2]) for q in n) < 1.2 for n in neighbours):
+            continue                                            # fragment of a broken wall
+        cones.append((cx, cy))
+    return cones
 
 
 class ConeEntry:
@@ -80,7 +144,174 @@ class ConeEntry:
         self.pole_m = None            # estimated distance ahead to the pole (APPROACH)
         self.turn_at = 0.0            # PASS: distance to drive before turning
         self.offset_m = 0.0           # lateral shift of the lane line target (left < 0)
+        self.cones = None             # (stamp_ns, [(x, y), ...]) latest LiDAR cone candidates
+        self.raw = None               # (stamp_ns, [(x, y), ...]) own clusters of the raw scan
+        self.steer_source = '-'       # what the last turn command was based on (for the log)
+        self.gap = None               # (centre, right cone) of the entrance last seen
+        self.gap_passed = False       # the car is through the entrance gap
+        self.travel = 0.0             # distance driven since the entry began
+        self.gap_travel = None        # travel when the gap was last seen
+        self.track = None             # tracked entrance cones {'L', 'R', 'stamp', 'misses'}
+        self.merged = None            # observer + raw cone points of the current step
+        self.last_steer = 0.0         # last steering command (for the yaw estimate)
         self.done = False             # entered (or gave up) once; never re-trigger
+
+    def observe_cones(self, stamp_ns, points):
+        """points: cone observer candidates (x ahead, y left) in metres from the scan at stamp_ns."""
+        self.cones = (stamp_ns, list(points))
+
+    def observe_scan(self, stamp_ns, ranges, angle_min, angle_increment):
+        """Raw scan: cone-sized clusters out to raw_max_range_m, beyond the observer's reach."""
+        self.raw = (stamp_ns, cone_clusters(ranges, angle_min, angle_increment, self.cfg.raw_max_range_m))
+
+    def fresh_cones(self, now_ns):
+        c = self.cfg
+        if now_ns is None:
+            return None
+
+        def fresh(source):
+            return source is not None and abs(now_ns - source[0]) / 1e9 <= c.cone_max_age_sec
+
+        observed = self.cones[1] if fresh(self.cones) else None
+        raw = self.raw[1] if fresh(self.raw) else None
+        if observed is None and raw is None:
+            return None
+        merged = list(observed or [])
+        merged += [p for p in raw or [] if all(math.dist(p, q) > 0.8 for q in merged)]
+        return merged
+
+    def cone_stamp(self):
+        return max(s[0] for s in (self.cones, self.raw) if s is not None)
+
+    def entrance_gap(self, points):
+        """-> (aim point, right cone, left cone) of the entrance, or None."""
+        c = self.cfg
+        lo, hi = c.funnel_seed_y_m
+        seeds = [p for p in points if lo < p[1] < hi and 0.0 < p[0] <= c.funnel_seed_x_max_m]
+        if not seeds:
+            return None
+        chain = [min(seeds, key=lambda p: p[0])]
+        while True:                                            # follow the funnel row outwards
+            nxt = [p for p in points if p[0] > chain[-1][0] and p[1] >= lo
+                   and math.dist(p, chain[-1]) <= c.funnel_step_m]
+            if not nxt:
+                break
+            chain.append(min(nxt, key=lambda p: math.dist(p, chain[-1])))
+        l = chain[-1]
+        wmin, wmax = c.entrance_width_m
+        rights = [p for p in points if p[0] > max(0.5, l[0] - 3.0) and -3.0 < p[1] < l[1] - 1.5
+                  and wmin <= math.dist(p, l) <= wmax]
+        if not rights:
+            return None
+        # The right row's nearest cone bounds the entrance; a farther one of the same row taken
+        # instead let the car run into the nearer one (run 144209).
+        r = min(rights, key=lambda p: p[0])
+        a = c.gap_aim_left
+        return (r[0] + a * (l[0] - r[0]), r[1] + a * (l[1] - r[1])), r, l
+
+    def pursuit(self, x, y):
+        c = self.cfg
+        curvature = 2.0 * y / (x * x + y * y)                  # pure pursuit to (x, y)
+        angle = math.atan(curvature * c.wheelbase_m)
+        return max(-100.0, min(100.0, -angle / c.max_wheel_angle_rad * 100.0))
+
+    def update_gap(self, speed_mps):
+        """Find the entrance once, then track its two cones over new scans."""
+        c = self.cfg
+        stamp, points = self.cone_stamp(), self.merged
+        if self.track is not None and stamp == self.track['stamp']:
+            return
+        if self.track is None:
+            found = self.entrance_gap(points)
+            if found is None or found[0][1] < 1.0:             # only an entrance ahead-left
+                return
+            _, r, l = found
+            self.track = {'L': l, 'R': r, 'stamp': stamp, 'misses': 0}
+            return
+        dt = max(0.0, (stamp - self.track['stamp']) / 1e9)
+        d = max(0.0, speed_mps) * dt
+        steer_angle = -self.last_steer / 100.0 * c.max_wheel_angle_rad
+        yaw = d * math.tan(steer_angle) / c.wheelbase_m * c.yaw_gain   # + = car turned left
+        cos_y, sin_y = math.cos(yaw), math.sin(yaw)
+        matched = 0
+        for key in ('L', 'R'):
+            x, y = self.track[key]
+            x -= d
+            px, py = x * cos_y + y * sin_y, -x * sin_y + y * cos_y   # into the new car frame
+            near = min(points, key=lambda p: math.hypot(p[0] - px, p[1] - py), default=None)
+            if near is not None and math.hypot(near[0] - px, near[1] - py) <= c.track_gate_m:
+                self.track[key] = near
+                matched += 1
+            else:
+                self.track[key] = (px, py)
+        self.track['stamp'] = stamp
+        self.track['misses'] = 0 if matched else self.track['misses'] + 1
+        found = self.entrance_gap(points)                      # a nearer right cone came into view
+        l = self.track['L']
+        if (found is not None and found[1][0] < self.track['R'][0] - 1.0
+                and found[1][1] < l[1] - 1.5 and math.dist(found[1], l) >= 3.0):
+            self.track['R'] = found[1]
+            self.track['misses'] = 0
+        if self.track['misses'] > c.track_max_misses:
+            self.track = None
+
+    def gap_steering(self, speed_mps, now_ns):
+        """Steering for the entrance gap, or None if none tracked; marks the gap passed."""
+        if self.gap_passed:
+            return None
+        self.merged = self.fresh_cones(now_ns)
+        if self.merged is None:
+            return None
+        self.update_gap(speed_mps)
+        if self.track is None:
+            return None
+        (lx, ly), (rx, ry) = self.track['L'], self.track['R']
+        a = self.cfg.gap_aim_left
+        aim = (rx + a * (lx - rx), ry + a * (ly - ry))
+        self.gap, self.gap_travel = (aim, (rx, ry)), self.travel
+        if rx <= self.cfg.gap_passed_x_m:
+            self.gap_passed = True                             # right entrance cone beside the car
+            return None
+        self.steer_source = 'entrance gap'
+        gx, gy = self.gap[0]
+        return self.pursuit(max(gx, 3.0), gy)
+
+    @property
+    def hold_cone_route(self):
+        """Keep the cone module from taking over until the car is through the entrance gap; only
+        while that gap was seen within the last few metres (never hold on a gap never seen)."""
+        return (self.phase in ('PASS', 'TURN_IN', 'SEARCH') and not self.gap_passed
+                and self.gap_travel is not None and self.travel - self.gap_travel <= 6.0)
+
+    def cone_steering(self, speed_mps, now_ns):
+        """Steering towards the corridor from fresh cone candidates, or None if none in view."""
+        c = self.cfg
+        steering = self.gap_steering(speed_mps, now_ns)
+        if steering is not None:
+            return steering
+        points = self.fresh_cones(now_ns)
+        if points is None:
+            return None
+        L = min(c.follow_lookahead_max_m, c.follow_lookahead_m + c.follow_lookahead_gain_s * max(0.0, speed_mps))
+        ahead = [(x, y) for x, y in points if 1.0 <= x <= c.follow_window_m]
+
+        def row_at(points):
+            if not points:
+                return None
+            x, y = min(points, key=lambda p: abs(p[0] - L))
+            return y if abs(x - L) <= c.follow_match_m else None
+
+        left = row_at([p for p in ahead if p[1] > 0.3])
+        right = row_at([p for p in ahead if p[1] < -0.3])
+        if left is not None and right is not None and 2.0 < left - right < 10.0:
+            aim, self.steer_source = (left + right) / 2.0, 'cones both sides'
+        elif left is not None:
+            aim, self.steer_source = left - c.follow_half_width_m, 'left cone row'
+        elif right is not None:
+            aim, self.steer_source = right + c.follow_half_width_m, 'right cone row'
+        else:
+            return None
+        return self.pursuit(L, aim)
 
     @staticmethod
     def ground_distance(box, height):
@@ -123,16 +354,19 @@ class ConeEntry:
         if self.phase != 'IDLE':
             self.phase, self.done = 'IDLE', True
         self.offset_m = 0.0
+        self.gap_passed = True
 
-    def step(self, speed_mps, dt):
+    def step(self, speed_mps, dt, now_ns=None):
         """-> (steering or None to keep lane steering, speed cap or None).
-        offset_m is the lateral shift to add to the lane controller target meanwhile."""
+        offset_m is the lateral shift to add to the lane controller target meanwhile.
+        now_ns: current sensor stamp, to judge whether the cone candidates are fresh."""
         c = self.cfg
         if self.phase == 'IDLE':
             self.offset_m = 0.0
             return None, None
         moved = max(0.0, speed_mps) * max(0.0, dt)
         self.distance += moved
+        self.travel += moved
         shifting = self.phase == 'PASS' or (
             self.phase == 'APPROACH' and self.pole_m is not None and self.pole_m <= c.shift_start_m)
         target = c.shift_offset_m if shifting else 0.0
@@ -148,23 +382,27 @@ class ConeEntry:
             room = max(0.0, self.pole_m - c.pass_distance_m)
             return None, math.sqrt(c.speed_mps ** 2 + 2.0 * c.approach_decel_mps2 * room)
         if self.phase == 'PASS':
+            steering = self.gap_steering(speed_mps, now_ns)
+            if steering is not None:
+                self.phase, self.distance = 'TURN_IN', 0.0     # entrance in view ahead-left: go in
+                self.last_steer = steering
+                return steering, c.turn_speed_mps
+            self.last_steer = 0.0
             early = c.turn_offset_slope * max(0.0, speed_mps - c.turn_offset_ref_mps)
             if self.distance >= self.turn_at - early:
                 self.phase, self.distance = 'TURN_IN', 0.0
             return None, c.turn_speed_mps
-        if self.phase == 'TURN_IN':
-            if self.distance >= c.turn_m:
-                self.phase = 'STRAIGHTEN' if c.straighten_m > 0 else 'SEARCH'
-                self.distance = 0.0
-            return c.turn_steering, c.turn_speed_mps
-        if self.phase == 'STRAIGHTEN':
-            if self.distance >= c.straighten_m:
+        if self.phase in ('TURN_IN', 'SEARCH'):
+            steering = self.cone_steering(speed_mps, now_ns)
+            if steering is None:                              # no cone in view yet
+                steering = c.turn_steering if self.phase == 'TURN_IN' else 0.0
+                self.steer_source = 'no cones: full lock' if self.phase == 'TURN_IN' else 'no cones: straight'
+            if self.phase == 'TURN_IN' and self.distance >= c.turn_m:
                 self.phase, self.distance = 'SEARCH', 0.0
-            return c.straighten_steering, c.turn_speed_mps
-        if self.phase == 'SEARCH':
-            if self.distance >= c.search_m:
+            elif self.phase == 'SEARCH' and self.distance >= c.search_m:
                 self.phase, self.done = 'FAILED', True
-            return 0.0, c.turn_speed_mps
+            self.last_steer = steering
+            return steering, c.turn_speed_mps
         return 0.0, 0.0                                       # FAILED: stop
 
     @property

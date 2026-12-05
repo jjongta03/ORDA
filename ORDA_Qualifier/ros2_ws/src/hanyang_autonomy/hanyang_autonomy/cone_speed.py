@@ -109,13 +109,16 @@ def plan_speed(measurement, config, speed_mps, age_sec=0.0, obstacle_m=math.inf)
         limits.append((math.sqrt(config.cone_lateral_accel_mps2/k_steer), 'steering_curvature'))
     # Circumcircle curvature of supported gate triples. Brake before a future
     # bend instead of waiting for a large current steering command.
+    # Gates ~1.5 m apart turn small centre errors into circumcircle curvatures of 0.4-1.1 /m
+    # (run 024610), sharper than the car can steer; cap at the full-lock curvature.
+    k_max = math.tan(config.cone_max_wheel_angle_rad)/config.cone_wheelbase_m
     for i in range(1, len(points)-1):
         a, p, z = points[i-1:i+2]
         denominator = math.dist(a,p)*math.dist(p,z)*math.dist(a,z)
         if denominator < 1e-6:
             continue
         cross = (p[0]-a[0])*(z[1]-a[1])-(p[1]-a[1])*(z[0]-a[0])
-        curvature = abs(2.0*cross/denominator)
+        curvature = min(k_max, abs(2.0*cross/denominator))
         max_curvature = max(max_curvature, curvature)
         if curvature > 1e-6:
             local = math.sqrt(config.cone_lateral_accel_mps2/curvature)

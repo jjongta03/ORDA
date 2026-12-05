@@ -158,6 +158,9 @@ class JudgmentTest(unittest.TestCase):
         opened = Box('barrier_open', 0.9, (280, 60, 290, 200))
         result = self.update(1.0, side)
         self.assertEqual((result.barrier_state, result.barrier_in_path), ('closed', False))
+        roadside = Box('barrier_closed', 0.64, (107, 179, 352, 238))  # run 133141: along the left edge
+        result = self.update(1.5, roadside)
+        self.assertEqual((result.barrier_state, result.barrier_in_path), ('closed', False))
         result = self.update(2.0, ahead, opened)
         self.assertEqual((result.barrier_state, result.barrier_in_path), ('closed', True))
         result = self.update(3.0, opened)

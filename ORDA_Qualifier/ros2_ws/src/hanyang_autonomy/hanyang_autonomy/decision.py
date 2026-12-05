@@ -211,7 +211,10 @@ class DecisionEngine:
             return Decision(Mode.BARRIER_WAIT, reason='waiting_for_barrier_open')
 
         if self.route_mode == Mode.LANE and not self.cone_completed:
-            if not self._problem('cone', now, sensor_stamp_ns):
+            lane = self.samples['lane']
+            entering = lane is not None and lane.value.valid and lane.value.active
+            if not entering and not self._problem('cone', now, sensor_stamp_ns):
+                # entering: the lane node is still steering the car through the cone entrance.
                 cone = self.samples['cone'].value
                 if cone.active and not cone.completed:
                     self.route_mode = Mode.CONE

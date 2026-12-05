@@ -124,14 +124,86 @@ class ConeEntryTest(unittest.TestCase):
         self.assertEqual(self.e.phase, 'FAILED')
         self.assertEqual(self.e.step(4.0, 0.1), (0.0, 0.0))
 
-    def test_optional_counter_steer_phase(self):
-        self.e = ConeEntry(EntryConfig(straighten_steering=50.0, straighten_m=4.0))
+    def turning(self):
         self.see(pole(280, FAR)); self.see(pole(270, FAR)); self.see(pole(50, 220))
-        self.drive(4.4 + 20.4)
-        self.assertEqual(self.e.phase, 'STRAIGHTEN')
-        self.assertEqual(self.e.step(4.0, 0.1), (50.0, 8.0))
-        self.drive(4.0)
-        self.assertEqual(self.e.phase, 'SEARCH')
+        self.drive(3.2)
+        self.assertEqual(self.e.phase, 'TURN_IN')
+        return self.t                                                 # sensor clock now
+
+    def test_turn_steers_between_the_cone_rows(self):
+        now = self.turning()
+        self.e.gap_passed = True                                      # through the entrance already
+        self.e.observe_cones(now, [(3.0, 3.6), (6.0, 3.6), (6.0, -2.2), (9.0, -2.0)])  # run 033830
+        steer, cap = self.e.step(8.0, 0.1, now)
+        self.assertEqual(cap, 8.0)
+        self.assertTrue(-40.0 < steer < 0.0)                          # gentle left to the middle
+        self.assertEqual(self.e.steer_source, 'cones both sides')
+
+    def test_turn_keeps_half_a_corridor_from_the_one_row_in_view(self):
+        now = self.turning()
+        self.e.observe_cones(now, [(4.0, 4.8), (6.0, 5.0), (8.0, 5.8)])            # funnel row only
+        left_only, _ = self.e.step(8.0, 0.1, now)
+        self.assertLess(left_only, -30.0)
+        self.assertEqual(self.e.steer_source, 'left cone row')
+        self.e.observe_cones(now, [(6.0, -1.5)])                                    # too close on the right
+        right_only, _ = self.e.step(8.0, 0.1, now)
+        self.assertLess(right_only, 0.0)                                            # away from it: left
+        self.assertEqual(self.e.steer_source, 'right cone row')
+
+    def test_entrance_gap_starts_the_turn_and_holds_the_cone_module_until_through(self):
+        self.see(pole(280, FAR)); self.see(pole(270, FAR))
+        self.e.observe(self.t + 1, W, H, [(130, 0, 156, 222.0)])     # PASS, pole ~10 m ahead
+        self.assertEqual(self.e.phase, 'PASS')
+        left_row = [(0.6, 5.0), (2.7, 5.0), (4.9, 5.6), (7.0, 6.7)]
+        now = self.t + 2
+        self.e.observe_cones(now, left_row)                           # funnel row only: lane steering
+        self.assertEqual(self.e.step(8.0, 0.1, now)[0], None)
+        now += 100_000_000
+        self.e.observe_cones(now, left_row + [(9.0, 1.0), (10.7, 1.6)])  # right entrance cone appears
+        steer, _ = self.e.step(8.0, 0.1, now)
+        self.assertEqual(self.e.phase, 'TURN_IN')                     # turn timed by the sensor
+        self.assertLess(steer, -20.0)
+        self.assertEqual(self.e.steer_source, 'entrance gap')
+        self.assertTrue(self.e.hold_cone_route)
+        for x in (6.7, 4.2, 1.9):                                     # tracked while it closes in
+            now += 300_000_000
+            self.e.observe_cones(now, [(x - 0.3, 4.6), (x, -0.3 - (6.7 - x) * 0.2)])
+            self.e.step(8.0, 0.1, now)
+        self.assertTrue(self.e.hold_cone_route)
+        now += 300_000_000
+        self.e.observe_cones(now, [(0.4, 4.4), (0.6, -1.4), (3.0, -1.5)])
+        self.e.step(8.0, 0.1, now)
+        self.assertTrue(self.e.gap_passed)                            # right entrance cone beside
+        self.assertFalse(self.e.hold_cone_route)
+
+    def test_raw_scan_finds_the_far_entrance_cone(self):
+        import math
+        from hanyang_autonomy.lane.cone_entry import cone_clusters
+        inc = math.radians(1.5)
+        ranges = [math.inf] * 121
+        def put(x, y):
+            r = math.hypot(x - 0.3, y)
+            ranges[round((math.atan2(y, x - 0.3) + math.pi / 2) / inc)] = r
+        for x, y in [(4.8, 4.5), (6.6, 5.1), (8.3, 5.6), (10.4, 6.4), (15.9, 2.7)]:  # run 133343
+            put(x, y)
+        cones = cone_clusters(ranges, -math.pi / 2, inc)
+        self.assertTrue(any(abs(x - 15.9) < 0.6 and abs(y - 2.7) < 0.6 for x, y in cones))
+        _, r, l = self.e.entrance_gap(cones)
+        self.assertAlmostEqual(r[0], 15.9, delta=0.6)                  # right cone ~16 m ahead
+        self.assertAlmostEqual(l[0], 10.4, delta=0.6)                  # far end of the funnel row
+
+    def test_no_gap_never_holds_the_cone_module(self):
+        now = self.turning()
+        self.e.observe_cones(now, [(4.0, 4.8), (6.0, 5.0)])
+        self.e.step(8.0, 0.1, now)
+        self.assertFalse(self.e.hold_cone_route)
+
+    def test_stale_or_missing_cones_fall_back_to_full_lock_in_the_turn(self):
+        now = self.turning()
+        self.e.observe_cones(now - 500_000_000, [(6.0, 3.6), (6.0, -2.2)])          # 0.5 s old
+        self.assertEqual(self.e.step(8.0, 0.1, now)[0], -100.0)
+        self.e.observe_cones(now, [(15.0, 3.0)])                                    # beyond the window
+        self.assertEqual(self.e.step(8.0, 0.1, now)[0], -100.0)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import time
 
 import numpy as np
 import rclpy
@@ -23,7 +24,17 @@ class ObjectDetection(Node):
         path = Path(self.declare_parameter('model_path', str(default)).value)
         if not path.is_file():
             raise FileNotFoundError(f'Expected ORDA weights at {path}')
+        # Cap PyTorch's CPU threads (0 = library default). With every core taken, inference
+        # competed with the simulator and the other nodes and results arrived > 0.5 s late
+        # (perception_timeout, 2026-12-05 runs at 100 % Windows CPU).
+        threads = int(self.declare_parameter('torch_threads', 0).value)
+        if threads > 0:
+            import torch
+            torch.set_num_threads(threads)
         self.model = YOLO(str(path))
+        self.imgsz = int(self.declare_parameter('imgsz', 640).value)
+        self.timing = []                # recent inference times [s], logged every 5 s
+        self.timing_logged = time.monotonic()
         if tuple(self.model.names[i] for i in range(len(self.model.names))) != CLASSES:
             raise ValueError('Expected the six ORDA classes in training order')
         self.details = self.create_publisher(String, '/autonomy/perception/detections', 1)
@@ -43,7 +54,14 @@ class ObjectDetection(Node):
             if msg.encoding == 'rgb8':
                 frame = frame[:, :, ::-1]
             frame = np.ascontiguousarray(frame)
-            prediction = self.model.predict(frame, imgsz=640, conf=0.25, verbose=False)[0]
+            started = time.monotonic()
+            prediction = self.model.predict(frame, imgsz=self.imgsz, conf=0.25, verbose=False)[0]
+            self.timing.append(time.monotonic() - started)
+            if time.monotonic() - self.timing_logged >= 5.0:
+                worst = max(self.timing)
+                self.get_logger().info(f'inference {1000 * sum(self.timing) / len(self.timing):.0f} ms avg, '
+                                       f'{1000 * worst:.0f} ms max over {len(self.timing)} frames')
+                self.timing, self.timing_logged = [], time.monotonic()
             for x1, y1, x2, y2, confidence, idx in prediction.boxes.data.cpu().tolist():
                 label = CLASSES[int(idx)]
                 box = [x1, y1, x2, y2]

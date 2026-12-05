@@ -3,7 +3,7 @@
 차량 명령(/orda/vehicle/command)은 발행하지 않는다. 최종 명령은 메인이 결정한다.
 알고리즘은 hanyang_autonomy.lane (ROS 비의존) 에 있고, 이 파일은 ROS 입출력만 담당한다.
 """
-from dataclasses import fields
+from dataclasses import fields, replace
 import json
 
 import cv2
@@ -20,6 +20,7 @@ from .lane import bev
 from .lane.avoidance import AvoidConfig, AvoidDecision, AvoidancePlanner
 from .lane.vehicle_confirm import ConfirmConfig, VehicleConfirmer, vehicle_boxes
 from .lane.cone_entry import ConeEntry, EntryConfig
+from .cone_detection import OBSERVATION_TOPIC
 from .protocol import LANE_TOPIC, STATUS_TOPIC, DrivingResult, encode_result
 
 DEBUG_TOPIC = '/autonomy/lane/debug_image'
@@ -77,12 +78,18 @@ class LaneNode(Node):
             self.create_subscription(String, '/autonomy/perception/detections', self.on_detections, 1)
         if self.entry_enabled:
             self.create_subscription(String, STATUS_TOPIC, self.on_status, 1)
+            # LiDAR cone candidates steer the turn into the cone area.
+            self.create_subscription(String, OBSERVATION_TOPIC, self.on_cones, qos_profile_sensor_data)
         self.result_pub = self.create_publisher(String, LANE_TOPIC, 1)
         self.debug_pub = self.create_publisher(Image, DEBUG_TOPIC, 1) if self.publish_debug else None
         self.get_logger().info(f'Lane node ready: {self.config}')
 
     def on_scan(self, msg):
         self.scan = msg
+        if self.entry_enabled and self.entry.phase not in ('IDLE',):
+            # Own cone clusters of the raw scan reach the cone entrance beyond the observer's 12 m.
+            stamp_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+            self.entry.observe_scan(stamp_ns, msg.ranges, msg.angle_min, msg.angle_increment)
 
     def log_avoid(self, decision, fit):
         """Avoidance state changes, and why the car is being held, for later diagnosis."""
@@ -135,6 +142,18 @@ class LaneNode(Node):
             parsed = None
         if parsed is not None:
             self.confirm.set_detections(*parsed)
+
+    def on_cones(self, msg):
+        try:
+            data = json.loads(msg.data)
+            if not data.get('valid') or data.get('frame_id') != 'base_link':
+                return
+            stamp = data['stamp']
+            points = [(float(c['x_m']), float(c['y_m'])) for c in data.get('candidates', [])
+                      if np.isfinite(c['x_m']) and np.isfinite(c['y_m'])]
+            self.entry.observe_cones(int(stamp['sec']) * 1_000_000_000 + int(stamp['nanosec']), points)
+        except Exception:                                 # malformed packet must not kill the node
+            pass
 
     def on_status(self, msg):
         try:
@@ -221,7 +240,11 @@ class LaneNode(Node):
             self.get_logger().warning(f'lane processing failed: {error}', throttle_duration_sec=1.0)
             fit, ctrl = None, None
 
-        steer, cap = self.entry.step(self.speed_mps, dt) if self.entry_enabled else (None, None)
+        steer, cap = self.entry.step(self.speed_mps, dt, stamp_ns) if self.entry_enabled else (None, None)
+        if steer is not None:
+            self.get_logger().info(f'cone entry {self.entry.phase} steer={steer:+.0f} '
+                                   f'({self.entry.steer_source}) v={self.speed_mps:.1f}',
+                                   throttle_duration_sec=0.3)
         if self.entry_enabled and self.entry.phase != 'IDLE' and self.confirm.zone:
             # A blue car seen past the open barrier must not start the avoidance zone and its
             # speed cap during the cone entry (runs 225217/225529 entered at 8 m/s instead of full).
@@ -247,6 +270,10 @@ class LaneNode(Node):
                                    steering_command=ctrl.steering_command,
                                    confidence=fit.confidence,
                                    speed_limit_mps=limit)
+        if self.entry_enabled and self.entry.hold_cone_route and result.valid:
+            # active = the cone entry is still driving the car to the entrance gap; main keeps
+            # the cone module out until the car is through it.
+            result = replace(result, active=True)
         self.result_pub.publish(String(data=encode_result(result)))
 
         if self.debug_pub is not None and fit is not None and (

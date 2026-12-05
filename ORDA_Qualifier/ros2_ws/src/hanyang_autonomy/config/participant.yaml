@@ -14,8 +14,8 @@ hanyang_autonomy:
     cone_lookahead_gain_sec: 0.35
     cone_lookahead_max_m: 10.0
     # Lap-time push (2026-12-04): the corridor ran at 3-4 m/s, bound by the curvature limit
-    # sqrt(a_lat / curvature); allow more lateral acceleration and braking.
-    cone_lateral_accel_mps2: 8.0
+    # sqrt(a_lat / curvature). 8 m/s^2 clipped a cone inside the corridor at 5.7 m/s (run 145200): 5.
+    cone_lateral_accel_mps2: 5.0
     cone_braking_mps2: 10.0
     cone_reaction_time_sec: 0.2
     cone_horizon_margin_m: 1.5
@@ -26,7 +26,7 @@ hanyang_autonomy:
     cone_handoff_speed_mps: 0.35
     # Cone exit: road in view -> merge steering at 8 m/s; centre line found -> lane driving.
     cone_merge_fast_enabled: true
-    cone_merge_fast_speed_mps: 8.0
+    cone_merge_fast_speed_mps: 10.0
     cone_lane_handoff_enabled: true
     cone_lane_handoff_confidence: 0.7
     cone_lane_handoff_frames: 3
@@ -66,7 +66,7 @@ hanyang_autonomy:
     traffic_slow_height_ratio: 0.03
     traffic_target_height_ratio: 0.238994
     traffic_brake_lead_ratio: 0.0
-    traffic_brake_decel_mps2: 8.0
+    traffic_brake_decel_mps2: 12.0
     traffic_stop_distance_m: 8.8
     traffic_lost_stop_height_ratio: 0.17
     traffic_approach_speed_mps: 2.0
@@ -86,6 +86,10 @@ perception_judge:
     stop_distance_m: 1.5
     stop_half_width_m: 0.9
     stop_min_points: 2
+    # Pedestrians: the simulator resets the car to before the crosswalk when it drives onto a
+    # crosswalk with anyone on it, even at the road edge (runs 220905, 024610), so the band
+    # covers the whole road: anyone on it slows the car to stop 3 m short.
+    person_half_width_m: 4.5
     barrier_min_height_ratio: 0.05
     gate_min_width_ratio: 0.8
     gate_min_center_y_ratio: 0.7
@@ -140,7 +144,14 @@ lane_node:
     # Entry speed at the pole and through the turn. Entered at 8, 12 and 16 m/s (runs 224307,
     # 224529, 224741; faster turns start earlier, cone_entry.py). At 22.2 m/s (run 230003) the
     # cone module took over at ~22 m/s and the car ploughed through the cones, so not full speed.
-    # 16 m/s entered cleanly once (230159) and ploughed into the cones once (233421): 12 m/s.
-    entry_speed_mps: 12.0
-    entry_turn_speed_mps: 12.0
+    # 16 m/s ploughed into the cones (233421); 12 m/s swung wide into the right-hand cones of
+    # the mouth (030204, team report): 8 m/s turns tighter and enters centred (224307).
+    entry_speed_mps: 8.0
+    entry_turn_speed_mps: 8.0
     entry_approach_decel_mps2: 8.0    # brake late towards the pole (sim brakes up to 20 m/s^2)
+
+object_detection:
+  ros__parameters:
+    # Leave cores for the simulator and the other nodes: uncapped PyTorch used ~7 cores and
+    # results arrived late at 100 % CPU (perception_timeout, 2026-12-05).
+    torch_threads: 6

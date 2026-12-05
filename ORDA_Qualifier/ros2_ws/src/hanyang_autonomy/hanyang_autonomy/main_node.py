@@ -48,6 +48,7 @@ class HanyangAutonomy(Node):
         self.cone_transition = ConeTransition(self.config)
         self.lane_handoff_streak = 0
         self.lane_handoff_stamp_ns = None
+        self.route_result_at = None
         self.cone_driving = None
         self.cone_test_armed = False
         self.cone_lost_since = None
@@ -126,8 +127,11 @@ class HanyangAutonomy(Node):
                 self.cone_transition.observe(self.cone_controller.measurement,now,self.speed_mps,self.limiter.steering)
                 result=self.cone_controller.driving_result(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
                 # MERGE/HANDOFF results carry camera road stamps; a newer scan-stamped result
-                # here would make the engine discard them every tick.
-                if not (self.cone_transition.active and self.cone_transition.phase in ('MERGE','HANDOFF')):
+                # here would make the engine discard them every tick. In TAIL the exit route
+                # drives and this corridor result is invalid (no gates left): pushing it made
+                # the TAIL -> MERGE switch read cone_invalid and restart from 0 (run 025531).
+                # observe() above already returned to TRACK if the corridor came back.
+                if not (self.cone_transition.active and self.cone_transition.phase in ('TAIL','MERGE','HANDOFF')):
                     self.engine.update('cone',result,now,self.sensor_stamp_ns)
         except (ValueError,TypeError,OverflowError) as error:
             self.cone_controller.invalidate()
@@ -177,7 +181,15 @@ class HanyangAutonomy(Node):
             # only late in the corridor, since the main road is still in view just after entry.
             result=DrivingResult(result.stamp_ns,True,result.steering_command,result.confidence,
                                  speed_limit_mps=self.config.cone_merge_fast_speed_mps,active=True)
-        if result is not None:self.cone_driving=result
+        if result is not None:
+            self.cone_driving=result
+            self.route_result_at=now
+        elif (route.phase in ('TAIL','MERGE') and not route.failed
+                and self.route_result_at is not None and now-self.route_result_at<=0.3):
+            # One missing exit tick (e.g. on the TAIL -> MERGE switch) must not drop the command to
+            # zero and restart the acceleration ramp (run 024610 lost ~1.5 s). The last genuine
+            # result stays in the engine, which still expires it by its own age checks.
+            return
         elif route.phase in ('TAIL','MERGE') or route.failed:
             self.cone_driving=None
             self.engine.invalidate('cone')
