@@ -132,6 +132,8 @@ def person_limit(config, frame):
     for b in frame.objects:
         if b.label != 'person' or b.confidence < config.min_confidence:
             continue
+        if b.xyxy[2] <= frame.image_width / 2.0:
+            continue  # The entire pedestrian box has cleared the image midpoint to the left.
         below = b.xyxy[3] - frame.image_height / 2.0
         if below <= 1.0:
             continue                                   # feet at/above the horizon: far away

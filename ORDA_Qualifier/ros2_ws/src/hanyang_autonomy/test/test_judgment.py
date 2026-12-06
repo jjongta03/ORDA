@@ -53,7 +53,11 @@ class JudgmentTest(unittest.TestCase):
         def judge(box, t):
             return self.update(t, Box('person', 0.9, box))
         crossing = judge((175, 40, 268, 330), 1.0)       # run 220905: crosswalk ~2.8 m ahead, ~1 m left
-        self.assertTrue(crossing.stop_required)
+        self.assertFalse(crossing.stop_required)
+        self.assertIsNone(crossing.speed_limit_mps)
+        overlap = self.update(1.05, Box('person', 0.9, (175, 40, 320, 330)),
+                              Box('person', 0.9, (285, 40, 321, 330)))
+        self.assertTrue(overlap.stop_required)
         side = judge((0, 40, 55, 325), 1.1)              # same frame: ~2.8 m left, beside the lane
         self.assertFalse(side.stop_required)
         self.assertIsNone(side.speed_limit_mps)

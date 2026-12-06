@@ -193,7 +193,7 @@ class ConeTransition:
             x,y=midpoint(self.pair)
             # The final observed cross-section must approach the vehicle. Seeing
             # a road across the field, or merely losing cones, cannot finish it.
-            if (self.distance>=self.config.cone_exit_min_distance_m and x<1.8 and abs(y)<1.8
+            if (self.distance>=self.config.cone_exit_min_distance_m and x<self.config.cone_exit_turn_lead_m and abs(y)<1.8
                     and now-self.pair_seen_at<=.35 and fresh and self.road_streak>=5
                     and 2<math.hypot(*self.road.center)<18):
                 self.phase='MERGE';self.merge_at=now;self.merge_distance=0.

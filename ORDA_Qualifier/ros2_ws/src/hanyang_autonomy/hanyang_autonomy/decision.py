@@ -39,6 +39,7 @@ class MainConfig:
     cone_test_stop_distance_m: float = 2.0
     cone_exit_enabled: bool = True
     cone_exit_min_distance_m: float = 6.0
+    cone_exit_turn_lead_m: float = 1.8
     cone_tail_speed_mps: float = 0.35
     cone_merge_speed_mps: float = 0.35
     cone_handoff_speed_mps: float = 0.35
