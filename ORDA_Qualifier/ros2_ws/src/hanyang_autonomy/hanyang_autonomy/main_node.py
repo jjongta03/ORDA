@@ -172,7 +172,10 @@ class HanyangAutonomy(Node):
             # the existing measured final pair and camera asphalt evidence.
             route.phase='TRACK';route.tail_distance=0.
         result=route.step(now,self.sensor_stamp_ns,self.speed_mps,self.scan)
-        if (self.config.cone_merge_fast_enabled and result is not None and result.active
+        # Native-mode results carry the official target or an obstacle stop;
+        # preserve both instead of applying the legacy fast-exit override.
+        if (not self.config.cone_use_simulator_dynamics
+                and self.config.cone_merge_fast_enabled and result is not None and result.active
                 and (route.phase=='MERGE'
                      or route.phase=='TAIL' and route.distance>=20.
                      and route.road_fresh(now,self.sensor_stamp_ns))):

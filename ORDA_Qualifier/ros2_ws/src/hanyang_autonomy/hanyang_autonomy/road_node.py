@@ -7,6 +7,8 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 from .road_detection import ROAD_TOPIC,RoadDetector,road_payload
+from .processing_gate import ProcessingGate
+from .protocol import STATUS_TOPIC
 
 class RoadObserver(Node):
     def __init__(self):
@@ -14,6 +16,12 @@ class RoadObserver(Node):
         self.publisher=self.create_publisher(String,ROAD_TOPIC,1)
         self.last_stamp=-1;self.last_processed=-1.
         self.detector=RoadDetector()
+        self.processing=ProcessingGate('road',
+            bool(self.declare_parameter('stage_aware_processing',False).value),
+            float(self.declare_parameter('standby_processing_hz',1.0).value))
+        if self.processing.enabled:
+            self.create_subscription(String,STATUS_TOPIC,
+                lambda msg:self.processing.observe(msg.data,time.monotonic()),1)
         # The official endpoint offers reliable images. Retain only the latest
         # complete frame instead of losing large fragmented best-effort frames.
         self.create_subscription(Image,'/orda/camera/front/image_raw',self.on_image,
@@ -22,7 +30,9 @@ class RoadObserver(Node):
     def on_image(self,msg):
         stamp=msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
         now=time.monotonic()
-        if stamp<=self.last_stamp or now-self.last_processed<.08:return
+        if stamp < self.last_stamp-10**9:
+            self.last_stamp=-1;self.processing.reset()
+        if stamp<=self.last_stamp or not self.processing.allow(now):return
         self.last_stamp=stamp;self.last_processed=now
         if msg.encoding!='rgb8' or (msg.height,msg.width)!=(360,640) or msg.step<1920:return
         try:
