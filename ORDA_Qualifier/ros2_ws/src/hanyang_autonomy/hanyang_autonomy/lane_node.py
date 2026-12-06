@@ -238,6 +238,9 @@ class LaneNode(Node):
                     # parked cars: no new bypass there (run 151044 started one on a 0.3 s zone blip and
                     # stalled). Obstacles still brake as unclassified.
                     approaching = self.entry.phase == 'APPROACH'
+                    if not approaching and not episode:
+                        self.confirm.observe_zone_marker(clusters, fit, scan_ns,
+                                                         self.avoid.cfg.road_min_m, self.avoid.cfg.road_max_m)
                     decision = self.avoid.update(
                         scan.ranges, scan.angle_min, scan.angle_increment, fit,
                         self.speed_mps, scan_dt, scan.range_min, scan.range_max,

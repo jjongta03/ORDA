@@ -104,6 +104,20 @@ class VehicleConfirmer:
                 return True
         return False
 
+    def observe_zone_marker(self, clusters, fit, scan_ns, road_min, road_max):
+        """The first blue car marks the zone even when it is in the adjacent lane."""
+        if self.zone or self.light_frames or not self.detections or not self.detections[1]:
+            return
+        for cluster in clusters:
+            points = [(x, z) for x, z in cluster if 1.0 < z <= 30.0]
+            if len(points) < 2:
+                continue
+            x, z = min(points, key=lambda point: point[1])
+            if road_min <= x - fit.x_at(z) <= road_max and self._camera_match(points, scan_ns):
+                self.zone = True
+                self.zone_box_ratio = self.last_ratio
+                return
+
     def check(self, obstacle, scan_ns, speed_mps):
         """obstacle = (x_min_rel, x_max_rel, z_min, raw_points) from AvoidancePlanner.
 
@@ -122,7 +136,7 @@ class VehicleConfirmer:
         self.track = (t, z_min, xc, speed_mps)
         self.matches += camera
         self.last = camera
-        if self.matches >= self.cfg.min_blue_matches:
+        if camera and self.matches >= self.cfg.min_blue_matches and not self.zone and not self.light_frames:
             if not self.zone:
                 self.zone_box_ratio = getattr(self, 'last_ratio', None)
             self.zone = True
