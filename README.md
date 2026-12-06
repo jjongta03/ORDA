@@ -2,6 +2,12 @@
 
 차선주행·라바콘·객체인식 결과를 받아 최종 차량 명령을 발행하는 ROS 2 Jazzy 메인 코드입니다.
 
+이 브랜치는 `claude/integration`의 다른 기능을 유지하며, 라바콘 통로에는 70.92km/h 성공본의
+가상 중앙선 추종과 시뮬레이터 물리 모드를 기본 적용합니다. [변경 범위·실행·검증](docs/INTEGRATION_CONE_VIRTUAL_LANE.md)을 확인하세요.
+
+공식 실행은 주행 프로필을 사용하며, [주행·디버깅 launch와 단계별 처리](docs/PROCESSING_PROFILES.md)에서
+필요 연산 활성화·전후 지연·정지 명령 횟수 비교를 확인할 수 있습니다.
+
 - [팀원 전달 사항](docs/TEAM_HANDOFF.md): 파트별 구현 범위와 연결 규격
 - [차선주행 파트](docs/LANE.md): 중앙선 검출·BEV·경로 피팅·조향, 시뮬레이터 시험 방법
 - [라바콘 메인 인계·실행](docs/CONE_MAIN_HANDOFF.md): 최종 모듈 적용, 완료 상태, 후속 차선 연결, 일반·로컬 실행

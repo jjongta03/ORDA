@@ -309,3 +309,9 @@ participant launch가 객체인식 노드를 함께 실행합니다.
 label은 vehicle로 유지됩니다. first_car는 프레임 단위의 색상 관측이며,
 파란 차량이 여러 대면 여러 항목이 true일 수 있습니다.
 회피 진입 여부는 이 관측을 받는 쪽에서 결정합니다.
+# 주행·디버깅 프로필
+
+공식 실행기의 `participant.launch.py`는 주행용 `drive.launch.py`와 같은 구성을 사용합니다.
+별도 ROS 환경에서 디버깅할 때는 기존 메인을 종료하고 `ros2 launch hanyang_autonomy debug.launch.py`로 대체 실행하세요.
+주행 단계에 따라 차선·도로 관측의 계산 빈도를 조절하며, 안전 판단과 원본 stamp·기존 시간 제한은 유지합니다.
+디버그 영상은 구독자가 있을 때만 기본 2Hz로 만듭니다. `stage_aware_processing:=false`로 새 처리 조절만 끌 수 있습니다.
