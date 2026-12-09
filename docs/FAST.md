@@ -25,3 +25,12 @@ Tools (development only, not used while driving):
 - Recorder/run script subscribe only; the stack keeps one command publisher. Simulator is started/killed as a
   whole process like the official script (no manipulation of its state).
 - Screenshots: simulator window only, for development, not used by the driving code.
+
+## Rule judgements (fast/)
+- Pedestrian planner (`fast/pedestrians.py`): uses only YOLO person boxes of the current frames (bearing from box centre,
+  range from box bottom with the camera height) and the vehicle speed for odometry. No positions, timetables or course
+  coordinates. "Pass before" decides per frame from the measured lateral speed. Allowed under 2.9 (sensor-based).
+- Weave cap / ResumeLimiter / cone caps: functions of the current lane controller output, measured speed and the cone
+  module phase. No course coordinates.
+- Runs with a frozen camera image and a constant full-speed command for 20 s+ (3 of ~45) are simulator stalls, not
+  driving results; `analyze.py` prints INVALID for them.

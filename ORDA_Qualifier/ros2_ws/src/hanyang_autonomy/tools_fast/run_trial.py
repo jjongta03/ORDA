@@ -81,6 +81,13 @@ def main():
                    help='node.param=value override applied to config/fast.yaml (written to the run dir)')
     p.add_argument('largs', nargs='*')
     a = p.parse_args()
+    import fcntl
+    RUN_ROOT.mkdir(exist_ok=True)
+    lock = open(RUN_ROOT / '.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit('another trial is running')
 
     stamp = time.strftime('%m%d_%H%M%S')
     run_dir = RUN_ROOT / f'{stamp}_{a.name}'

@@ -33,7 +33,15 @@ def main():
     else:
         if not list(run.glob('race-*.json')):
             print('RESULT none (no race file)')
+    frames = sorted((run / 'frames').glob('*.jpg')) if (run / 'frames').exists() else []
+    if len(frames) > 20:
+        sizes = [f.stat().st_size for f in frames[-20:]]
+        if len(set(sizes)) == 1:
+            print('INVALID: camera frames frozen at the end (simulator hang)')
     rows = load(run / 'rec.jsonl')
+    cmds = [r['data'] for r in rows if r['topic'] == 'cmd'][-400:]
+    if len(cmds) == 400 and min(c['v'] for c in cmds) > 20 and max(c['steer'] for c in cmds) - min(c['steer'] for c in cmds) < 1.0:
+        print('INVALID: constant full-speed command for the last 20 s (simulator stall, runs 171044/173143/180903)')
     speeds = [(r['t'], r['data']) for r in rows if r['topic'] == 'speed']
     if not speeds:
         print('no speed data')

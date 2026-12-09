@@ -2,7 +2,7 @@ hanyang_autonomy:
   ros__parameters:
     # fast_main shaping (hanyang_autonomy/fast/shaping.py). fastB1/B2: 52.3 / 55.2 s, no penalties.
     fast_pass_speed: false
-    fast_glitch_hold_sec: 0.0
+    fast_glitch_hold_sec: 0.3
     fast_cone_exit_speed_mps: 12.0
     fast_post_cone_m: 15.0
     fast_post_cone_speed_mps: 14.0
@@ -131,6 +131,9 @@ perception_judge:
     # crosswalk with anyone on it, even at the road edge (runs 220905, 024610), so the band
     # covers the whole road: anyone on it slows the car to stop 3 m short.
     person_half_width_m: 4.5
+    # fast: pedestrians are handled by fast_main (fast/pedestrians.py, crossing-time planner);
+    # the judge's person stop is switched off by a range limit below any detection.
+    person_max_distance_m: 0.01
     # 2026-12-05 team rule: brake for pedestrians like for the light - full speed until the
     # last moment, then the simulator maximum (20 m/s^2), stopping 3 m short (person_min_distance_m).
     person_decel_mps2: 20.0
@@ -173,6 +176,9 @@ lane_node:
     # The zone used to start ~100 m early (run 155400 then bypassed a roadside object and stalled).
     # The zone-ON log prints the box height ratio for tuning.
     confirm_min_blue_box_height_ratio: 0.04
+    # fast: the nearest LiDAR point must lie within 8 px (not 20) below the blue box. Crossing
+    # pedestrians 14 m ahead matched the far blue car's box and started the zone (run 165724 stalled).
+    confirm_box_margin_px: 8.0
     avoid_all_obstacles: false
     # Ego half width (estimate for a ~1.8 m car) and side clearance; code defaults 0.5/0.3 were placeholders.
     avoid_vehicle_half_width_m: 0.9
@@ -185,7 +191,8 @@ lane_node:
     # Use the normal driving ceiling while bypassing a parked vehicle.
     avoid_speed_limit_mps: 22.2
     avoid_curve_lat_accel_mps2: 0.0
-    zone_speed_mps: 0.0
+    # fast: 15 m/s through the parked-car zone (22.2 hit the red car / left the road, run 170717).
+    zone_speed_mps: 15.0
     # Lateral shift: 0.35 m per metre travelled, at least 1.75 m/s.
     avoid_lateral_per_m: 0.35
     avoid_offset_rate_mps: 1.75
@@ -204,8 +211,9 @@ lane_node:
     # the mouth (030204, team report): 8 m/s turns tighter and enters centred (224307).
     # 2026-12-05 team request: enter with as little braking as possible. 12 m/s entered cleanly
     # before (224529); the LiDAR-checked steering below now guards the cones. Brake late and hard.
-    entry_speed_mps: 12.0
-    entry_turn_speed_mps: 12.0
+    # fast: 10 m/s (12 m/s hit an entrance cone in 2 of 4 runs, 173644/173800; 10: 0 of 13).
+    entry_speed_mps: 10.0
+    entry_turn_speed_mps: 10.0
     entry_approach_decel_mps2: 15.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
     # the entrance (0.7 towards the left cone put the car ~1 m from the left row inside).

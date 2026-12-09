@@ -12,3 +12,19 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | 12-09 16:19 | c5be9de+ | fastA1/A2 (fast_main: pass speed, glitch hold 0.25 s, cone exit cap) | DNF | | | | held 22 m/s into the left curve after the red car, ran off inside edge; stuck after respawn |
 | 12-09 16:26 | c5be9de+ | fastB1 (cone exit cap 12, post-cone 14 m/s for 15 m; old limiter, no glitch hold) | **52.33** | 52.33 | 0 | 31.01 / 21.32 | cone exit clean |
 | 12-09 16:27 | c5be9de+ | fastB2 (same) | 55.18 | 55.18 | 0 | 31.63 / 23.55 | extra stops: lap-1 crosswalk before light, lap-2 pedestrian near finish |
+| 12-09 16:33 | +ped | ped15 (judge stops 15 m short of people) | 51.66 | 51.66 | 0 | 32.45 / 19.21 | pedestrians run left at ~6 m/s once the car is ~30-35 m away |
+| 12-09 16:37 | +ped | pedC1 / pedC2 (fast/pedestrians.py crossing planner, judge person stop off) | DNF / 50.88 | | 0 | 31.93 / 18.96 | C1: cone corridor lost at its end (TRACK), stuck |
+| 12-09 16:43 | +ped standoff | pedD1 / pedD2 | DNF / DNF | | | | both: cone corridor lost at its end at 22 m/s |
+| 12-09 16:49 | +cone track cap 16 | coneE1/E2/E3 | DNF / DNF / 55.72 | | 0 | | corridor still lost in TRACK |
+| 12-09 16:57 | +lost-corridor merge | coneF1/F2/F3 | DNF / 55.52 / 57.65 | | 0 / 0 / 3 CONE | | F1: lap-1 stall, zone started by pedestrians matching the far blue car box |
+| 12-09 17:04 | +box margin 8 px, ped |x|<=10 | G1/G2/G3 | 51.19 / **44.99** / DNF | | 0 / 0 / - | 31.92/19.27, 26.41/18.57 | G2 no slow-down at parked cars; G3 hit the red parked car at 18 m/s |
+| 12-09 17:10 | zone 15 | H1/H2/H3 | stall / 57.65 / 53.32 | | - / CONE 3 / 0 | | H1: simulator stall (frozen image, constant command) |
+| 12-09 17:17 | +glitch hold 0.3 | I1/I2/I3 | 87.30 / 76.21 / stall | | PED 15 (+CONE 3) / PED 15 | | 2nd crosswalk: people appear 13 m ahead from behind a building; braking put the car on the crossing |
+| 12-09 17:25 | +ped pass-before | J1/J2/J3 | 52.27 / 81.24 / 81.46 | | 0 / PED / PED | | |
+| 12-09 17:30 | +pass-before gap model, commit hysteresis | K1/K2/K3 | 46.33 / stall / 81.41 | 28.21/18.12 | 0 / - / PED | | |
+| 12-09 17:36 | +gap uses measured lateral speed x1.15, ignore people behind bumper | L1-L4 | 52.11 / 51.98 / 51.69 / DNF | | CONE 3 / CONE 3 / 0 / - | | L4: cone entry SEARCH->FAILED (1 of ~20) |
+| 12-09 17:44 | +cone entry 10 m/s | M1-M4 | 46.65 / 75.14 / 47.44 / 54.92 | | 0 / RESPAWN / 0 / 0 | | M4: lane node 2-frame zero speed in parked-car curve, limiter re-ramped from 0 |
+| 12-09 17:51 | +ResumeLimiter (ramp from measured speed) | N1-N4 | 46.64 / 71.95 / 46.68 / 46.72 | 27.9/18.7 | 0 / RESPAWN / 0 / 0 | | N2: growing steering weave at 22 m/s after the parked-car curve |
+| 12-09 17:58 | +steer cap one-sided (>55 -> 16 m/s) | O1-O5 | 51.88 / 51.66 / 51.71 / DNF / 51.85 | | 0 | 32/19.7 | capped at normal curve exit -> too slow to pass before the 2nd-crosswalk pedestrians: lap 1 +4 s |
+| 12-09 18:07 | steer cap only on +-42 within 1.2 s (weave) | P1-P5 | 46.68 / stall / 46.50 / 46.63 / 46.56 | 27.9/18.6 | 0 | | |
+| 12-09 18:16 | same, baked into fast.yaml | Q1-Q3 | 46.58 / 51.07 / 46.57 | | 0 | | |

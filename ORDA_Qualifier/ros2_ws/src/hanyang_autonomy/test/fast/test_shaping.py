@@ -46,3 +46,44 @@ class ShapingTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ResumeLimiterTest(unittest.TestCase):
+    def test_resumes_from_measured_speed_after_brief_stop(self):
+        from hanyang_autonomy.decision import CommandLimiter, Decision, Mode
+        from hanyang_autonomy.fast.shaping import ResumeLimiter, ShapingConfig
+
+        class Cfg:
+            max_speed_mps = 22.2
+            max_acceleration_mps2 = 5.0
+            max_steering_rate_per_sec = 180.0
+            cone_use_simulator_dynamics = False
+        measured = [15.0]
+        lim = ResumeLimiter(CommandLimiter(Cfg()), ShapingConfig(), lambda: measured[0])
+        for i in range(12):
+            lim.apply(Decision(Mode.LANE, 15.0, -80.0, 'x'), i * 0.05)
+        self.assertEqual(lim.apply(Decision(Mode.LANE, 0.0, -80.0, 'x'), 0.60), (0.0, 0.0))
+        measured[0] = 13.0
+        speed, steering = lim.apply(Decision(Mode.LANE, 15.0, -80.0, 'x'), 0.65)
+        self.assertGreaterEqual(speed, 13.0)
+        self.assertLessEqual(speed, 13.3)
+        self.assertLess(steering, -70.0)
+
+
+class SteerCapTest(unittest.TestCase):
+    def test_one_sided_big_steering_is_not_capped(self):
+        from hanyang_autonomy.decision import Decision, Mode
+        from hanyang_autonomy.fast.shaping import DecisionShaper, ShapingConfig
+        sh = DecisionShaper(ShapingConfig())
+        for i, st in enumerate((-30, -67, -64, -20, 10)):
+            out = sh.shape(Decision(Mode.LANE, 22.2, st, 'x'), i * 0.2, 'IDLE', False, 0.0)
+            self.assertEqual(out.target_speed_mps, 22.2)
+
+    def test_weave_caps_speed_for_a_hold_time(self):
+        from hanyang_autonomy.decision import Decision, Mode
+        from hanyang_autonomy.fast.shaping import DecisionShaper, ShapingConfig
+        sh = DecisionShaper(ShapingConfig())
+        sh.shape(Decision(Mode.LANE, 22.2, -80.0, 'x'), 0.0, 'IDLE', False, 0.0)
+        self.assertEqual(sh.shape(Decision(Mode.LANE, 22.2, 60.0, 'x'), 0.8, 'IDLE', False, 0.0).target_speed_mps, 16.0)
+        self.assertEqual(sh.shape(Decision(Mode.LANE, 22.2, 0.0, 'x'), 1.7, 'IDLE', False, 0.0).target_speed_mps, 16.0)
+        self.assertEqual(sh.shape(Decision(Mode.LANE, 22.2, 0.0, 'x'), 2.0, 'IDLE', False, 0.0).target_speed_mps, 22.2)

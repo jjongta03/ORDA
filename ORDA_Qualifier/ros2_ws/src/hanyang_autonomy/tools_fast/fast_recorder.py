@@ -41,7 +41,7 @@ class Recorder(Node):
 
     def on_image(self, msg):
         now = time.time()
-        if now - self.last_frame < 0.5:
+        if now - self.last_frame < float(os.environ.get('FAST_FRAME_PERIOD', '0.5')):
             return
         self.last_frame = now
         img = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.width, 3)
