@@ -53,6 +53,14 @@ class FastAutonomy(HanyangAutonomy):
         self.pedestrians = PedestrianPlanner(PedestrianConfig(**ped_values))
         self.ped_cap_at = None
         self.fast_status = self.create_publisher(String, FAST_STATUS_TOPIC, 1)
+        from std_msgs.msg import Float32
+        self.shift_pub = self.create_publisher(Float32, '/autonomy/fast/lane_shift', 1)
+        self.shift_applied, self.shift_allowed, self.shift_at = 0.0, False, None
+        self.lane_slope = 0.0
+        # Shift only on a steady lane: not in/after the cone transition, not while turning hard.
+        self.shift_after_cone_m = self.declare_parameter('fast_shift_after_cone_m', 40.0).value
+        self.shift_max_steering = self.declare_parameter('fast_shift_max_steering', 40.0).value
+        self.create_subscription(String, '/autonomy/fast/lane_shift_applied', self.on_shift_applied, 1)
         self.shape_tick = None
         engine_decide = self.engine.decide
 
@@ -67,10 +75,11 @@ class FastAutonomy(HanyangAutonomy):
             if cap is not None and shaped.mode.value in ('LANE', 'CONE') and cap < shaped.target_speed_mps:
                 shaped = replace(shaped, target_speed_mps=cap, reason='ped:' + self.pedestrians.reason)
                 self.shaper.cap_reason = 'pedestrian'
-            if self.shaper.cap_reason:
+            if self.shaper.cap_reason or self.pedestrians.shift_request:
                 self.fast_status.publish(String(data=json.dumps({
-                    'phase': self.shaper.cap_reason, 'reason': decision.reason,
-                    'speed': shaped.target_speed_mps, 'people': self.pedestrians.people})))
+                    'phase': self.shaper.cap_reason or 'shift', 'reason': decision.reason,
+                    'speed': shaped.target_speed_mps, 'people': self.pedestrians.people,
+                    'shift': self.pedestrians.shift_request, 'applied': self.shift_applied})))
             return shaped
 
         self.engine.decide = decide
@@ -113,8 +122,30 @@ class FastAutonomy(HanyangAutonomy):
         except (ValueError, TypeError, OverflowError):
             self.pedestrians.cap, self.ped_cap_at = 0.0, time.monotonic()
             return
-        self.pedestrians.update(frame.stamp_ns / 1e9, frame, self.speed_mps)
-        self.ped_cap_at = time.monotonic()
+        now = time.monotonic()
+        fresh = self.shift_at is not None and now - self.shift_at <= 0.3
+        post_cone = self.shaper.post_cone_distance
+        steady = (self.engine.route_mode == Mode.LANE and not self.cone_transition.active
+                  and (post_cone is None or post_cone > self.shift_after_cone_m)
+                  and abs(self.limiter.steering) < self.shift_max_steering)
+        self.pedestrians.update(frame.stamp_ns / 1e9, frame, self.speed_mps,
+                                shift=self.shift_applied if fresh else 0.0,
+                                shift_allowed=fresh and self.shift_allowed and steady,
+                                slope=self.lane_slope if fresh else 0.0)
+        self.ped_cap_at = now
+        from std_msgs.msg import Float32
+        self.shift_pub.publish(Float32(data=float(self.pedestrians.shift_request)))
+
+    def on_shift_applied(self, msg):
+        try:
+            data = json.loads(msg.data)
+            self.shift_applied = float(data['applied'])
+            self.shift_allowed = bool(data['allowed'])
+            self.pedestrians.shift_bounds = (float(data.get('min', 0.0)), float(data.get('max', 0.0)))
+            self.lane_slope = float(data.get('slope', 0.0))
+            self.shift_at = time.monotonic()
+        except (ValueError, KeyError, TypeError):
+            self.shift_allowed = False
 
     def pedestrian_cap(self, now):
         if not self.ped_enabled or self.ped_cap_at is None:

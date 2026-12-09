@@ -106,11 +106,15 @@ class StuckGuardTest(unittest.TestCase):
         outs = []
         for i in range(80):
             t = i * 0.05
-            g.on_image_signature(img, t)
+            if i < 60:
+                g.on_image_signature(img, t)
+            else:
+                g.on_image_signature(np.full(100, i, dtype=np.uint8), t)
             outs.append(g.apply(d, t))
         self.assertEqual(outs[10], (22.0, 0.0))
         self.assertIn((0.0, 0.0), outs[21:30])
-        self.assertIn((-3.0, 0.0), outs[30:50])
+        self.assertIn((-4.0, 0.0), outs[30:50])
+        self.assertIn((10.0, 20.0), outs[62:75])
 
     def test_moving_image_never_triggers(self):
         import numpy as np

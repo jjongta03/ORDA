@@ -169,8 +169,11 @@ class StuckConfig:
     still_diff: float = 0.5        # mean abs difference of sampled bytes
     min_cmd_mps: float = 8.0
     stop_sec: float = 0.4
-    reverse_sec: float = 1.0
-    reverse_mps: float = -3.0
+    reverse_sec: float = 1.6           # by time: the image moves while reversing (run 190508 ended at -0.9 m/s)
+    reverse_mps: float = -4.0
+    retry_bias: float = 20.0           # steering added (right) while driving off again, ~1 m at k_e 20
+    retry_sec: float = 2.0
+    retry_speed_mps: float = 10.0
 
 
 class StuckGuard:
@@ -204,10 +207,6 @@ class StuckGuard:
                     self.still_since = now
             else:
                 self.still_since = None
-                if self.phase is not None:
-                    self.phase = None
-                    if self.log:
-                        self.log(f'fast: stuck recovery ended (image moving, diff {diff:.1f})')
         self.sig = sig
 
     def apply(self, decision, now):
@@ -226,11 +225,20 @@ class StuckGuard:
             return 0.0, 0.0
         if self.phase == 'reverse':
             if now - self.phase_at >= c.reverse_sec:
-                self.phase = None
+                self.phase, self.phase_at = 'retry', now
                 self.still_since = None
+                self.last_cmd = 0.0
+                if self.log:
+                    self.log('fast: stuck reverse done, driving off with right bias')
             else:
                 self.base.apply(decision, now)
                 return c.reverse_mps, 0.0
         speed, steering = self.base.apply(decision, now)
+        if self.phase == 'retry':
+            if now - self.phase_at >= c.retry_sec:
+                self.phase = None
+            elif speed > 0:
+                speed = min(speed, c.retry_speed_mps)
+                steering = max(-100.0, min(100.0, steering + c.retry_bias))
         self.last_cmd = speed
         return speed, steering

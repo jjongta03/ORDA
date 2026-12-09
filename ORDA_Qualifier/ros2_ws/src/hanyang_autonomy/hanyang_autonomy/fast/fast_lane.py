@@ -1,0 +1,111 @@
+"""Lane node with an extra lateral shift requested by fast_main (pedestrian "pass behind").
+
+Run under the node name lane_node instead of the original lane node:
+  python3 -m hanyang_autonomy.fast.fast_lane --ros-args -r __node:=lane_node --params-file ...
+
+/autonomy/fast/lane_shift (Float32, metres, + right): requested shift from the configured lane offset.
+The applied shift follows it at shift_rate_m_per_m per metre travelled, only while the avoidance
+planner is NORMAL, no avoidance zone is armed and the cone entry is IDLE (otherwise it returns to 0).
+The avoidance planner's base offset moves with it, so its LiDAR corridor and emergency arc check the
+shifted path. {applied, allowed} is published as JSON on /autonomy/fast/lane_shift_applied.
+"""
+import json
+import time
+
+import rclpy
+from rcl_interfaces.msg import ParameterDescriptor
+from std_msgs.msg import Float32, String
+
+from ..lane_node import LaneNode
+
+SHIFT_TOPIC = '/autonomy/fast/lane_shift'
+APPLIED_TOPIC = '/autonomy/fast/lane_shift_applied'
+
+
+class FastLaneNode(LaneNode):
+    def __init__(self):
+        super().__init__()
+        ro = ParameterDescriptor(read_only=True)
+        self.shift_rate = float(self.declare_parameter('fast_shift_rate_m_per_m', 0.15, ro).value)
+        self.shift_max = float(self.declare_parameter('fast_shift_max_m', 3.6, ro).value)
+        self.shift_timeout = float(self.declare_parameter('fast_shift_timeout_sec', 0.5, ro).value)
+        self.shift_target = 0.0
+        self.shift_target_at = None
+        self.shift_applied = 0.0
+        self.shift_tick = None
+        self.base_offset = self.avoid.base_offset_m
+        # Shift range inside the road bounds used by the avoidance planner (run 193056: a -3.6 m shift
+        # from the -2.0 m lane left the road six times).
+        c = self.avoid.cfg
+        room = c.vehicle_half_width_m + c.margin_m + 0.2
+        self.shift_min = max(-self.shift_max, min(0.0, c.road_min_m + room - self.base_offset))
+        self.shift_max = min(self.shift_max, max(0.0, c.road_max_m - room - self.base_offset))
+        self.get_logger().info(f'fast shift range {self.shift_min:+.2f}..{self.shift_max:+.2f} m')
+        self.create_subscription(Float32, SHIFT_TOPIC, self.on_shift, 1)
+        self.shift_pub = self.create_publisher(String, APPLIED_TOPIC, 1)
+        compute = self.pipeline.controller.compute
+
+        self.fit_slope = 0.0
+
+        def shifted_compute(fit, speed_mps, extra_offset_m=0.0):
+            self.fit_slope = float(fit.b)     # car yaw against the lane (dX/dZ of the centre line)
+            return compute(fit, speed_mps, extra_offset_m + self.shift_applied)
+
+        self.pipeline.controller.compute = shifted_compute
+
+    def on_shift(self, msg):
+        self.shift_target = max(self.shift_min, min(self.shift_max, float(msg.data)))
+        self.shift_target_at = time.monotonic()
+
+    def shift_allowed(self):
+        entry_idle = (not self.entry_enabled) or self.entry.phase == 'IDLE'
+        return self.avoid.state == 'NORMAL' and not self.confirm.zone and entry_idle
+
+    def update_shift(self):
+        now = time.monotonic()
+        dt = 0.0 if self.shift_tick is None else max(0.0, min(0.2, now - self.shift_tick))
+        self.shift_tick = now
+        target = self.shift_target
+        allowed = self.shift_allowed()
+        if self.shift_target_at is None or now - self.shift_target_at > self.shift_timeout or not allowed:
+            target = 0.0
+        step = self.shift_rate * max(0.0, self.speed_mps) * dt + 0.5 * dt   # creeps even when slow
+        self.shift_applied += max(-step, min(step, target - self.shift_applied))
+        if self.avoid.state == 'NORMAL':
+            self.avoid.base_offset_m = self.base_offset + self.shift_applied
+        elif abs(self.shift_applied) > 1e-3:
+            # Avoidance started while shifted: hand it the plain lane (its offsets are relative).
+            self.shift_applied = 0.0
+            self.avoid.base_offset_m = self.base_offset
+        self.shift_pub.publish(String(data=json.dumps({'applied': round(self.shift_applied, 3),
+                                                       'allowed': bool(allowed),
+                                                       'min': self.shift_min, 'max': self.shift_max,
+                                                       'slope': round(self.fit_slope, 4)})))
+
+    def on_image(self, msg):
+        try:
+            self.update_shift()
+        except Exception as error:     # never break lane driving over the shift
+            self.get_logger().warning(f'fast shift failed: {error}', throttle_duration_sec=1.0)
+            self.shift_applied = 0.0
+            self.avoid.base_offset_m = self.base_offset
+        super().on_image(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = None
+    try:
+        node = FastLaneNode()
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if node is not None:
+            node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

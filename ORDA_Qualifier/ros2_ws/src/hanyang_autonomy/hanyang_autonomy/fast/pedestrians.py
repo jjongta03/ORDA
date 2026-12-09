@@ -66,6 +66,22 @@ class PedestrianConfig:
     # People farther to the side are not considered (turning makes standing objects look like they
     # cross: a cone at x=-39 m capped the corridor at 5.8 m/s, run 170019).
     max_lateral_m: float = 10.0
+    # Pass behind crossing people by shifting the lane (fast_lane): candidates k * shift_step_m
+    # towards the side they came from; taken when it raises the cap by shift_min_gain_mps.
+    shift_enabled: bool = True
+    shift_step_m: float = 1.2
+    shift_steps: int = 3
+    shift_rate_m_per_m: float = 0.12       # planning rate (lane node shifts at 0.15 m/m)
+    shift_lag_m: float = 6.0
+    shift_min_gain_mps: float = 1.0
+    shift_hold_m: float = 15.0             # keep the shift this far after the last reason for it
+    # Runners only: turning onto the road after the cones made everything "move" at -25..+79 m/s and
+    # held a +3.6 m shift into the last crosswalk, where people came from that side (run 194235).
+    shift_min_points: int = 6
+    shift_max_runner_mps: float = 9.0
+    # Bearing correction by the lane slope (car yaw). 1.0 turned -6 m/s runners into -1.7 m/s during
+    # the shift (run 194402) and the car braked; 0 leaves them at ~-10 m/s (run 193554, passes).
+    slope_factor: float = 0.0
 
 
 def observe(box, image_width, image_height, config):
@@ -83,24 +99,27 @@ def observe(box, image_width, image_height, config):
 
 
 class Track:
-    def __init__(self, t, s, b, r):
-        self.obs = [(t, s, b, r)]   # time, ego odometer, bearing (tan), range
+    def __init__(self, t, s, b, r, lat=0.0, slope=0.0):
+        # time, ego odometer, bearing (tan), range, ego lateral shift, lane slope (car yaw)
+        self.obs = [(t, s, b, r, lat, slope)]
         self.committed = False      # passing before this person (kept while the gap stays >= 0)
 
     @property
     def last_t(self):
         return self.obs[-1][0]
 
-    def fit(self, window, range_weight):
-        """Least squares for (Z, X, vx) at the last observation: b_i (Z + d_i) = X + vx tau_i,
-        Z = r_i - d_i, with d_i the ego travel from obs i to the last one, tau_i = t_i - t_last."""
+    def fit(self, window, range_weight, slope_factor=0.0):
+        """Least squares for (Z, X, vx) at the last observation: b_i (Z + d_i) + l_i = X + vx tau_i,
+        Z = r_i - d_i, with d_i the ego travel from obs i to the last one, tau_i = t_i - t_last and
+        l_i the car's lateral shift (X is lane-relative, not car-relative)."""
         t_last, s_last = self.obs[-1][0], self.obs[-1][1]
         rows, rhs = [], []
-        for t, s, b, r in self.obs:
+        for t, s, b, r, lat, slope in self.obs:
             if t_last - t > window:
                 continue
             d, tau = s_last - s, t - t_last
-            rows.append((b, -1.0, -tau)); rhs.append(-b * d)
+            b = b - slope_factor * slope   # lane-frame bearing (yaw); full correction overshot (run 194402)
+            rows.append((b, -1.0, -tau)); rhs.append(-b * d - lat)
             rows.append((range_weight, 0.0, 0.0)); rhs.append(range_weight * (r - d))
         a, y = np.array(rows), np.array(rhs)
         sol, *_ = np.linalg.lstsq(a, y, rcond=None)
@@ -118,9 +137,14 @@ class PedestrianPlanner:
         self.reason = ''
         self.people = []
         self.passing = []
+        self.shift_request = 0.0
+        self.shift_hold_until = 0.0
+        self.shift_bounds = (0.0, 0.0)     # feasible lane shift range from fast_lane
 
-    def update(self, t, frame, ego_speed):
-        """t: frame sensor time [s]; frame: judgment.DetectionFrame. Returns a speed cap or None."""
+    def update(self, t, frame, ego_speed, shift=0.0, shift_allowed=False, slope=0.0):
+        """t: frame sensor time [s]; frame: judgment.DetectionFrame; shift: the car's applied lateral
+        shift [m, + right] (fast_lane). Returns a speed cap or None; self.shift_request is the
+        lateral shift to request (0 unless a shift behind crossing people avoids braking)."""
         c = self.config
         if self.last_t is not None and t > self.last_t:
             self.odometer += max(0.0, ego_speed) * min(0.3, t - self.last_t)
@@ -139,36 +163,82 @@ class PedestrianPlanner:
                 tr = self.tracks[i]
                 prev_b = tr.obs[-1][2]
                 if len(tr.obs) >= 3:   # extrapolate the bearing rate
-                    (t0, _, b0, _), (t1, _, b1, _) = tr.obs[-3], tr.obs[-1]
+                    (t0, _, b0, *_), (t1, _, b1, *_) = tr.obs[-3], tr.obs[-1]
                     if t1 > t0:
                         prev_b = b1 + (b1 - b0) / (t1 - t0) * (t - t1)
                 d = abs(bearing - prev_b) + 0.01 * abs(rng - tr.obs[-1][3])
                 if d < best_d:
                     best, best_d = i, d
             if best is None:
-                self.tracks.append(Track(t, self.odometer, bearing, rng))
+                self.tracks.append(Track(t, self.odometer, bearing, rng, shift, slope))
             else:
-                self.tracks[best].obs = (self.tracks[best].obs + [(t, self.odometer, bearing, rng)])[-15:]
+                self.tracks[best].obs = (self.tracks[best].obs + [(t, self.odometer, bearing, rng, shift, slope)])[-15:]
                 free.remove(best)
         self.tracks = [tr for tr in self.tracks if t - tr.last_t <= c.track_keep_sec]
-        self.cap, self.reason = self.plan(t, ego_speed)
+        self.choose(t, ego_speed, shift, shift_allowed)
         return self.cap
 
-    def plan(self, t, ego_speed):
+    def choose(self, t, ego_speed, shift, shift_allowed):
+        """Plan for the current request and for shifts behind crossing people; keep the best."""
+        c = self.config
+        before = [tr.committed for tr in self.tracks]
+
+        def evaluate(target):
+            for tr, flag in zip(self.tracks, before):
+                tr.committed = flag
+            res = self.plan(t, ego_speed, shift, target)
+            return (res, target, self.people, self.passing, [tr.committed for tr in self.tracks])
+
+        current = self.shift_request if shift_allowed else 0.0
+        best = evaluate(current)
+        if shift_allowed and c.shift_enabled:
+            movers = [vx for (z, _, vx, n) in best[2]
+                      if n >= c.shift_min_points and c.moving_speed_mps <= abs(vx) <= c.shift_max_runner_mps and z > 0]
+            if movers:
+                direction = -1.0 if sum(movers) > 0 else 1.0      # behind them: the side they came from
+                for k in range(0, c.shift_steps + 1):
+                    target = direction * k * c.shift_step_m
+                    if target == current or not self.shift_bounds[0] - 1e-6 <= target <= self.shift_bounds[1] + 1e-6:
+                        continue
+                    res = evaluate(target)
+                    cap_b = float('inf') if best[0][0] is None else best[0][0]
+                    cap_r = float('inf') if res[0][0] is None else res[0][0]
+                    gain = c.shift_min_gain_mps if abs(target) > abs(best[1]) else 0.0
+                    if cap_r > cap_b + gain:
+                        best = res
+        for tr, flag in zip(self.tracks, best[4]):
+            tr.committed = flag
+        best = best[:4]
+        (self.cap, self.reason), target, self.people, self.passing = best
+        if target != 0.0:
+            self.shift_hold_until = self.odometer + c.shift_hold_m
+        elif self.shift_request != 0.0 and self.odometer < self.shift_hold_until and shift_allowed:
+            target = self.shift_request                       # people beside the car: do not swing back yet
+        self.shift_request = target
+        if target != 0.0 and self.reason == '':
+            self.reason = f'shift {target:+.1f}'
+
+    def plan(self, t, ego_speed, shift=0.0, target=None):
+        """Cap for driving towards lateral shift `target` (lane-relative, from `shift` now)."""
         c = self.config
         W = c.corridor_half_width_m
+        target = shift if target is None else target
         cap, reason = None, ''
         self.people = []
         self.passing = []
         for tr in self.tracks:
             if len(tr.obs) < 2:
                 b, r = tr.obs[-1][2], tr.obs[-1][3]
-                z, x, vx, n = r, b * r, 0.0, 1
+                z, x, vx, n = r, (b - c.slope_factor * tr.obs[-1][5]) * r + tr.obs[-1][4], 0.0, 1
             else:
-                z, x, vx, n = tr.fit(c.fit_window_sec, c.range_weight)
+                z, x, vx, n = tr.fit(c.fit_window_sec, c.range_weight, c.slope_factor)
             age = max(0.0, t - tr.last_t)
             z -= ego_speed * age
             x += vx * age
+            # Car position when it reaches this person's line (shift rate with lag), car-relative x.
+            move = c.shift_rate_m_per_m * max(0.0, z - c.shift_lag_m)
+            s_line = shift + max(-move, min(move, target - shift))
+            x -= s_line
             self.people.append((round(z, 1), round(x, 1), round(vx, 1), n))
             if abs(x) > c.max_lateral_m:
                 continue

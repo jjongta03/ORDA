@@ -98,3 +98,24 @@ class PassBeforeTest(unittest.TestCase):
             cap = p.update(t, frame(t, box), 6.0)
             travelled += 6.0 * 0.05
         self.assertIsNotNone(cap)
+
+
+class ShiftTest(unittest.TestCase):
+    def run_crossing(self, bounds):
+        p = PedestrianPlanner()
+        p.shift_bounds = bounds
+        travelled, applied, dt = 0.0, 0.0, 0.05
+        for i in range(6):
+            t = i * dt
+            box = person_box(36.0 - travelled, 6.6 - 6.0 * t - applied)
+            p.update(t, frame(t, box), 22.0, shift=applied, shift_allowed=True)
+            travelled += 22.0 * dt
+        return p
+
+    def test_shifts_behind_a_person_crossing_right_to_left(self):
+        p = self.run_crossing((-0.4, 3.6))
+        self.assertGreater(p.shift_request, 0.0)
+
+    def test_no_shift_outside_the_road(self):
+        p = self.run_crossing((-0.4, 0.0))
+        self.assertEqual(p.shift_request, 0.0)

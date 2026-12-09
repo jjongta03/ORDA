@@ -33,3 +33,10 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | 12-09 18:32 | crossing cap plans accel 4 m/s^2 | S1-S4 | 46.61 / 85.40 / 46.36 / held | | 0 / PED / 0 | | S2: braked for a person seen 19 m ahead at 21 m/s, could not stop |
 | 12-09 18:40 | pass when the car cannot stop (brake model 15 m/s^2 + 0.2 s) | T1-T5 | 46.71 / 46.40 / 46.64 / held / 46.50 | | 0 | | |
 | 12-09 18:51 | + image-based stuck guard | U1-U6 | 46.36 / 46.65 / 46.49 / 46.66 / 46.58 / 46.46 | 27.8/18.6 | 0 | | 6/6 clean |
+| 12-09 19:01 | cone caps 18/13/16 (test) | V1-V4 | 76.36 / 46.15 / 45.97 / held | | PED / 0 / 0 | | |
+| 12-09 19:09 | + stuck guard reverse 1.6 s | W1-W6 | 46.62 / 46.18 / 46.95 / 46.71 / 69.58 / 46.12 | | W5 RESPAWN at the cone exit (corridor lost at 18) | | cone caps rejected |
+| 12-09 19:18 | ped standoff 3 m, margin 0.3 s (test) | X1-X5 | 46.43 / 86.30 / 46.54 / 81.78 / 46.33 | | 2 x PED | | rejected |
+| 12-09 19:29 | fast_lane: lateral shift behind crossing people | SH1-SH3 | 46.32 / 182.01 / 46.56 | | SH2 6 x RESPAWN | | SH2: -3.6 m (left) shift off the road |
+| 12-09 19:34 | + shift range from road bounds (right only) | SHB1-SHB5 | 46.04 / 46.25 / 46.27 / 45.67 / 46.31 | 27.5/18.6 | 0 | | |
+| 12-09 19:42 | + bearing corrected by lane slope (test) | SHC1-SHC5 | 80.56 / 46.72 / 46.72 / 46.68 / 46.64 | | SHC1 PED | | overcorrected; shift held from the cone exit into the last crosswalk |
+| 12-09 19:50 | slope off, shift only on a steady lane, runners only | SHD1-SHD6 | 46.24 / 46.42 / 46.15 / 46.30 / 46.16 / 46.31 | 27.65/18.6 | 0 | | 6/6 clean, mean 46.26 |

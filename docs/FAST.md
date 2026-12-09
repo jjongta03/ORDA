@@ -37,3 +37,7 @@ Tools (development only, not used while driving):
   the race never ends. Same symptom as the car being held after the finish. Not reproducible on demand.
   `analyze.py` prints INVALID; fast_main has an image-based stuck guard (stop + 1 s reverse) to test whether
   the car can be released. The race clock starts at first motion; a lap ends at the checkerboard after the light.
+- Lateral shift behind crossing pedestrians (`fast/fast_lane.py` + `fast/pedestrians.py`): decided per frame from the
+  tracked people (bearing/range/odometry) and bounded by the road limits the existing avoidance planner already uses.
+  No positions or timetables. The lane-1 light turns red when the car reaches ~337 m and green 5.75 s later (measured);
+  we never anticipate it (that would be a timetable).

@@ -33,7 +33,8 @@ class Recorder(Node):
         self.create_subscription(Float32, '/orda/vehicle/speed', self.on_speed, qos_profile_sensor_data)
         self.create_subscription(OrdaDriveCommand, '/orda/vehicle/command', self.on_cmd, 10)
         for topic in ('/autonomy/main/status', '/autonomy/lane/result', '/autonomy/perception/result',
-                      '/autonomy/perception/detections', '/autonomy/fast/status'):
+                      '/autonomy/perception/detections', '/autonomy/fast/status',
+                      '/autonomy/fast/lane_shift_applied'):
             self.create_subscription(String, topic, lambda m, t=topic: self.on_str(t, m), 10)
 
     def write(self, topic, data):
