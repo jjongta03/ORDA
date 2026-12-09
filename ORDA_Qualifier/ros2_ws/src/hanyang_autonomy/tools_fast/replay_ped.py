@@ -1,20 +1,29 @@
-#!/usr/bin/env python3
-"""Replay recorded detections through fast.pedestrians.PedestrianPlanner. usage: replay_ped.py RUN t0 t1"""
-import json, sys
+"""Replay recorded detections through the pedestrian planner: python3 tools_fast/replay_ped.py RUN T0 T1 [k=v ...]"""
+import json
+import sys
+from dataclasses import replace
+
+from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.judgment import decode_detections
-from hanyang_autonomy.fast.pedestrians import PedestrianPlanner
 
 run, t0, t1 = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
+over = {}
+for kv in sys.argv[4:]:
+    k, v = kv.split('=')
+    over[k] = type(getattr(PedestrianConfig(), k))(v if v not in ('false', 'False') else '')
+p = PedestrianPlanner(replace(PedestrianConfig(), **over))
+p.shift_bounds = (-0.4, 3.6)
 rows = [json.loads(l) for l in open(run + '/rec.jsonl')]
-tm = next(r['t'] for r in rows if r['topic'] == 'speed' and r['data'] > 0.05)
-p = PedestrianPlanner()
+tm = next(x['t'] for x in rows if x['topic'] == 'speed' and x['data'] > 0.05)
 v = 0.0
-for r in rows:
-    if r['topic'] == 'speed':
-        v = r['data']
-    if r['topic'] == '/autonomy/perception/detections':
-        frame = decode_detections(json.dumps(r['data']))
-        cap = p.update(frame.stamp_ns / 1e9, frame, v)
-        t = r['t'] - tm
-        if t0 <= t <= t1 and (cap is not None):
-            print(f'{t:6.2f} v={v:4.1f} cap={cap:5.1f} {p.reason}')
+for x in rows:
+    if x['topic'] == 'speed':
+        v = x['data']
+    if x['topic'] != '/autonomy/perception/detections':
+        continue
+    t = x['t'] - tm
+    frame = decode_detections(json.dumps(x['data']))
+    p.update(frame.stamp_ns / 1e9, frame, v, shift=0.0, shift_allowed=True)
+    if t0 <= t <= t1:
+        cap = '-' if p.cap is None else f'{p.cap:4.1f}'
+        print(f'{t:6.2f} v={v:4.1f} cap={cap} shift={p.shift_request:+.1f} {p.reason[:50]} {p.people[:3]}')

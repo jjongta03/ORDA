@@ -208,8 +208,8 @@ class PedestrianPlanner:
         def full(res):
             if res[0][1].startswith('ttc') or res[0][1].startswith('in_path'):
                 return False
-            if res[0][0] is None or res[0][0] >= c.full_speed_mps:
-                return True
+            # Always the window check: the pass-before rule alone let the car run into people
+            # (runs 214046, 234117).
             return self.full_speed_safe(t, ego_speed, shift, res[1])
         if c.ordered_choice and shift_allowed and c.shift_enabled and not full(best):
             movers = [vx for (z, _, vx, n) in best[2]
@@ -225,8 +225,16 @@ class PedestrianPlanner:
                         best = res              # lane change only, at full speed
                         break
             # else: no safe full-speed shift -> brake in the current lane (best = current)
-        if c.ordered_choice and full(best) and best[0][0] is not None:
-            best = ((None, 'window_clear ' + best[0][1]),) + best[1:]
+        if c.ordered_choice:
+            if full(best):
+                if best[0][0] is not None:
+                    best = ((None, 'window_clear ' + best[0][1]),) + best[1:]
+            elif best[0][0] is None or best[0][0] >= c.full_speed_mps:
+                # Unsafe at full speed but the plan set no cap: brake to stop short of the conflict.
+                self.full_speed_safe(t, ego_speed, shift, best[1])
+                r = self.conflict_reach if self.conflict_reach is not None else 0.0
+                v = math.sqrt(2.0 * c.brake_mps2 * max(0.0, r - c.stop_gap_m))
+                best = ((v, f'window_brake reach={r:.1f}'),) + best[1:]
         elif not c.ordered_choice and shift_allowed and c.shift_enabled:
             movers = [vx for (z, _, vx, n) in best[2]
                       if n >= c.shift_min_points and c.moving_speed_mps <= abs(vx) <= c.shift_max_runner_mps and z > 0]
@@ -271,6 +279,7 @@ class PedestrianPlanner:
         c = self.config
         self.plan(t, ego_speed, shift, target)          # fills self.people (z, car-relative x, vx, n)
         band = c.half_width_m + c.window_gap_m
+        self.conflict_reach = None
         for z, x, vx, n in self.people:
             reach = z - c.front_offset_m
             if reach + c.front_offset_m + c.rear_offset_m < 0 or abs(x) > c.max_lateral_m:
@@ -278,6 +287,7 @@ class PedestrianPlanner:
             moving = n >= c.min_track_points and abs(vx) >= c.moving_speed_mps
             if not moving:
                 if abs(x) <= band:
+                    self.conflict_reach = reach
                     return False
                 continue
             t_front = self.car_time(reach, ego_speed)
@@ -292,6 +302,7 @@ class PedestrianPlanner:
             t_out = (band - sgn * x) / slow
             if t_out + c.window_margin_sec <= t_front or t_in >= t_rear + c.window_margin_sec:
                 continue
+            self.conflict_reach = reach
             return False
         return True
 
@@ -325,7 +336,10 @@ class PedestrianPlanner:
             moving = n >= c.min_track_points and abs(vx) >= c.moving_speed_mps
             if c.ttc_brake_sec > 0 and ego_speed > 1.0:
                 t_a = reach / ego_speed
-                if moving and t_a <= c.ttc_brake_sec and abs(x + vx * t_a) <= c.half_width_m + c.ttc_margin_m:
+                t_r = (z + c.rear_offset_m) / ego_speed + 0.2
+                xa, xr = x + vx * t_a, x + vx * t_r
+                band_t = c.half_width_m + c.ttc_margin_m
+                if moving and t_a <= c.ttc_brake_sec and min(xa, xr) <= band_t and max(xa, xr) >= -band_t:
                     if cap is None or 0.0 < cap:
                         cap, reason = 0.0, f'ttc z={z:.1f} x={x:+.1f} vx={vx:+.1f} t={t_a:.2f}'
                     continue

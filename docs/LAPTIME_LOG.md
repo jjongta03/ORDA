@@ -57,3 +57,5 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | 12-09 23:02 | cone entry 14 m/s (CF14_1-4) | CF14 | 51.63 / void / 71.32 / 51.61 | lap2 20.8-20.9 | CONE x2, CF14_2 stalled at the entry, CF14_3 SIGNAL (light classified 'unknown' until 356 m, overran) | 0/4 | rejected |
 | 12-09 23:02 | cone entry 16 m/s (CF16_1-4) | CF16 | void / 51.83 / 55.77 / 51.47 | lap2 19.8-21.1 | CONE x2; CF16_1 pushed into the left curb after the zone, 20 s at 22 m/s command | 0/4 | rejected; entry stays 10 |
 | 12-09 23:29 | stuck guard also on "command >= 8, measured < 2 m/s for 1.5 s"; unblock only for the planner's pinned reasons | GD1-GD4 | 46.80 / 47.01 / 46.45 / 46.52 | 27.8/18.9 | 0 | 100% | guards never fired before the finish |
+| 12-09 23:35 | ordered crosswalk choice + TTC 1.2 s (test, zone unchanged) | OC1-OC4 | 46.72 / void / 81.06 / 81.58 | | 2 PED (pass-before let the car run into a runner; window check skipped) | 25% | |
+| 12-09 23:43 | + window check always, brake when unsafe, TTC over the whole pass (test) | OC5-OC8 | 81.75 / 85.51 / 85.55 / 96.80 | | 3 PED, OC8 7 x CONE | 0% | rejected; ordered_choice / TTC stay off |
