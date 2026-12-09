@@ -48,3 +48,4 @@ Tools (development only, not used while driving):
 - Near-light green hold (`fast/traffic_fast.py`): 0.1 s confirmation instead of 0.3 s only while held at the stop
   size. Scanned 97 runs: every short green next to red/yellow was a far box (<= 0.131 of the image height); none at
   the stop size (~0.239). Conservative rule kept for far lights. Signal-violation risk judged ~0, gain ~0.2 s.
+- Lane search worked live twice (ZS9, ZS12): the car got moving again, at the cost of one off-course respawn each (better than a 600 s stall).

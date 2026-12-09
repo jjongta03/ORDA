@@ -29,12 +29,12 @@ class FastLaneNode(LaneNode):
         self.shift_rate = float(self.declare_parameter('fast_shift_rate_m_per_m', 0.15, ro).value)
         self.shift_max = float(self.declare_parameter('fast_shift_max_m', 3.6, ro).value)
         self.shift_timeout = float(self.declare_parameter('fast_shift_timeout_sec', 0.5, ro).value)
-        # Zone speed cap only from the first avoidance manoeuvre of the zone until the zone ends: the
-        # approach to the blue car is braked by the avoidance planner itself (unclassified/confirmation
-        # holds). Off: no lap-1 gain in 10 runs (ZA1-10, 27.64 vs 27.65 s), 2 cone hits in the first 5.
-        self.zone_cap_after_avoid = bool(self.declare_parameter('fast_zone_cap_after_avoid', False, ro).value)
+        # Zone speed by swing size: the small swings past the blue car and the last parked car hold at
+        # 18 m/s, the 3.7 m swing around the yellow car needs 15 (16.5 hit it once, run 204359).
+        # Off (0): ZS1-12 -0.43 s in the zone but 2/12 lost the lane at the yellow swing (respawns).
         self.zone_speed_cfg = self.zone_speed
-        self.zone_avoided = False
+        self.zone_small_speed = float(self.declare_parameter('fast_zone_small_speed_mps', 0.0, ro).value)
+        self.zone_small_offset = float(self.declare_parameter('fast_zone_small_offset_m', 1.5, ro).value)
         self.shift_target = 0.0
         self.shift_target_at = None
         self.shift_applied = 0.0
@@ -92,13 +92,10 @@ class FastLaneNode(LaneNode):
                                                        'line_x': round(self.line_x, 3)})))
 
     def update_zone_cap(self):
-        if not self.zone_cap_after_avoid:
+        if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
             return
-        if not self.confirm.zone:
-            self.zone_avoided = False
-        elif self.avoid.state != 'NORMAL':
-            self.zone_avoided = True
-        self.zone_speed = self.zone_speed_cfg if self.zone_avoided else 0.0
+        swing = max(abs(self.avoid.offset), abs(self.avoid.target))
+        self.zone_speed = self.zone_small_speed if swing < self.zone_small_offset else self.zone_speed_cfg
 
     def on_image(self, msg):
         try:
