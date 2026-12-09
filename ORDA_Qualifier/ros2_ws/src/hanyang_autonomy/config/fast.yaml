@@ -193,8 +193,10 @@ lane_node:
     avoid_curve_lat_accel_mps2: 0.0
     # fast: 15 m/s through the parked-car zone (22.2 hit the red car / left the road, run 170717).
     zone_speed_mps: 15.0
-    # Lateral shift: 0.35 m per metre travelled, at least 1.75 m/s.
-    avoid_lateral_per_m: 0.35
+    # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
+    # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
+    # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
+    avoid_lateral_per_m: 0.5
     avoid_offset_rate_mps: 1.75
     # Lap 2+: when the barrier on the left is open (barrier_open), turn left into the cone area;
     # the cone module takes over once its corridor is in view. Distances are initial estimates.

@@ -43,6 +43,15 @@ class CrossingTest(unittest.TestCase):
         p = run('m1', start_z=44.0, start_x=7.0, vx=0.0, steps=3)
         self.assertEqual(p.cap, CrossingConfig().m1_approach_mps)
 
+    def test_hybrid_no_cap_while_shifting_to_safe_lane2(self):
+        p = run('hybrid')
+        self.assertGreater(p.shift_request, 2.0)
+        self.assertIsNone(p.cap)
+
+    def test_hybrid_keeps_legacy_cap_without_room(self):
+        legacy, hybrid = run('legacy', bounds=(-0.4, 0.0)), run('hybrid', bounds=(-0.4, 0.0))
+        self.assertEqual(legacy.cap, hybrid.cap)
+
     def test_legacy_unchanged(self):
         p = run('legacy')
         self.assertIsNotNone(p.reason)

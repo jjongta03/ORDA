@@ -114,6 +114,8 @@ class CrossingPlanner(PedestrianPlanner):
         xc = self.xc
         if xc.method == 'legacy':
             return super().choose(t, ego_speed, shift, shift_allowed)
+        if xc.method == 'hybrid':
+            return self.choose_hybrid(t, ego_speed, shift, shift_allowed)
         v = max(0.0, ego_speed)
         l2 = self.shift_bounds[1] if shift_allowed and self.shift_bounds[1] >= xc.lane2_min_m else None
         cur = self.shift_request if (l2 is not None and self.shift_request > 0) else 0.0
@@ -160,6 +162,28 @@ class CrossingPlanner(PedestrianPlanner):
         self.cap, self.reason, self.people, self.passing = cap, reason, people, []
         self.shift_request = target
         self.option = reason
+
+
+    def choose_hybrid(self, t, ego_speed, shift, shift_allowed):
+        """Legacy plan; but while it moves the car to lane 2 behind runners, no speed cap when the
+        window check says lane 2 is safe at full speed (no braking during a lane change). Legacy
+        TTC / in-path caps stay."""
+        super().choose(t, ego_speed, shift, shift_allowed)
+        target = self.shift_request
+        if (self.cap is None or target <= 0.0 or not shift_allowed
+                or self.reason.startswith(('ttc', 'in_path'))):
+            return
+        keep = ([tr.committed for tr in self.tracks], self.people, self.passing, self.cap, self.reason)
+        v = max(0.0, ego_speed)
+        conf = self.conflicts(self.people_for(t, v, shift, target), v)
+        for tr, flag in zip(self.tracks, keep[0]):
+            tr.committed = flag
+        self.people, self.passing = keep[1], keep[2]
+        if conf:
+            self.cap, self.reason = keep[3], keep[4]
+        else:
+            self.cap, self.reason = None, f'lane2 full ({keep[4][:20]})'
+        self.option = self.reason
 
 
 def ahead_clear_far(people):

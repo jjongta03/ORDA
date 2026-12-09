@@ -76,3 +76,13 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
   caps 22 -> 9.5-11 m/s at 150-157 m (~1.3 s). Next: release that hold when the obstacle is a camera-tracked person.
 - Decision: legacy kept (best penalty-free rate and equal clean time); win/m2/m1 remain selectable (xw_method), default legacy.
 | 12-10 01:20 | LiDAR 'unclassified' hold released when its obstacle matches a camera-tracked person (fast_person_hold_release, default on) | PR1-PR10 | 46.07 46.29 46.15 45.99 45.86 46.29 45.87 45.92 46.95 51.92C | 27.2-27.7 / 18.6 | 1 CONE (cone section) | 9/10 penalty-free, mean 46.15 | CW1 4.86-5.09 s (legacy 5.17-5.58), 0 PED; adopted |
+
+### 2026-12-10 (B) parked-car zone, zone speed 15, rotated 10 rounds (zone = odometer 185-300 m; dip = below 12.5 after reaching 14)
+| config | finals | penalty-free | zone time | min v | dips | veh hits | zone stalls | other |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline PR1-10 (lateral 0.35/m, detect 14 m) | see above | 9/10 | 7.16-7.45 | 9.5-15.0 | 4/10 runs | 0 | 0 | obstacle_immediately_ahead at ~225-232 m |
+| ZD18 detection_max 18 m | 46.15 59.52 71.10V 46.06 45.91 46.51 46.20 void 46.19 46.43 | 7/9 | 6.91-7.72 | 6.2-15 | 5/9 | 1 | 2 (new_obstacle_no_bypass, 14 s / 21 s) | rejected |
+| ZL50 lateral 0.5/m | 46.19 46.34 46.50 46.04 52.06C 46.17 46.38 45.91 76.84P 45.78 | 8/10 | 6.85-7.04 | 13.9-15.0 | 0/10 | 0 | 0 | CONE (cone section), PED (CW2 runner never detected) | adopted |
+| ZDL both | 46.09 45.77 46.52 46.18 46.41 65.91S 46.11 46.06 45.88 46.14 | 9/10 | 6.95-7.56 | 7.3-15 | 4/10 | 0 | 0 | SIGNAL (light braking began only at 352 m) | |
+- CW2 PED in ZL50_9 and CW_legacy_1: 21 -> 0 m/s at 353 m with no pedestrian reason before: the runner was never detected
+  (camera sees it only 9-21 m ahead). About 3 in 70 runs (~0.6 s expected); slowing at CW2 costs +4.3 s at the light. Accepted.
