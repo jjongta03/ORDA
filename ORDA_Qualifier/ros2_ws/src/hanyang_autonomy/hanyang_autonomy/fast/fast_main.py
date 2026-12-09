@@ -39,15 +39,18 @@ class FastAutonomy(HanyangAutonomy):
         stuck_values = {f.name: self.declare_parameter('stuck_' + f.name, getattr(stuck_defaults, f.name),
                                                        descriptor=ParameterDescriptor(read_only=True)).value
                         for f in fields(StuckConfig)}
-        self.stuck = StuckGuard(self.limiter, StuckConfig(**stuck_values), self.get_logger().info)
+        self.stuck = StuckGuard(self.limiter, StuckConfig(**stuck_values), self.get_logger().info,
+                                lambda: self.speed_mps)
         self.limiter = self.stuck
         search_defaults = SearchConfig()
         search_values = {f.name: self.declare_parameter('search_' + f.name, getattr(search_defaults, f.name),
                                                         descriptor=ParameterDescriptor(read_only=True)).value
                          for f in fields(SearchConfig)}
         self.line_x = -1.0     # the centre line is on the left of the -2 m lane until seen otherwise
+        self.avoid_reason = ''
         self.search = LaneSearch(self.limiter, SearchConfig(**search_values), lambda: self.speed_mps,
-                                 lambda: self.line_x, self.get_logger().info)
+                                 lambda: self.line_x, self.get_logger().info,
+                                 pinned=lambda: self.avoid_reason in LaneSearch.PINNED)
         self.limiter = self.search
         from .traffic_fast import FastTraffic
         self.traffic = FastTraffic(self.traffic_config,
@@ -157,6 +160,7 @@ class FastAutonomy(HanyangAutonomy):
             self.pedestrians.shift_bounds = (float(data.get('min', 0.0)), float(data.get('max', 0.0)))
             self.lane_slope = float(data.get('slope', 0.0))
             self.line_x = float(data.get('line_x', self.line_x))
+            self.avoid_reason = str(data.get('avoid_reason', ''))
             self.shift_at = time.monotonic()
         except (ValueError, KeyError, TypeError):
             self.shift_allowed = False

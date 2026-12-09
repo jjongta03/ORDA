@@ -174,15 +174,20 @@ class StuckConfig:
     retry_bias: float = 20.0           # steering added (right) while driving off again, ~1 m at k_e 20
     retry_sec: float = 2.0
     retry_speed_mps: float = 10.0
+    # Pushing against a curb (run 232016: 22 m/s command, 0.5-1.5 m/s measured for 20 s, no respawn).
+    slow_sec: float = 1.5
+    slow_mps: float = 2.0
 
 
 class StuckGuard:
     """Image-based stuck detection with a stop-and-reverse recovery; wraps the limiter."""
 
-    def __init__(self, base, config, log=None):
+    def __init__(self, base, config, log=None, measured_speed=None):
         self.base = base
         self.config = config
         self.log = log
+        self.measured_speed = measured_speed
+        self.slow_since = None
         self.sig = None
         self.still_since = None
         self.last_cmd = 0.0
@@ -211,8 +216,15 @@ class StuckGuard:
 
     def apply(self, decision, now):
         c = self.config
-        if c.enabled and self.phase is None and self.still_since is not None \
-                and now - self.still_since >= c.still_sec and self.last_cmd >= c.min_cmd_mps:
+        if self.measured_speed is not None and self.phase is None:
+            if self.last_cmd >= c.min_cmd_mps and abs(self.measured_speed()) < c.slow_mps:
+                self.slow_since = now if self.slow_since is None else self.slow_since
+            else:
+                self.slow_since = None
+        slow = self.slow_since is not None and now - self.slow_since >= c.slow_sec
+        if c.enabled and self.phase is None and (slow or (self.still_since is not None
+                and now - self.still_since >= c.still_sec)) and self.last_cmd >= c.min_cmd_mps:
+            self.slow_since = None
             self.phase, self.phase_at = 'stop', now
             self.events += 1
             if self.log:
@@ -266,8 +278,12 @@ class LaneSearch:
     line was last seen on, back up straight if it is still lost, repeat. Any other reason wins at once."""
 
     REASONS = ('lane_invalid', 'lane_low_confidence')
+    # Unblock only for the avoidance planner's own "pinned" holds: other zero limits (cone entry,
+    # run 232353 backed up again and again there) are left alone.
+    PINNED = ('obstacle_immediately_ahead', 'new_obstacle_no_bypass', 'both_bypass_sides_blocked')
 
-    def __init__(self, base, config, measured_speed, line_side, log=None):
+    def __init__(self, base, config, measured_speed, line_side, log=None, pinned=None):
+        self.pinned = pinned
         self.base = base
         self.config = config
         self.measured_speed = measured_speed
@@ -291,7 +307,8 @@ class LaneSearch:
         speed, steering = self.base.apply(decision, now)
         lost = (c.enabled and decision.mode == Mode.SAFE_STOP and decision.reason in self.REASONS)
         blocked = (c.enabled and c.blocked_wait_sec > 0 and decision.mode == Mode.LANE
-                   and decision.reason == 'lane_selected' and decision.target_speed_mps <= 0.0)
+                   and decision.reason == 'lane_selected' and decision.target_speed_mps <= 0.0
+                   and (self.pinned is None or self.pinned()))
         if blocked or self.phase == 'unblock':
             if self.phase == 'unblock':
                 if now - self.phase_at < c.back_sec:

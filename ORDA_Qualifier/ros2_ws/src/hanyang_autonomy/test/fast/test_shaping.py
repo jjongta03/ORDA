@@ -131,3 +131,38 @@ class StuckGuardTest(unittest.TestCase):
         for i in range(80):
             g.on_image_signature(np.full(100, i % 50, dtype=np.uint8), i * 0.05)
             self.assertEqual(g.apply(d, i * 0.05), (22.0, 0.0))
+
+
+class StuckSlowTest(unittest.TestCase):
+    def test_pushing_against_curb_triggers_reverse(self):
+        from hanyang_autonomy.fast.shaping import StuckConfig, StuckGuard
+        from hanyang_autonomy.decision import Decision, Mode
+
+        class Base:
+            steering = 0.0
+            speed = 22.0
+
+            def apply(self, decision, now):
+                return 22.0, 0.0
+        g = StuckGuard(Base(), StuckConfig(), measured_speed=lambda: 1.0)
+        d = Decision(Mode.LANE, target_speed_mps=22.0, reason='lane_selected')
+        out = [g.apply(d, i * 0.05) for i in range(60)]
+        self.assertIn((-4.0, 0.0), out)
+
+    def test_accelerating_normally_is_not_stuck(self):
+        from hanyang_autonomy.fast.shaping import StuckConfig, StuckGuard
+        from hanyang_autonomy.decision import Decision, Mode
+        v = [0.0]
+
+        class Base:
+            steering = 0.0
+            speed = 0.0
+
+            def apply(self, decision, now):
+                return min(22.0, v[0] + 0.5), 0.0
+        g = StuckGuard(Base(), StuckConfig(), measured_speed=lambda: v[0])
+        d = Decision(Mode.LANE, target_speed_mps=22.0, reason='lane_selected')
+        for i in range(100):
+            sp, _ = g.apply(d, i * 0.05)
+            self.assertGreaterEqual(sp, 0.0)
+            v[0] = min(22.0, v[0] + 0.25)

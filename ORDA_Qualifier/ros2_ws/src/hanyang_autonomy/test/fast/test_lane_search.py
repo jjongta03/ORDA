@@ -58,6 +58,12 @@ class LaneSearchTest(unittest.TestCase):
         self.assertEqual(s.apply(blocked, 3.0), (-3.0, 0.0))
         self.assertEqual(s.apply(blocked, 3.6), (0.0, 0.0))
 
+    def test_unblock_only_when_pinned(self):
+        s = LaneSearch(Base(), SearchConfig(), lambda: 0.0, lambda: -1.0, pinned=lambda: False)
+        blocked = Decision(Mode.LANE, target_speed_mps=0.0, reason='lane_selected')
+        s.apply(blocked, 0.0)
+        self.assertEqual(s.apply(blocked, 3.0), (0.0, 0.0))
+
     def test_pedestrian_and_signal_waits_untouched(self):
         s = self.make()
         for d in (Decision(Mode.LANE, target_speed_mps=0.0, reason='ped:in_path z=2 x=0'),

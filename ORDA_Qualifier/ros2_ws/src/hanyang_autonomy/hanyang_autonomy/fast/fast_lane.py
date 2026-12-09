@@ -124,7 +124,8 @@ class FastLaneNode(LaneNode):
                                                        'allowed': bool(allowed),
                                                        'min': self.shift_min, 'max': self.shift_max,
                                                        'slope': round(self.fit_slope, 4),
-                                                       'line_x': round(self.line_x, 3)})))
+                                                       'line_x': round(self.line_x, 3),
+                                                       'avoid_reason': self.avoid.limit_reason or ''})))
 
     def update_zone_cap(self):
         if self.corridor_enabled:

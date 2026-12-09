@@ -64,3 +64,5 @@ Tools (development only, not used while driving):
   The lateral move starts when LiDAR sees the obstacle within 20 m; the corridor (both sides) is measured by LiDAR
   every scan, the car keeps its lane when the measured corridor allows and brakes if the gap is narrower than the
   car. No stored positions, times or distances (rulebook 2.9).
+- Lap-1 light can be classified 'unknown' until ~356 m (run CF14_3): the existing traffic logic does not brake for a
+  far unknown light and the car overran the line (SIGNAL +10). Rare (1 in ~100 runs); not changed yet.
