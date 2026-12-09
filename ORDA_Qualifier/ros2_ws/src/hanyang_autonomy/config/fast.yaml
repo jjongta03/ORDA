@@ -1,0 +1,218 @@
+hanyang_autonomy:
+  ros__parameters:
+    control_rate_hz: 20.0
+    initial_drive_mode: lane
+    require_start_signal: true
+
+    # Simulator maximum (80 km/h); untested with the lane controller.
+    lane_speed_mps: 22.2
+    # Cone corridor: cone-perception 178b9b8's virtual centre line and simulator dynamics.
+    # The simulator receives the official 80 km/h target; it handles acceleration and slew.
+    # Raw-obstacle, stale-sensor and external perception/traffic stops still take priority.
+    cone_speed_mps: 22.2
+    cone_use_simulator_dynamics: true
+    cone_virtual_lane_enabled: true
+    cone_adaptive_enabled: false
+    cone_lane_k_e: 20.0
+    cone_lane_k_psi: 30.0
+    cone_lane_k_ff: 0.0
+    cone_lookahead_gain_sec: 0.25
+    cone_lookahead_max_m: 12.0
+    # Retained adaptive-mode tuning below is inactive in simulator-dynamics mode.
+    # Lap-time push (2026-12-04): the corridor ran at 3-4 m/s, bound by the curvature limit
+    # sqrt(a_lat / curvature). 8 m/s^2 clipped a cone inside the corridor at 5.7 m/s (run 145200): 5.
+    cone_curvature_limit_enabled: false
+    cone_steering_rate_limit_enabled: false
+    cone_lateral_accel_mps2: 5.0
+    cone_braking_mps2: 10.0
+    cone_reaction_time_sec: 0.2
+    cone_horizon_margin_m: 1.5
+    # Bend curvature from gate centres >= 3 m apart (adjacent 1.5 m gates gave full-lock noise and
+    # held the corridor at 4.5 m/s; offline replay of runs 145711/150201/150654: mean cap 6 -> 8.8).
+    cone_curvature_min_chord_m: 3.0
+    # LiDAR clear-path driving: steer off cones inside 1.3 m of the driven line; when the steered
+    # arc (1.1 m half band) is free, brake-to-free-distance replaces the horizon/bend caps.
+    cone_clear_path_enabled: false
+    cone_clear_half_width_m: 1.1
+    cone_clear_side_m: 1.3
+    cone_clear_max_shift_m: 1.5
+    cone_clear_braking_mps2: 12.0
+    cone_clear_max_range_m: 30.0
+    # Steering checked against LiDAR: candidate arcs (sim yaw 0.5 x bicycle) out to 4 m + 0.6 s of travel (<= 10 m; a fixed arc held longer always meets a corridor row);
+    # reject any that pass within 0.95 m of a return (run 151835 passed a cone 1.0 m off the centre), prefer 0.7 m spare, else stay on the gates.
+    cone_steer_yaw_gain: 0.5
+    cone_steer_half_width_m: 1.0
+    cone_steer_clearance_m: 0.8
+    cone_steer_clearance_weight: 1.5
+    cone_steer_horizon_sec: 0.6
+    cone_steer_min_horizon_m: 4.0
+    cone_steer_max_horizon_m: 10.0
+    cone_vehicle_half_width_m: 0.6
+    cone_boundary_margin_m: 0.4
+    cone_full_speed_confidence: 0.8
+    cone_merge_speed_mps: 22.2
+    cone_handoff_speed_mps: 0.35
+    # Legacy fast-exit cap is used only outside simulator-dynamics mode.
+    # Existing centre-line handoff remains available at the corridor end.
+    cone_merge_fast_enabled: true
+    cone_merge_fast_speed_mps: 10.0
+    cone_lane_handoff_enabled: true
+    cone_lane_handoff_confidence: 0.7
+    cone_lane_handoff_frames: 3
+    max_speed_mps: 22.2
+    # No slow-down in corners: lane driving stays at the maximum speed.
+    curve_speed_reduction: 0.0
+    min_confidence: 0.5
+
+    sensor_timeout_sec: 0.5
+    result_timeout_sec: 0.5
+    result_max_sensor_age_sec: 0.5
+    future_stamp_tolerance_sec: 0.1
+    max_acceleration_mps2: 5.0
+    max_steering_rate_per_sec: 180.0
+    cone_input_mode: observations
+    cone_lookahead_m: 4.0
+    cone_wheelbase_m: 2.5
+    cone_max_wheel_angle_rad: 0.55
+    cone_test_mode: false
+    cone_test_stop_distance_m: 2.0
+    cone_exit_enabled: true
+    cone_exit_min_distance_m: 6.0
+    cone_exit_turn_lead_m: 2.8
+    cone_tail_speed_mps: 22.2
+    cone_tail_max_distance_m: 8.0
+    cone_merge_max_distance_m: 24.0
+    cone_merge_timeout_sec: 90.0
+    cone_merge_steering_gain: 2.0
+    cone_road_entry_clearance_m: 3.5
+
+    # Lap-1 light (run 220905): box height ~0.124 before the crosswalk, ~0.137 just past it, and the
+    # light turned green at ~0.20 while creeping (215744: green right after stopping at 0.239), so
+    # the stop size 0.239 lies past the crosswalk. Creeping the whole way at 0.5..0.15 m/s left the
+    # car on the crosswalk among pedestrians for many seconds. Team rule: drive at full speed and
+    # only brake to stop at the light (pedestrians are the perception judge's job). The cap is
+    # sqrt(creep^2 + 2 decel (d - d_stop)) with d = 8.8 m * 0.239 / box height (1.6 m of creep took
+    # the box from 0.124 to 0.137, so d ~ 2.1 m / height); far boxes (> 50 m) do not limit.
+    traffic_slow_height_ratio: 0.03
+    traffic_target_height_ratio: 0.238994
+    traffic_brake_lead_ratio: 0.0
+    # 2026-12-05: brake late at the simulator maximum (20 m/s^2) so the car spends little time
+    # slowing beside the crosswalk. Distance scale measured from captures (travel vs 1/box height,
+    # runs 150201..152212): K = 3.9..4.4 m, so the stop size 0.239 is ~16.3 m from the light, not
+    # 8.8 (the old value made the car brake twice as early at half the planned rate).
+    traffic_brake_decel_mps2: 20.0
+    traffic_stop_distance_m: 16.3
+    traffic_reaction_time_sec: 0.2
+    traffic_lost_stop_height_ratio: 0.17
+    traffic_approach_speed_mps: 2.0
+    traffic_creep_speed_mps: 2.0
+    traffic_green_hold_sec: 0.3
+    traffic_min_confidence: 0.5
+    traffic_roi_left: 0.15
+    traffic_roi_right: 0.90
+    traffic_roi_bottom: 0.65
+
+perception_judge:
+  ros__parameters:
+    # Initial estimates; tune with real model boxes and driving.
+    min_confidence: 0.5
+    max_scan_age_sec: 0.5
+    # Last-resort straight-ahead stop; lane avoidance brakes earlier along the lane.
+    stop_distance_m: 1.5
+    stop_half_width_m: 0.9
+    stop_min_points: 2
+    # Pedestrians: the simulator resets the car to before the crosswalk when it drives onto a
+    # crosswalk with anyone on it, even at the road edge (runs 220905, 024610), so the band
+    # covers the whole road: anyone on it slows the car to stop 3 m short.
+    person_half_width_m: 4.5
+    # 2026-12-05 team rule: brake for pedestrians like for the light - full speed until the
+    # last moment, then the simulator maximum (20 m/s^2), stopping 3 m short (person_min_distance_m).
+    person_decel_mps2: 20.0
+    person_reaction_sec: 0.2
+    barrier_min_height_ratio: 0.05
+    gate_min_width_ratio: 0.8
+    gate_min_center_y_ratio: 0.7
+    gate_confirm_frames: 2
+    gate_rearm_sec: 5.0
+    # All four dataset runs end at the second return to the start gate.
+    finish_lap_count: 2
+
+lane_node:
+  ros__parameters:
+    # 주행 라인: 중앙선 기준 오프셋 [m] (0 = 중앙선 위, + = 오른쪽, - = 왼쪽)
+    # -2.0 = 1차선(중앙선 왼쪽) 중앙. 코스가 전부 왼쪽 커브라 안쪽 차선이 더 짧음 (룰북 3.3: 중앙선 침범 페널티 없음)
+    lane_offset_m: -2.0
+    # 전방 주시거리 L = base + gain * 속도, [min, max] 로 제한 [m]
+    lookahead_base_m: 4.0
+    lookahead_gain_s: 0.25
+    lookahead_min_m: 4.0
+    lookahead_max_m: 12.0
+    # 조향 = k_e * 횡오차[m] + k_psi * 방향오차[rad] + k_ff * 곡률[1/m]  (초기값, 시뮬레이터에서 튜닝)
+    k_e: 20.0
+    k_psi: 30.0
+    k_ff: 0.0
+    ff_preview_sec: 0.4
+    # >0 이면 곡률로 속도 상한 제안 (v <= sqrt(a/kappa)). 0 이면 제안 안 함
+    max_lat_accel: 0.0
+    curve_preview_m: 12.0
+    # 디버그 영상 /autonomy/lane/debug_image (제출 시 false)
+    publish_debug: false
+    debug_rate_hz: 10.0
+    # Stationary-vehicle avoidance zone: starts when an obstacle matches a blue (first_car) box,
+    # ends when a traffic light is seen. Inside it any vehicle or obstacle in the path is bypassed
+    # left or right (whichever side is open); outside it obstacles stop the car.
+    avoid_enabled: true
+    # 2026-12-05 team rule: the avoidance zone starts only once the blue (first) car's box is
+    # >= 4% of the image height (~14 px of 360: a ~1.5 m tall car ~31 m ahead with F = 300 px).
+    # The zone used to start ~100 m early (run 155400 then bypassed a roadside object and stalled).
+    # The zone-ON log prints the box height ratio for tuning.
+    confirm_min_blue_box_height_ratio: 0.04
+    avoid_all_obstacles: false
+    # Ego half width (estimate for a ~1.8 m car) and side clearance; code defaults 0.5/0.3 were placeholders.
+    avoid_vehicle_half_width_m: 0.9
+    avoid_margin_m: 0.6
+    # Road edges measured ~3.9 m either side of the centre line in dataset frames (camera-height estimate).
+    avoid_road_min_m: -3.6
+    avoid_road_max_m: 3.6
+    # Distance past the target's near face before returning: its length (~4.5) + ego rear (~3.5).
+    avoid_pass_clearance_m: 8.0
+    # Use the normal driving ceiling while bypassing a parked vehicle.
+    avoid_speed_limit_mps: 22.2
+    avoid_curve_lat_accel_mps2: 0.0
+    zone_speed_mps: 0.0
+    # Lateral shift: 0.35 m per metre travelled, at least 1.75 m/s.
+    avoid_lateral_per_m: 0.35
+    avoid_offset_rate_mps: 1.75
+    # Lap 2+: when the barrier on the left is open (barrier_open), turn left into the cone area;
+    # the cone module takes over once its corridor is in view. Distances are initial estimates.
+    entry_enabled: true
+    # From the inner lane (-2 m), shift to the cone entrance at -2.5 m.
+    entry_shift_offset_m: -0.5
+    # Allow LiDAR gap steering slightly earlier as the open pole approaches.
+    entry_near_height_ratio: 0.40
+    entry_turn_offset_m: -0.5
+    # Entry speed at the pole and through the turn. Entered at 8, 12 and 16 m/s (runs 224307,
+    # 224529, 224741; faster turns start earlier, cone_entry.py). At 22.2 m/s (run 230003) the
+    # cone module took over at ~22 m/s and the car ploughed through the cones, so not full speed.
+    # 16 m/s ploughed into the cones (233421); 12 m/s swung wide into the right-hand cones of
+    # the mouth (030204, team report): 8 m/s turns tighter and enters centred (224307).
+    # 2026-12-05 team request: enter with as little braking as possible. 12 m/s entered cleanly
+    # before (224529); the LiDAR-checked steering below now guards the cones. Brake late and hard.
+    entry_speed_mps: 12.0
+    entry_turn_speed_mps: 12.0
+    entry_approach_decel_mps2: 15.0
+    # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
+    # the entrance (0.7 towards the left cone put the car ~1 m from the left row inside).
+    entry_lidar_steer: true
+    entry_lidar_half_width_m: 1.0
+    entry_lidar_clearance_m: 0.8
+    entry_gap_aim_left: 0.5
+
+object_detection:
+  ros__parameters:
+    model_path: models/best.pt  # v1; use models/best_v2.pt for v2
+    # Keep this budget after Ultralytics' first-predict thread reset. Process only the
+    # newest pending frame; never extend the existing main/perception watchdogs.
+    torch_threads: 2
+    imgsz: 640
+    max_frame_age_sec: 0.4
