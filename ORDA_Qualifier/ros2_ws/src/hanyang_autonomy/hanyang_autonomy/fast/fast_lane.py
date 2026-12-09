@@ -16,7 +16,9 @@ import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
 from std_msgs.msg import Float32, String
 
+from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
+from .zone_corridor import CorridorConfig, ZoneCorridor
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
 APPLIED_TOPIC = '/autonomy/fast/lane_shift_applied'
@@ -35,6 +37,39 @@ class FastLaneNode(LaneNode):
         self.zone_speed_cfg = self.zone_speed
         self.zone_small_speed = float(self.declare_parameter('fast_zone_small_speed_mps', 0.0, ro).value)
         self.zone_small_offset = float(self.declare_parameter('fast_zone_small_offset_m', 1.5, ro).value)
+        # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
+        self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
+        cdef = CorridorConfig()
+        ccfg = CorridorConfig(**{k: type(getattr(cdef, k))(self.declare_parameter('corridor_' + k, getattr(cdef, k), ro).value)
+                                 for k in cdef.__dataclass_fields__})
+        self.corridor = ZoneCorridor(ccfg)
+        self.corridor_active = False
+        original_update = self.avoid.update
+
+        def zone_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min=0.15, range_max=35.0, **kw):
+            if self.corridor_enabled and self.entry.phase == 'IDLE' and (
+                    self.confirm.zone or (self.corridor_active and abs(self.corridor.offset) > 0.05)):
+                if not self.corridor_active:
+                    self.corridor.reset()
+                    self.corridor_active = True
+                    self.get_logger().info('fast corridor ON')
+                clusters = self.avoid._clusters(ranges, angle_min, angle_inc, range_min, range_max)
+                base = self.avoid.base_offset_m
+                if not self.confirm.zone:
+                    clusters = []          # zone over: straight back to the base lane
+                aim, cap = self.corridor.update(clusters, fit, speed_mps, dt, base)
+                b = self.corridor.bounds
+                self.get_logger().info(
+                    f'fast corridor {self.corridor.reason} bounds={b[0]:+.2f}..{b[1]:+.2f} '
+                    f'target={self.corridor.target:+.2f} offset={self.corridor.offset:+.2f} aim={aim:+.2f} '
+                    f'ego={self.corridor.ego:+.2f} cap={cap:.1f} v={speed_mps:.1f}', throttle_duration_sec=0.2)
+                return AvoidDecision(True, aim, cap)
+            if self.corridor_active:
+                self.corridor_active = False
+                self.get_logger().info('fast corridor OFF')
+            return original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
+
+        self.avoid.update = zone_update
         self.shift_target = 0.0
         self.shift_target_at = None
         self.shift_applied = 0.0
@@ -92,6 +127,9 @@ class FastLaneNode(LaneNode):
                                                        'line_x': round(self.line_x, 3)})))
 
     def update_zone_cap(self):
+        if self.corridor_enabled:
+            self.zone_speed = 0.0       # the corridor planner sets its own speed
+            return
         if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
             return
         swing = max(abs(self.avoid.offset), abs(self.avoid.target))

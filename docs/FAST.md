@@ -49,3 +49,18 @@ Tools (development only, not used while driving):
   size. Scanned 97 runs: every short green next to red/yellow was a far box (<= 0.131 of the image height); none at
   the stop size (~0.239). Conservative rule kept for far lights. Signal-violation risk judged ~0, gain ~0.2 s.
 - Lane search worked live twice (ZS9, ZS12): the car got moving again, at the cost of one off-course respawn each (better than a 600 s stall).
+
+## 2026-12-09 evening: new instructions (target < 42 s)
+- Runs held beside the closed barrier (simulator bug) are INVALID: rerun, excluded from statistics.
+- Lap-1 light, measured on 14+ runs: green until the car passes ~335-339 m (odometer from first motion), then
+  red directly (no yellow seen in any run); green again 5.75 s after the trigger. The checkerboard starts ~3-4 m
+  in front of where we stop (~363 m), i.e. >= 25 m past the trigger: even at 22.2 m/s it is crossed ~1.1 s after
+  the switch, on red (+10 s). Passing before red is impossible. A timed rolling approach (arrive at the line as
+  it turns green, using the measured 5.75 s) would save ~2.7 s, but it drives by a stored timetable instead of the
+  sensed light state: NOT implemented (conservative reading of rulebook 2.9); left for the human to decide.
+  Creeping closer to the line on the sensed red would save only ~0.15 s.
+- Parked-car zone, `fast/zone_corridor.py`: the team allows the prior that the parked cars stand in lane 2, 1, 2.
+  Used only as "an obstacle left of the centre line bounds the corridor on the left, right of it on the right".
+  The lateral move starts when LiDAR sees the obstacle within 20 m; the corridor (both sides) is measured by LiDAR
+  every scan, the car keeps its lane when the measured corridor allows and brakes if the gap is narrower than the
+  car. No stored positions, times or distances (rulebook 2.9).

@@ -73,6 +73,20 @@ class PedestrianConfig:
     shift_steps: int = 3
     shift_rate_m_per_m: float = 0.12       # planning rate (lane node shifts at 0.15 m/m)
     shift_lag_m: float = 6.0
+    # Team rule (2026-12-09): full speed in the current lane if safe, else a lane change at full speed
+    # (smallest shift that is safe), else brake in the current lane; never shift and brake together.
+    ordered_choice: bool = False
+    full_speed_mps: float = 21.5           # a cap at or above this counts as full speed
+    # Time-to-collision brake: a person predicted inside the car band (half_width + ttc_margin_m)
+    # when the car arrives within ttc_brake_sec -> full brake, whatever else the plan says.
+    ttc_brake_sec: float = 0.0
+    ttc_margin_m: float = 0.4
+    # Window check for "full speed" options: the person must be out of the car band (half_width +
+    # window_gap_m) window_margin_sec before the front bumper reaches their line, or enter it only
+    # window_margin_sec after the rear bumper passed it.
+    window_gap_m: float = 0.6
+    window_margin_sec: float = 0.35
+    full_accel_mps2: float = 4.5
     shift_min_gain_mps: float = 1.0
     shift_hold_m: float = 15.0             # keep the shift this far after the last reason for it
     # Runners only: turning onto the road after the cones made everything "move" at -25..+79 m/s and
@@ -191,7 +205,29 @@ class PedestrianPlanner:
 
         current = self.shift_request if shift_allowed else 0.0
         best = evaluate(current)
-        if shift_allowed and c.shift_enabled:
+        def full(res):
+            if res[0][1].startswith('ttc') or res[0][1].startswith('in_path'):
+                return False
+            if res[0][0] is None or res[0][0] >= c.full_speed_mps:
+                return True
+            return self.full_speed_safe(t, ego_speed, shift, res[1])
+        if c.ordered_choice and shift_allowed and c.shift_enabled and not full(best):
+            movers = [vx for (z, _, vx, n) in best[2]
+                      if n >= c.shift_min_points and c.moving_speed_mps <= abs(vx) <= c.shift_max_runner_mps and z > 0]
+            if movers:
+                direction = -1.0 if sum(movers) > 0 else 1.0
+                for k in range(1, c.shift_steps + 1):
+                    target = current + direction * k * c.shift_step_m
+                    if not self.shift_bounds[0] - 1e-6 <= target <= self.shift_bounds[1] + 1e-6:
+                        break
+                    res = evaluate(target)
+                    if full(res):
+                        best = res              # lane change only, at full speed
+                        break
+            # else: no safe full-speed shift -> brake in the current lane (best = current)
+        if c.ordered_choice and full(best) and best[0][0] is not None:
+            best = ((None, 'window_clear ' + best[0][1]),) + best[1:]
+        elif not c.ordered_choice and shift_allowed and c.shift_enabled:
             movers = [vx for (z, _, vx, n) in best[2]
                       if n >= c.shift_min_points and c.moving_speed_mps <= abs(vx) <= c.shift_max_runner_mps and z > 0]
             if movers:
@@ -217,6 +253,47 @@ class PedestrianPlanner:
         self.shift_request = target
         if target != 0.0 and self.reason == '':
             self.reason = f'shift {target:+.1f}'
+
+    def car_time(self, dist, v0):
+        """Time to cover dist accelerating from v0 at full_accel up to max speed."""
+        c = self.config
+        vmax = max(v0, c.full_speed_mps)
+        if dist <= 0:
+            return 0.0
+        a = c.full_accel_mps2
+        d_acc = max(0.0, (vmax * vmax - v0 * v0) / (2 * a))
+        if dist <= d_acc:
+            return (math.sqrt(v0 * v0 + 2 * a * dist) - v0) / a
+        return (vmax - v0) / a + (dist - d_acc) / vmax
+
+    def full_speed_safe(self, t, ego_speed, shift, target):
+        """True when driving at full speed towards `target` passes every tracked person (time windows)."""
+        c = self.config
+        self.plan(t, ego_speed, shift, target)          # fills self.people (z, car-relative x, vx, n)
+        band = c.half_width_m + c.window_gap_m
+        for z, x, vx, n in self.people:
+            reach = z - c.front_offset_m
+            if reach + c.front_offset_m + c.rear_offset_m < 0 or abs(x) > c.max_lateral_m:
+                continue
+            moving = n >= c.min_track_points and abs(vx) >= c.moving_speed_mps
+            if not moving:
+                if abs(x) <= band:
+                    return False
+                continue
+            t_front = self.car_time(reach, ego_speed)
+            t_rear = self.car_time(z + c.rear_offset_m, ego_speed)
+            run = min(c.assumed_max_speed_mps, max(c.entry_speed_mps, c.entry_speed_factor * abs(vx)))
+            slow = max(c.assumed_min_speed_mps, abs(vx))
+            sgn = 1.0 if vx > 0 else -1.0
+            # earliest entry (fast runner), latest exit (slow runner) of the band
+            t_in = max(0.0, (-band - sgn * x) / run) if sgn * x < -band else (0.0 if abs(x) <= band else None)
+            if t_in is None:
+                continue                                    # beyond the band, moving away
+            t_out = (band - sgn * x) / slow
+            if t_out + c.window_margin_sec <= t_front or t_in >= t_rear + c.window_margin_sec:
+                continue
+            return False
+        return True
 
     def plan(self, t, ego_speed, shift=0.0, target=None):
         """Cap for driving towards lateral shift `target` (lane-relative, from `shift` now)."""
@@ -246,6 +323,12 @@ class PedestrianPlanner:
             if reach < 0.0:
                 continue        # beside or behind the bumper: braking cannot help (run 173020)
             moving = n >= c.min_track_points and abs(vx) >= c.moving_speed_mps
+            if c.ttc_brake_sec > 0 and ego_speed > 1.0:
+                t_a = reach / ego_speed
+                if moving and t_a <= c.ttc_brake_sec and abs(x + vx * t_a) <= c.half_width_m + c.ttc_margin_m:
+                    if cap is None or 0.0 < cap:
+                        cap, reason = 0.0, f'ttc z={z:.1f} x={x:+.1f} vx={vx:+.1f} t={t_a:.2f}'
+                    continue
             if not moving:
                 if abs(x) > W or n < 2 and abs(x) > 0.6 * W:
                     continue                                    # standing beside the path

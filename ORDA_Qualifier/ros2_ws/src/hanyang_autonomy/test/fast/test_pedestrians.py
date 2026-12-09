@@ -116,6 +116,29 @@ class ShiftTest(unittest.TestCase):
         p = self.run_crossing((-0.4, 3.6))
         self.assertGreater(p.shift_request, 0.0)
 
+    def run_ordered(self, bounds):
+        from dataclasses import replace
+        from hanyang_autonomy.fast.pedestrians import PedestrianConfig
+        p = PedestrianPlanner(replace(PedestrianConfig(), ordered_choice=True, ttc_brake_sec=1.2))
+        p.shift_bounds = bounds
+        travelled, applied, dt = 0.0, 0.0, 0.05
+        for i in range(6):
+            t = i * dt
+            box = person_box(36.0 - travelled, 6.6 - 6.0 * t - applied)
+            p.update(t, frame(t, box), 22.0, shift=applied, shift_allowed=True)
+            travelled += 22.0 * dt
+        return p
+
+    def test_shift_is_taken_at_full_speed(self):
+        p = self.run_ordered((-0.4, 3.6))
+        self.assertIsNone(p.cap)               # lane change only, no braking with it
+
+    def test_no_room_to_shift_brakes_in_lane(self):
+        p = self.run_ordered((-0.4, 0.0))
+        self.assertEqual(p.shift_request, 0.0)
+        self.assertIsNotNone(p.cap)
+        self.assertLess(p.cap, 21.5)
+
     def test_no_shift_outside_the_road(self):
         p = self.run_crossing((-0.4, 0.0))
         self.assertEqual(p.shift_request, 0.0)
