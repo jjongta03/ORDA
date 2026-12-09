@@ -41,3 +41,7 @@ Tools (development only, not used while driving):
   tracked people (bearing/range/odometry) and bounded by the road limits the existing avoidance planner already uses.
   No positions or timetables. The lane-1 light turns red when the car reaches ~337 m and green 5.75 s later (measured);
   we never anticipate it (that would be a timetable).
+- Lost-lane search (`LaneSearch`, run 1209_201736 EX3): the slalom around the parked yellow car left the car facing
+  the right road edge, the centre line out of view, and main waited in SAFE_STOP for good. After 1 s stopped with
+  lane_invalid/lane_low_confidence the car creeps at 3 m/s steering towards where the line was last seen (lane fit,
+  no map), backs up straight after 2.5 s, repeats. Any other stop reason (perception timeout etc.) still stops.

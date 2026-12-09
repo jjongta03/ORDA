@@ -40,3 +40,6 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | 12-09 19:34 | + shift range from road bounds (right only) | SHB1-SHB5 | 46.04 / 46.25 / 46.27 / 45.67 / 46.31 | 27.5/18.6 | 0 | | |
 | 12-09 19:42 | + bearing corrected by lane slope (test) | SHC1-SHC5 | 80.56 / 46.72 / 46.72 / 46.68 / 46.64 | | SHC1 PED | | overcorrected; shift held from the cone exit into the last crosswalk |
 | 12-09 19:50 | slope off, shift only on a steady lane, runners only | SHD1-SHD6 | 46.24 / 46.42 / 46.15 / 46.30 / 46.16 / 46.31 | 27.65/18.6 | 0 | | 6/6 clean, mean 46.26 |
+| 12-09 19:59 | zone 15 m/s cap only after the first avoidance move (test) | ZA1-ZA10 | 52.37 / 46.13 / 52.24 / 46.80 / 46.44 / 46.38 / 46.30 / 46.40 / 46.03 / 46.37 | 27.64/18.6 | ZA1, ZA3 CONE (cone exit, not related) | | no lap-1 gain; off |
+| 12-09 20:14 | cone exit 13 / post-cone 16 m/s (test) | EX1-EX6 | 45.89 / 46.36 / stall / 46.03 / 52.26 / 46.24 | 27.7/18.4 | EX5 CONE | | -0.25 s lap 2 but 1 cone hit in 5: rejected. EX3 stalled in lap 1 (below) |
+| 12-09 20:25 | lost-lane search (SAFE_STOP lane_invalid, stopped 1 s: creep 3 m/s towards the last seen line) | LS1-LS6 | 46.41 / 46.12 / 46.76 / 46.41 / 46.24 / 46.51 | 27.75/18.66 | 0 | | never triggered in normal runs; fixes EX3-type stall (untested live) |

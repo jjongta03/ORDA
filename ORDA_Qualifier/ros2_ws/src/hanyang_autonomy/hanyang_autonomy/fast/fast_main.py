@@ -16,7 +16,8 @@ from ..main_node import HanyangAutonomy
 from ..road_detection import road_target
 from ..judgment import decode_detections
 from .pedestrians import PedestrianConfig, PedestrianPlanner
-from .shaping import DecisionShaper, FastLimiter, ResumeLimiter, ShapingConfig, StuckConfig, StuckGuard
+from .shaping import (DecisionShaper, FastLimiter, LaneSearch, ResumeLimiter, SearchConfig, ShapingConfig,
+                      StuckConfig, StuckGuard)
 
 FAST_STATUS_TOPIC = '/autonomy/fast/status'
 
@@ -40,6 +41,14 @@ class FastAutonomy(HanyangAutonomy):
                         for f in fields(StuckConfig)}
         self.stuck = StuckGuard(self.limiter, StuckConfig(**stuck_values), self.get_logger().info)
         self.limiter = self.stuck
+        search_defaults = SearchConfig()
+        search_values = {f.name: self.declare_parameter('search_' + f.name, getattr(search_defaults, f.name),
+                                                        descriptor=ParameterDescriptor(read_only=True)).value
+                         for f in fields(SearchConfig)}
+        self.line_x = -1.0     # the centre line is on the left of the -2 m lane until seen otherwise
+        self.search = LaneSearch(self.limiter, SearchConfig(**search_values), lambda: self.speed_mps,
+                                 lambda: self.line_x, self.get_logger().info)
+        self.limiter = self.search
         ped_defaults = PedestrianConfig()
         ped_values = {f.name: self.declare_parameter('ped_' + f.name, getattr(ped_defaults, f.name),
                                                      descriptor=ParameterDescriptor(read_only=True)).value
@@ -143,6 +152,7 @@ class FastAutonomy(HanyangAutonomy):
             self.shift_allowed = bool(data['allowed'])
             self.pedestrians.shift_bounds = (float(data.get('min', 0.0)), float(data.get('max', 0.0)))
             self.lane_slope = float(data.get('slope', 0.0))
+            self.line_x = float(data.get('line_x', self.line_x))
             self.shift_at = time.monotonic()
         except (ValueError, KeyError, TypeError):
             self.shift_allowed = False

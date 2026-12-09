@@ -242,3 +242,73 @@ class StuckGuard:
                 steering = max(-100.0, min(100.0, steering + c.retry_bias))
         self.last_cmd = speed
         return speed, steering
+
+
+@dataclass
+class SearchConfig:
+    enabled: bool = True
+    wait_sec: float = 1.0          # stopped this long on a lost lane before searching
+    stopped_mps: float = 0.5
+    creep_mps: float = 3.0
+    creep_steering: float = 70.0
+    creep_sec: float = 2.5
+    back_mps: float = -3.0
+    back_sec: float = 1.5
+
+
+class LaneSearch:
+    """Lost-lane recovery (run 201736: the slalom left the car facing the road edge with the centre
+    line out of view and main waited in SAFE_STOP for good). Only for a live lane node that cannot see
+    the line (lane_invalid / lane_low_confidence) while the car stands still: creep towards the side the
+    line was last seen on, back up straight if it is still lost, repeat. Any other reason wins at once."""
+
+    REASONS = ('lane_invalid', 'lane_low_confidence')
+
+    def __init__(self, base, config, measured_speed, line_side, log=None):
+        self.base = base
+        self.config = config
+        self.measured_speed = measured_speed
+        self.line_side = line_side          # callable: last seen centre-line x (m, right +)
+        self.log = log
+        self.lost_since = None
+        self.phase = None
+        self.phase_at = None
+        self.events = 0
+
+    @property
+    def steering(self):
+        return self.base.steering
+
+    @property
+    def speed(self):
+        return self.base.speed
+
+    def apply(self, decision, now):
+        c = self.config
+        speed, steering = self.base.apply(decision, now)
+        lost = (c.enabled and decision.mode == Mode.SAFE_STOP and decision.reason in self.REASONS)
+        if not lost:
+            if self.phase is not None and self.log:
+                self.log(f'fast: lane search ended ({decision.mode.name} {decision.reason})')
+            self.lost_since, self.phase = None, None
+            return speed, steering
+        if self.phase is None:
+            if abs(self.measured_speed()) > c.stopped_mps:
+                self.lost_since = None
+                return speed, steering
+            if self.lost_since is None:
+                self.lost_since = now
+            if now - self.lost_since < c.wait_sec:
+                return speed, steering
+            self.phase, self.phase_at = 'creep', now
+            self.events += 1
+            if self.log:
+                self.log(f'fast: lane search, creeping towards line x={self.line_side():+.2f}')
+        if self.phase == 'creep' and now - self.phase_at >= c.creep_sec:
+            self.phase, self.phase_at = 'back', now
+        elif self.phase == 'back' and now - self.phase_at >= c.back_sec:
+            self.phase, self.phase_at = 'creep', now
+        if self.phase == 'back':
+            return c.back_mps, 0.0
+        side = -1.0 if self.line_side() < 0 else 1.0
+        return c.creep_mps, side * c.creep_steering
