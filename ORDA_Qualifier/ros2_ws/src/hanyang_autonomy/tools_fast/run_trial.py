@@ -161,6 +161,9 @@ def main():
             stop(proc)
         for f in res_dir.iterdir():
             shutil.copy(f, run_dir / f.name)
+        player_log = Path('/mnt/c/Users/rnals/AppData/LocalLow/ORDA/ORDA_Autonomous_Sim/Player.log')
+        if player_log.exists():          # read-only copy of the simulator's own log
+            shutil.copy(player_log, run_dir / 'Player.log')
     (run_dir / 'meta.txt').write_text(
         f'launch={a.launch}\nset={a.set}\nargs={a.largs}\neval={not a.no_eval}\nwall={time.time() - t0:.1f}\n'
         f'commit={subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()}\n')

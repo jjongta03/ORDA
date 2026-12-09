@@ -42,8 +42,14 @@ class PedestrianConfig:
     pass_gap_m: float = 0.6
     pass_gap_wide_m: float = 1.5
     stop_room_m: float = 4.0
-    commit_brake_mps2: float = 20.0
-    commit_latency_sec: float = 0.1
+    # Measured stop from a zero cap: ~15-17 m/s^2 after ~0.15 s (run 183346: braking from 21.4 m/s
+    # for a person 19 m ahead hit them, PEDESTRIAN +15 s; passing had a 0.6 m gap).
+    commit_brake_mps2: float = 15.0
+    # Crossing cap plan: 0 = constant speed to the line (crawled at ~12 m/s, run 182248).
+    crossing_accel_mps2: float = 4.0
+    stop_line_margin_m: float = 0.5        # can stop with the bumper this far before the person's line
+    no_stop_min_gap_m: float = -1.0        # cannot stop: pass unless the person is surely in front
+    commit_latency_sec: float = 0.2
     stop_gap_m: float = 3.0
     brake_mps2: float = 15.0
     front_offset_m: float = 1.0            # camera to front bumper
@@ -186,8 +192,13 @@ class PedestrianPlanner:
                     gap = abs(x) - run * t_rear - c.half_width_m
                     stop_dist = ego_speed ** 2 / (2.0 * c.commit_brake_mps2) + ego_speed * c.commit_latency_sec
                     stop_room = reach - c.stop_gap_m - stop_dist
-                    need = (0.0 if tr.committed or stop_room < 0.0 else
-                            c.pass_gap_m if stop_room < c.stop_room_m else c.pass_gap_wide_m)
+                    can_stop = stop_dist <= reach - c.stop_line_margin_m
+                    if not can_stop:
+                        need = c.no_stop_min_gap_m        # braking would arrive later, into the path
+                    elif tr.committed:
+                        need = 0.0
+                    else:
+                        need = c.pass_gap_m if stop_room < c.stop_room_m else c.pass_gap_wide_m
                     if gap >= need:
                         tr.committed = True
                         self.passing.append(f'pass_before z={z:.1f} x={x:+.1f} gap={gap:.1f} room={stop_room:.1f}')
@@ -196,7 +207,10 @@ class PedestrianPlanner:
                 speed = min(c.assumed_max_speed_mps, max(c.assumed_min_speed_mps, abs(vx)))
                 exit_x = -W if vx < 0 else W
                 t_clear = abs(exit_x - x) / speed
-                v = max(0.0, reach - c.crossing_standoff_m) / (t_clear + c.time_margin_sec)
+                d, T = max(0.0, reach - c.crossing_standoff_m), t_clear + c.time_margin_sec
+                # Same arrival time as a constant d/T, but slower now and accelerating at most
+                # crossing_accel_mps2 (the simulator allows 5), so the car crosses the line faster.
+                v = max(0.0, d - 0.5 * c.crossing_accel_mps2 * T * T) / T
                 why = f'crossing z={z:.1f} x={x:+.1f} vx={vx:+.1f} clear={t_clear:.2f}'
             if cap is None or v < cap:
                 cap, reason = v, why

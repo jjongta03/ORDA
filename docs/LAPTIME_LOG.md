@@ -28,3 +28,8 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | 12-09 17:58 | +steer cap one-sided (>55 -> 16 m/s) | O1-O5 | 51.88 / 51.66 / 51.71 / DNF / 51.85 | | 0 | 32/19.7 | capped at normal curve exit -> too slow to pass before the 2nd-crosswalk pedestrians: lap 1 +4 s |
 | 12-09 18:07 | steer cap only on +-42 within 1.2 s (weave) | P1-P5 | 46.68 / stall / 46.50 / 46.63 / 46.56 | 27.9/18.6 | 0 | | |
 | 12-09 18:16 | same, baked into fast.yaml | Q1-Q3 | 46.58 / 51.07 / 46.57 | | 0 | | |
+| 12-09 18:22 | weave cap only >= 16.5 m/s | R1/R2 | 46.46 / 46.58 | 27.9/18.6 | 0 | | |
+| 12-09 18:25 | zone 18 m/s (test) | Z18_1-4 | 74.71 / 45.89 / 46.48 / 46.41 | | RESPAWN / 0 / 0 / 0 | | rejected: 1 of 4 off road, gain <= 0.7 s |
+| 12-09 18:32 | crossing cap plans accel 4 m/s^2 | S1-S4 | 46.61 / 85.40 / 46.36 / held | | 0 / PED / 0 | | S2: braked for a person seen 19 m ahead at 21 m/s, could not stop |
+| 12-09 18:40 | pass when the car cannot stop (brake model 15 m/s^2 + 0.2 s) | T1-T5 | 46.71 / 46.40 / 46.64 / held / 46.50 | | 0 | | |
+| 12-09 18:51 | + image-based stuck guard | U1-U6 | 46.36 / 46.65 / 46.49 / 46.66 / 46.58 / 46.46 | 27.8/18.6 | 0 | | 6/6 clean |

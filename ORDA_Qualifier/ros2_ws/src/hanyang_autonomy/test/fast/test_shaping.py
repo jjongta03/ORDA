@@ -87,3 +87,43 @@ class SteerCapTest(unittest.TestCase):
         self.assertEqual(sh.shape(Decision(Mode.LANE, 22.2, 60.0, 'x'), 0.8, 'IDLE', False, 0.0).target_speed_mps, 16.0)
         self.assertEqual(sh.shape(Decision(Mode.LANE, 22.2, 0.0, 'x'), 1.7, 'IDLE', False, 0.0).target_speed_mps, 16.0)
         self.assertEqual(sh.shape(Decision(Mode.LANE, 22.2, 0.0, 'x'), 2.0, 'IDLE', False, 0.0).target_speed_mps, 22.2)
+
+
+class StuckGuardTest(unittest.TestCase):
+    def test_still_image_at_speed_triggers_stop_then_reverse(self):
+        import numpy as np
+        from hanyang_autonomy.decision import Decision, Mode
+        from hanyang_autonomy.fast.shaping import StuckConfig, StuckGuard
+
+        class Base:
+            speed = steering = 0.0
+
+            def apply(self, decision, now):
+                return decision.target_speed_mps, decision.steering_command
+        g = StuckGuard(Base(), StuckConfig())
+        d = Decision(Mode.LANE, 22.0, 0.0, 'x')
+        img = np.zeros(100, dtype=np.uint8)
+        outs = []
+        for i in range(80):
+            t = i * 0.05
+            g.on_image_signature(img, t)
+            outs.append(g.apply(d, t))
+        self.assertEqual(outs[10], (22.0, 0.0))
+        self.assertIn((0.0, 0.0), outs[21:30])
+        self.assertIn((-3.0, 0.0), outs[30:50])
+
+    def test_moving_image_never_triggers(self):
+        import numpy as np
+        from hanyang_autonomy.decision import Decision, Mode
+        from hanyang_autonomy.fast.shaping import StuckConfig, StuckGuard
+
+        class Base:
+            speed = steering = 0.0
+
+            def apply(self, decision, now):
+                return decision.target_speed_mps, decision.steering_command
+        g = StuckGuard(Base(), StuckConfig())
+        d = Decision(Mode.LANE, 22.0, 0.0, 'x')
+        for i in range(80):
+            g.on_image_signature(np.full(100, i % 50, dtype=np.uint8), i * 0.05)
+            self.assertEqual(g.apply(d, i * 0.05), (22.0, 0.0))

@@ -32,5 +32,8 @@ Tools (development only, not used while driving):
   coordinates. "Pass before" decides per frame from the measured lateral speed. Allowed under 2.9 (sensor-based).
 - Weave cap / ResumeLimiter / cone caps: functions of the current lane controller output, measured speed and the cone
   module phase. No course coordinates.
-- Runs with a frozen camera image and a constant full-speed command for 20 s+ (3 of ~45) are simulator stalls, not
-  driving results; `analyze.py` prints INVALID for them.
+- "Held" runs (5 of ~70: 171044, 173143, 180903, 183641, 184505): always at t=12.2 s, ~191 m of lap 1, beside the
+  closed cone barrier, the camera image freezes for good while the command and the reported speed stay 22.2 m/s and
+  the race never ends. Same symptom as the car being held after the finish. Not reproducible on demand.
+  `analyze.py` prints INVALID; fast_main has an image-based stuck guard (stop + 1 s reverse) to test whether
+  the car can be released. The race clock starts at first motion; a lap ends at the checkerboard after the light.

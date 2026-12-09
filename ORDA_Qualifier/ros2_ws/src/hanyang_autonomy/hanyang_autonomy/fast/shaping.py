@@ -46,6 +46,9 @@ class ShapingConfig:
     steer_cap_window_sec: float = 1.2
     steer_cap_hold_sec: float = 1.0
     steer_cap_speed_mps: float = 16.0
+    # Only samples at speed: the 90-degree merge after the cone area swings both ways at ~14 m/s and
+    # the cap then held 16 m/s into the last crosswalk (run 181813, pedestrians crossing, +4.5 s).
+    steer_cap_min_speed_mps: float = 16.5
     resume_steering_sec: float = 0.3
 
 
@@ -58,7 +61,7 @@ class DecisionShaper:
         self.cap_reason = ''
         self.left_at = self.right_at = self.weave_at = None
 
-    def shape(self, decision, now, cone_phase, cone_completed, distance_step):
+    def shape(self, decision, now, cone_phase, cone_completed, distance_step, ego_speed=None):
         c = self.config
         self.cap_reason = ''
         if cone_completed:
@@ -74,7 +77,7 @@ class DecisionShaper:
         if decision.mode not in (Mode.LANE, Mode.CONE):
             return decision
         speed = decision.target_speed_mps
-        if decision.mode == Mode.LANE:
+        if decision.mode == Mode.LANE and (ego_speed is None or ego_speed >= c.steer_cap_min_speed_mps):
             if decision.steering_command > c.steer_cap_threshold:
                 self.right_at = now
             elif decision.steering_command < -c.steer_cap_threshold:
@@ -152,4 +155,82 @@ class ResumeLimiter:
         speed, steering = self.base.apply(decision, now)
         if driving and speed > 0:
             self.last_drive_steering, self.last_drive_at = steering, now
+        return speed, steering
+
+
+@dataclass(frozen=True)
+class StuckConfig:
+    # Runs 171044/173143/180903/183641/184505 (5 of ~70): at the same spot of lap 1 the camera image
+    # froze for good while the command and the reported speed stayed 22.2 m/s (car held, race never
+    # finished). Detect: image unchanged for still_sec while commanding > min_cmd_mps; then stop for
+    # stop_sec and reverse at reverse_mps for reverse_sec, then drive again. Sensor-based only.
+    enabled: bool = True
+    still_sec: float = 1.0
+    still_diff: float = 0.5        # mean abs difference of sampled bytes
+    min_cmd_mps: float = 8.0
+    stop_sec: float = 0.4
+    reverse_sec: float = 1.0
+    reverse_mps: float = -3.0
+
+
+class StuckGuard:
+    """Image-based stuck detection with a stop-and-reverse recovery; wraps the limiter."""
+
+    def __init__(self, base, config, log=None):
+        self.base = base
+        self.config = config
+        self.log = log
+        self.sig = None
+        self.still_since = None
+        self.last_cmd = 0.0
+        self.phase = None
+        self.phase_at = None
+        self.events = 0
+
+    @property
+    def steering(self):
+        return self.base.steering
+
+    @property
+    def speed(self):
+        return self.base.speed
+
+    def on_image_signature(self, sig, now):
+        import numpy as np
+        if self.sig is not None and sig.shape == self.sig.shape:
+            diff = float(np.abs(sig.astype(np.int16) - self.sig.astype(np.int16)).mean())
+            if diff < self.config.still_diff:
+                if self.still_since is None:
+                    self.still_since = now
+            else:
+                self.still_since = None
+                if self.phase is not None:
+                    self.phase = None
+                    if self.log:
+                        self.log(f'fast: stuck recovery ended (image moving, diff {diff:.1f})')
+        self.sig = sig
+
+    def apply(self, decision, now):
+        c = self.config
+        if c.enabled and self.phase is None and self.still_since is not None \
+                and now - self.still_since >= c.still_sec and self.last_cmd >= c.min_cmd_mps:
+            self.phase, self.phase_at = 'stop', now
+            self.events += 1
+            if self.log:
+                self.log(f'fast: stuck detected (image still {now - self.still_since:.1f} s at command '
+                         f'{self.last_cmd:.1f}), stop and reverse')
+        if self.phase == 'stop':
+            if now - self.phase_at >= c.stop_sec:
+                self.phase, self.phase_at = 'reverse', now
+            self.base.apply(decision, now)
+            return 0.0, 0.0
+        if self.phase == 'reverse':
+            if now - self.phase_at >= c.reverse_sec:
+                self.phase = None
+                self.still_since = None
+            else:
+                self.base.apply(decision, now)
+                return c.reverse_mps, 0.0
+        speed, steering = self.base.apply(decision, now)
+        self.last_cmd = speed
         return speed, steering

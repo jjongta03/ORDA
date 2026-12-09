@@ -16,7 +16,7 @@ from ..main_node import HanyangAutonomy
 from ..road_detection import road_target
 from ..judgment import decode_detections
 from .pedestrians import PedestrianConfig, PedestrianPlanner
-from .shaping import DecisionShaper, FastLimiter, ResumeLimiter, ShapingConfig
+from .shaping import DecisionShaper, FastLimiter, ResumeLimiter, ShapingConfig, StuckConfig, StuckGuard
 
 FAST_STATUS_TOPIC = '/autonomy/fast/status'
 
@@ -34,6 +34,12 @@ class FastAutonomy(HanyangAutonomy):
             self.limiter = FastLimiter(self.shaping)
         elif self.shaping.resume_from_measured:
             self.limiter = ResumeLimiter(self.limiter, self.shaping, lambda: self.speed_mps)
+        stuck_defaults = StuckConfig()
+        stuck_values = {f.name: self.declare_parameter('stuck_' + f.name, getattr(stuck_defaults, f.name),
+                                                       descriptor=ParameterDescriptor(read_only=True)).value
+                        for f in fields(StuckConfig)}
+        self.stuck = StuckGuard(self.limiter, StuckConfig(**stuck_values), self.get_logger().info)
+        self.limiter = self.stuck
         ped_defaults = PedestrianConfig()
         ped_values = {f.name: self.declare_parameter('ped_' + f.name, getattr(ped_defaults, f.name),
                                                      descriptor=ParameterDescriptor(read_only=True)).value
@@ -55,7 +61,8 @@ class FastAutonomy(HanyangAutonomy):
             dt = 0.0 if self.shape_tick is None else max(0.0, min(0.2, now - self.shape_tick))
             self.shape_tick = now
             shaped = self.shaper.shape(decision, now, self.cone_transition.phase,
-                                       self.engine.cone_completed, max(0.0, self.speed_mps) * dt)
+                                       self.engine.cone_completed, max(0.0, self.speed_mps) * dt,
+                                       ego_speed=self.speed_mps)
             cap = self.pedestrian_cap(now)
             if cap is not None and shaped.mode.value in ('LANE', 'CONE') and cap < shaped.target_speed_mps:
                 shaped = replace(shaped, target_speed_mps=cap, reason='ped:' + self.pedestrians.reason)
@@ -87,6 +94,15 @@ class FastAutonomy(HanyangAutonomy):
             route.gate_clear_distance = 3.0
             self.get_logger().info(f'fast: corridor lost after {route.distance:.1f} m, road merge')
             self.fast_status.publish(String(data=json.dumps({'phase': 'cone_lost_merge', 'reason': ''})))
+
+    def on_image(self, msg):
+        super().on_image(msg)
+        try:
+            import numpy as np
+            data = np.frombuffer(msg.data, dtype=np.uint8)
+            self.stuck.on_image_signature(data[::613].copy(), time.monotonic())
+        except (ValueError, TypeError):
+            pass
 
     def on_detections(self, msg):
         super().on_detections(msg)

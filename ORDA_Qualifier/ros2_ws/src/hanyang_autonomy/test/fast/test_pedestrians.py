@@ -45,7 +45,27 @@ class PedestrianTest(unittest.TestCase):
         p, cap = self.run_scene([(32.0, 7.0, -6.0)], steps=6)
         self.assertIsNotNone(cap)
         self.assertLess(cap, 20.0)
-        self.assertGreater(cap, 8.0)
+        self.assertGreater(cap, 4.0)
+
+    def test_accelerating_plan_does_not_arrive_before_clear(self):
+        # Following the cap and accelerating at the plan rate, the bumper reaches standoff only after
+        # the person has left the corridor.
+        from hanyang_autonomy.fast.pedestrians import PedestrianConfig
+        c = PedestrianConfig()
+        p = PedestrianPlanner(c)
+        z0, x0, vx = 32.0, 7.0, -6.0
+        t, travelled, v, dt = 0.0, 0.0, 22.0, 0.05
+        while t < 3.0:
+            x = x0 + vx * t
+            box = person_box(z0 - travelled, x)
+            cap = p.update(t, frame(t, box), v)
+            target = 22.0 if cap is None else min(22.0, cap)
+            v = max(target, v - 20.0 * dt) if target < v else min(target, v + 5.0 * dt)
+            travelled += v * dt
+            t += dt
+            if z0 - travelled - c.front_offset_m <= c.crossing_standoff_m - 0.5:
+                self.assertLess(x, -c.corridor_half_width_m + 0.3)
+                break
 
     def test_crossing_and_gone_left_is_ignored(self):
         p, cap = self.run_scene([(20.0, -2.5, -6.0)], steps=6)
