@@ -1,20 +1,39 @@
-"""Lap-time experiments: the existing drive stack with config/fast.yaml (see docs/FAST.md).
-
-Same nodes as drive.launch.py (one command publisher: the hanyang_autonomy main node),
-different parameters. Other drive.launch.py arguments pass through, e.g. params_file:=...
+"""Lap-time stack (docs/FAST.md): the drive.launch.py nodes with config/fast.yaml, except that the
+main node runs hanyang_autonomy.fast.fast_main (same node name, still the only command publisher).
 """
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import DeclareLaunchArgument, ExecuteProcess
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
     share = FindPackageShare('hanyang_autonomy')
+    params = LaunchConfiguration('params_file')
+    stage = ParameterValue(LaunchConfiguration('stage_aware_processing'), value_type=bool)
     return LaunchDescription([
         DeclareLaunchArgument('params_file', default_value=PathJoinSubstitution([share, 'config', 'fast.yaml'])),
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(PathJoinSubstitution([share, 'launch', 'drive.launch.py'])),
-            launch_arguments={'params_file': LaunchConfiguration('params_file')}.items()),
+        DeclareLaunchArgument('cone_params_file',
+                              default_value=PathJoinSubstitution([share, 'config', 'cone_fast_observer.yaml'])),
+        DeclareLaunchArgument('stage_aware_processing', default_value='true'),
+        DeclareLaunchArgument('publish_debug', default_value='false'),
+        DeclareLaunchArgument('main_module', default_value='hanyang_autonomy.fast.fast_main'),
+        ExecuteProcess(cmd=['python3', '-m', LaunchConfiguration('main_module'), '--ros-args',
+                            '-r', '__node:=hanyang_autonomy', '--params-file', params],
+                       name='fast_main', output='screen'),
+        Node(package='hanyang_autonomy', executable='object_detection', name='object_detection',
+             output='screen', parameters=[params]),
+        Node(package='hanyang_autonomy', executable='perception_judge', name='perception_judge',
+             output='screen', parameters=[params]),
+        Node(package='hanyang_autonomy', executable='lane', name='lane_node', output='screen',
+             parameters=[params, {'stage_aware_processing': stage,
+                                  'publish_debug': ParameterValue(LaunchConfiguration('publish_debug'), value_type=bool),
+                                  'debug_rate_hz': 2.0}]),
+        Node(package='hanyang_autonomy', executable='cone_observer', name='cone_observer', output='screen',
+             parameters=[LaunchConfiguration('cone_params_file')]),
+        Node(package='hanyang_autonomy', executable='road_observer', name='road_observer', output='screen',
+             parameters=[params, {'stage_aware_processing': stage}]),
     ])
