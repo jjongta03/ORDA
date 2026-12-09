@@ -49,6 +49,22 @@ class LaneSearchTest(unittest.TestCase):
         s.apply(lost, 0.0)
         self.assertEqual(s.apply(lost, 2.0), (0.0, 0.0))
 
+    def test_blocked_backs_up_once_then_resumes(self):
+        s = self.make()
+        blocked = Decision(Mode.LANE, target_speed_mps=0.0, reason='lane_selected')
+        self.assertEqual(s.apply(blocked, 0.0), (0.0, 0.0))
+        self.assertEqual(s.apply(blocked, 1.9), (0.0, 0.0))
+        self.assertEqual(s.apply(blocked, 2.0), (-3.0, 0.0))
+        self.assertEqual(s.apply(blocked, 3.0), (-3.0, 0.0))
+        self.assertEqual(s.apply(blocked, 3.6), (0.0, 0.0))
+
+    def test_pedestrian_and_signal_waits_untouched(self):
+        s = self.make()
+        for d in (Decision(Mode.LANE, target_speed_mps=0.0, reason='ped:in_path z=2 x=0'),
+                  Decision(Mode.SIGNAL_WAIT, reason='waiting_for_green')):
+            s.apply(d, 0.0)
+            self.assertEqual(s.apply(d, 5.0), (0.0, 0.0))
+
 
 if __name__ == '__main__':
     unittest.main()

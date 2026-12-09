@@ -254,6 +254,9 @@ class SearchConfig:
     creep_sec: float = 2.5
     back_mps: float = -3.0
     back_sec: float = 1.5
+    # Pinned against a parked car (runs 204359, 213533: avoidance limit 0 'obstacle_immediately_ahead',
+    # main LANE with target 0 for good): back up straight so the planner can go round it again.
+    blocked_wait_sec: float = 2.0
 
 
 class LaneSearch:
@@ -287,6 +290,25 @@ class LaneSearch:
         c = self.config
         speed, steering = self.base.apply(decision, now)
         lost = (c.enabled and decision.mode == Mode.SAFE_STOP and decision.reason in self.REASONS)
+        blocked = (c.enabled and c.blocked_wait_sec > 0 and decision.mode == Mode.LANE
+                   and decision.reason == 'lane_selected' and decision.target_speed_mps <= 0.0)
+        if blocked or self.phase == 'unblock':
+            if self.phase == 'unblock':
+                if now - self.phase_at < c.back_sec:
+                    return c.back_mps, 0.0
+                self.phase, self.lost_since = None, None
+                return speed, steering
+            if abs(self.measured_speed()) > c.stopped_mps:
+                self.lost_since = None
+            elif self.lost_since is None:
+                self.lost_since = now
+            elif now - self.lost_since >= c.blocked_wait_sec:
+                self.phase, self.phase_at = 'unblock', now
+                self.events += 1
+                if self.log:
+                    self.log('fast: blocked in LANE at target 0, backing up')
+                return c.back_mps, 0.0
+            return speed, steering
         if not lost:
             if self.phase is not None and self.log:
                 self.log(f'fast: lane search ended ({decision.mode.name} {decision.reason})')
