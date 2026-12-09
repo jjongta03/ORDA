@@ -59,3 +59,20 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | 12-09 23:29 | stuck guard also on "command >= 8, measured < 2 m/s for 1.5 s"; unblock only for the planner's pinned reasons | GD1-GD4 | 46.80 / 47.01 / 46.45 / 46.52 | 27.8/18.9 | 0 | 100% | guards never fired before the finish |
 | 12-09 23:35 | ordered crosswalk choice + TTC 1.2 s (test, zone unchanged) | OC1-OC4 | 46.72 / void / 81.06 / 81.58 | | 2 PED (pass-before let the car run into a runner; window check skipped) | 25% | |
 | 12-09 23:43 | + window check always, brake when unsafe, TTC over the whole pass (test) | OC5-OC8 | 81.75 / 85.51 / 85.55 / 96.80 | | 3 PED, OC8 7 x CONE | 0% | rejected; ordered_choice / TTC stay off |
+
+### 2026-12-10 (A) crosswalk methods, 10 runs each, rotated (CW_<method>_1..10). Segment = odometer window, time/min speed
+| method | final records | penalty-free | clean mean | CW1 time / min v | CW2 | penalties |
+| --- | --- | --- | --- | --- | --- | --- |
+| legacy (method 3: slow when crossing, shift behind runners) | 76.85P 51.81 46.66 46.33 46.37 46.46 46.76 59.86 46.41 46.67 | 9/10 | 46.55 (7 normal runs) | 5.17-5.58 / 9.8-11.5 | 1.72-1.88 | 1 PED (CW2, stopped at 354 m) |
+| win ((a) lane1 full / (b) lane2 full / (c) brake) | 52.40 85.74P 85.81P 85.84P 46.36 46.46 52.54C 85.68P 52.20 46.41 | 5/10 | 46.41 | 5.31-5.78 / 6.2-9.9 | 1.70-2.16 | 4 PED (all CW2: braked late for the runner and stopped in its path at 348-351 m), 1 CONE |
+| m2 (lane 2 on sight, stop + go 1 s) | 46.09 76.76P 85.85P 46.66 46.25 56.82 54.53 77.14P 46.27 void | 6/9 | 46.32 | 5.20-6.69 / 2.3-9.9 | 1.71-1.91 | 3 PED (CW2, moved right towards the runner) |
+| m1 (slow approach 15, full speed when safe) | 85.53P 55.74 55.71 85.61P 55.70 85.61P 56.86 56.90 85.45P 55.66 | 6/10 | 55.7 | 5.55-5.98 / 8.3-10.0 | 1.80-4.55 | 4 PED (CW4 at 668 m stopped), lap 1 +4.3 s (missed light phase) every run |
+- Teammate note "entering an occupied crosswalk sends the car back": not reproduced. In 197 result files every
+  recovery has a RESPAWN or PEDESTRIAN penalty; no silent reset.
+- Pattern (sensor-referenced, ped_pattern.py): CW1 lap 1: 2-4 runners leave the right edge (x +6..+8.6) when the car is 32-36 m away,
+  5-6 m/s leftwards. CW2: one runner at x +8 only 9-21 m ahead. CW3/CW4 (lap 2): people already moving away left.
+- Slower CW2 (min < ~15 m/s) costs +4.3 s on lap 1 (the light is caught in a later phase): never brake at CW2 unless forced.
+- Loss common to all methods: after CW1, lane_node's LiDAR 'unclassified_obstacle' hold (the crossing people in the corridor)
+  caps 22 -> 9.5-11 m/s at 150-157 m (~1.3 s). Next: release that hold when the obstacle is a camera-tracked person.
+- Decision: legacy kept (best penalty-free rate and equal clean time); win/m2/m1 remain selectable (xw_method), default legacy.
+| 12-10 01:20 | LiDAR 'unclassified' hold released when its obstacle matches a camera-tracked person (fast_person_hold_release, default on) | PR1-PR10 | 46.07 46.29 46.15 45.99 45.86 46.29 45.87 45.92 46.95 51.92C | 27.2-27.7 / 18.6 | 1 CONE (cone section) | 9/10 penalty-free, mean 46.15 | CW1 4.86-5.09 s (legacy 5.17-5.58), 0 PED; adopted |

@@ -4,14 +4,19 @@ import sys
 from dataclasses import replace
 
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
+from hanyang_autonomy.fast.crossing import CrossingConfig, CrossingPlanner
 from hanyang_autonomy.judgment import decode_detections
 
 run, t0, t1 = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
-over = {}
+over, xover = {}, {}
 for kv in sys.argv[4:]:
     k, v = kv.split('=')
-    over[k] = type(getattr(PedestrianConfig(), k))(v if v not in ('false', 'False') else '')
-p = PedestrianPlanner(replace(PedestrianConfig(), **over))
+    if k.startswith('xw_'):
+        k = k[3:]
+        xover[k] = type(getattr(CrossingConfig(), k))(v if v not in ('false', 'False') else '')
+    else:
+        over[k] = type(getattr(PedestrianConfig(), k))(v if v not in ('false', 'False') else '')
+p = CrossingPlanner(replace(PedestrianConfig(), **over), replace(CrossingConfig(), **xover))
 p.shift_bounds = (-0.4, 3.6)
 rows = [json.loads(l) for l in open(run + '/rec.jsonl')]
 tm = next(x['t'] for x in rows if x['topic'] == 'speed' and x['data'] > 0.05)

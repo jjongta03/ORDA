@@ -67,9 +67,16 @@ class FastLaneNode(LaneNode):
             if self.corridor_active:
                 self.corridor_active = False
                 self.get_logger().info('fast corridor OFF')
-            return original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
+            d = original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
+            return self.person_release(d)
 
         self.avoid.update = zone_update
+        self.person_hold_release = bool(self.declare_parameter('fast_person_hold_release', True, ro).value)
+        self.person_match_m = float(self.declare_parameter('fast_person_match_m', 4.0, ro).value)
+        self.people = []
+        self.people_at = None
+        self.person_matched_at = None
+        self.create_subscription(String, '/autonomy/fast/people', self.on_people, 1)
         self.shift_target = 0.0
         self.shift_target_at = None
         self.shift_applied = 0.0
@@ -95,6 +102,34 @@ class FastLaneNode(LaneNode):
             return compute(fit, speed_mps, extra_offset_m + self.shift_applied)
 
         self.pipeline.controller.compute = shifted_compute
+
+    def on_people(self, msg):
+        try:
+            self.people = [tuple(float(v) for v in p[:4]) for p in json.loads(msg.data)]
+            self.people_at = time.monotonic()
+        except (ValueError, TypeError, IndexError):
+            self.people = []
+
+    def person_release(self, d):
+        """Drop the 'unclassified' LiDAR hold when its obstacle is a camera-tracked person: the
+        pedestrian planner (crossing windows + TTC brake) decides for people."""
+        a = self.avoid
+        if (not self.person_hold_release or d.active or d.speed_limit_mps is None or self.confirm.zone
+                or a.limit_reason not in ('unclassified_obstacle', 'unclassified_clearance_wait')):
+            return d
+        now = time.monotonic()
+        if self.people_at is None or now - self.people_at > 0.5:
+            return d
+        if a.limit_reason == 'unclassified_obstacle':
+            o = a.corridor_obstacle
+            if o is None or not any(abs(o[2] - z) <= self.person_match_m for z, *_ in self.people):
+                return d
+            self.person_matched_at = now
+        elif self.person_matched_at is None or now - self.person_matched_at > 1.0:
+            return d
+        self.get_logger().info(f'fast person release {a.limit_reason} limit={d.speed_limit_mps:.1f}',
+                               throttle_duration_sec=0.3)
+        return AvoidDecision(False, 0.0, None)
 
     def on_shift(self, msg):
         self.shift_target = max(self.shift_min, min(self.shift_max, float(msg.data)))

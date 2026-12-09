@@ -66,3 +66,27 @@ Tools (development only, not used while driving):
   car. No stored positions, times or distances (rulebook 2.9).
 - Lap-1 light can be classified 'unknown' until ~356 m (run CF14_3): the existing traffic logic does not brake for a
   far unknown light and the car overran the line (SIGNAL +10). Rare (1 in ~100 runs); not changed yet.
+
+## 2026-12-10 (B) Current parked-car avoidance (existing `lane/avoidance.py` + `lane_node.py`, used unchanged by fast)
+- Zone: `VehicleConfirmer` arms it when a YOLO first_car (blue) box >= 4 % of the image height matches a LiDAR
+  obstacle; a traffic light in view ends it. In the zone lane_node caps speed at `zone_speed_mps` (fast.yaml 15).
+- Every LiDAR scan: clusters (gap 0.75 m) -> lane frame through the lane fit (X = x - fit.x_at(z)).
+  Corridor = the band from the car's measured position to the planned line, +-(half width 0.9 + margin 0.6).
+- NORMAL: nearest corridor obstacle -> hold speed `sqrt(2*12*(z-6))` ("unclassified_obstacle" until vehicle_check,
+  "target_confirmation_or_range" until 2 consistent scans AND the obstacle within `detection_max_m` = 14 m).
+  Then bypass side = the feasible side (inside road +-3.6, clear of other local obstacles) nearest the base lane:
+  target = obstacle edge +- (0.9 + 0.6 + 0.05 + drift). State AVOID_OUT.
+- AVOID_OUT/PASSING: offset moves at max(1.75 m/s, 0.35 m per m); target re-widened from newer scans; a new
+  obstacle in the chosen path triggers a new bypass (third car). Correction integrates the drift (cut corners).
+  `obstacle_immediately_ahead`: any point < 2.5 m ahead within the body width of the car's measured position -> 0.
+- PASSING -> RETURN after remaining (obstacle z + 8 m) is used up, passage confirmed and the base lane clear;
+  RETURN moves the offset back to 0 (`return_wait_clear` creeps while the base lane is occupied).
+- Emergency arc: points on the arc to the lookahead point within stopping distance cap the speed.
+
+### Hesitation ("멈칫") cause, runs GD4, BL2, LS4 (same in all)
+- ~225 m, during AVOID_OUT around the 2nd (yellow, lane 1) car: plan X ~ +1.4 m but the car is still at ~ -0.7 m
+  (it starts the 3.4 m swing only at <= 14 m and moves 0.35 m/m). The yellow car's rear corner gets < 2.5 m ahead of
+  the car's real position -> `obstacle_immediately_ahead` limit 0 for ~0.2 s, the yellow line leaves the view
+  (lane_lost, glitch hold) -> 15 -> 10 m/s and ~1 s to recover. The same late swing explains the yellow-car
+  collisions at higher zone speeds (Z165_8, AG4).
+- Earlier holds at 180-200 m are `target_confirmation_or_range` on the blue car (lane 2, no bypass needed).

@@ -66,11 +66,20 @@ class FastAutonomy(HanyangAutonomy):
         self.cone_lost_merge_m = self.declare_parameter('fast_cone_lost_merge_min_m', 20.0).value
         self.cone_lost_merge_sec = self.declare_parameter('fast_cone_lost_merge_sec', 0.15).value
         self.cone_missing_since = None
-        self.pedestrians = PedestrianPlanner(PedestrianConfig(**ped_values))
+        from .crossing import CrossingConfig, CrossingPlanner
+        x_defaults = CrossingConfig()
+        x_values = {f.name: self.declare_parameter('xw_' + f.name, getattr(x_defaults, f.name),
+                                                   descriptor=ParameterDescriptor(read_only=True)).value
+                    for f in fields(CrossingConfig)}
+        self.pedestrians = CrossingPlanner(PedestrianConfig(**ped_values), CrossingConfig(**x_values))
+        self.get_logger().info(f'fast crossing method {self.pedestrians.xc.method}')
         self.ped_cap_at = None
         self.fast_status = self.create_publisher(String, FAST_STATUS_TOPIC, 1)
         from std_msgs.msg import Float32
         self.shift_pub = self.create_publisher(Float32, '/autonomy/fast/lane_shift', 1)
+        # Camera-tracked people for fast_lane: a LiDAR 'unclassified' hold that matches one of them is
+        # left to the pedestrian planner (CW runs: the hold cut 22 -> 9.5 m/s behind runners already clear).
+        self.people_pub = self.create_publisher(String, '/autonomy/fast/people', 1)
         self.shift_applied, self.shift_allowed, self.shift_at = 0.0, False, None
         self.lane_slope = 0.0
         # Shift only on a steady lane: not in/after the cone transition, not while turning hard.
@@ -151,6 +160,9 @@ class FastAutonomy(HanyangAutonomy):
         self.ped_cap_at = now
         from std_msgs.msg import Float32
         self.shift_pub.publish(Float32(data=float(self.pedestrians.shift_request)))
+        self.people_pub.publish(String(data=json.dumps(
+            [[round(float(z), 2), round(float(x), 2), round(float(vx), 2), int(n)]
+             for z, x, vx, n in self.pedestrians.people])))
 
     def on_shift_applied(self, msg):
         try:
