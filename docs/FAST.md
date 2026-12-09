@@ -45,3 +45,6 @@ Tools (development only, not used while driving):
   the right road edge, the centre line out of view, and main waited in SAFE_STOP for good. After 1 s stopped with
   lane_invalid/lane_low_confidence the car creeps at 3 m/s steering towards where the line was last seen (lane fit,
   no map), backs up straight after 2.5 s, repeats. Any other stop reason (perception timeout etc.) still stops.
+- Near-light green hold (`fast/traffic_fast.py`): 0.1 s confirmation instead of 0.3 s only while held at the stop
+  size. Scanned 97 runs: every short green next to red/yellow was a far box (<= 0.131 of the image height); none at
+  the stop size (~0.239). Conservative rule kept for far lights. Signal-violation risk judged ~0, gain ~0.2 s.
