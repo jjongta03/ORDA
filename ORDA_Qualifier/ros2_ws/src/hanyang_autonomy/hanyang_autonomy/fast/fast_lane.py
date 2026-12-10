@@ -137,6 +137,8 @@ class FastLaneNode(LaneNode):
         self.vehicle_width_m = float(self.declare_parameter('fast_vehicle_width_m', 1.2, ro).value)
         self.narrow_guard_m = float(self.declare_parameter('fast_narrow_guard_m', 0.0, ro).value)
         self.detection_max_base = float(self.avoid.cfg.detection_max_m)
+        self.post_cone_lane2 = bool(self.declare_parameter('fast_post_cone_lane2', False, ro).value)
+        self.post_cone_lane2_on = False
         self.cone_handoff_smooth = bool(self.declare_parameter('fast_cone_handoff_smooth', True, ro).value)
         self.cone_handoff_pending = False
         self.last_route_mode = None
@@ -304,6 +306,9 @@ class FastLaneNode(LaneNode):
             return
         if self.cone_handoff_smooth and self.last_route_mode == 'CONE' and mode == 'LANE':
             self.cone_handoff_pending = True
+        if self.post_cone_lane2 and self.last_route_mode == 'CONE' and mode == 'LANE' and not self.post_cone_lane2_on:
+            self.post_cone_lane2_on = True
+            self.get_logger().info('fast post-cone: driving on to lane 2')
         self.last_route_mode = mode
 
     def dump_frame(self, bgr, fit, speed_mps):
@@ -397,6 +402,10 @@ class FastLaneNode(LaneNode):
         allowed = self.shift_allowed()
         if self.shift_target_at is None or now - self.shift_target_at > self.shift_timeout or not allowed:
             target = 0.0
+        if self.post_cone_lane2_on and allowed:
+            # Cone exit merges from the left road edge turning right: aim for lane 2 so the turn can finish
+            # wider instead of being cut at lane 1 (overshoot/weave). Only the last crosswalk and the finish follow.
+            target = max(target, self.shift_max)
         rate = self.shift_rate
         if self.shift_return_rate > 0 and abs(target) < abs(self.shift_applied):
             rate = self.shift_return_rate       # back to lane 1 sooner (zone follows the first crosswalk)
