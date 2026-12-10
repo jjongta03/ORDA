@@ -1,0 +1,3 @@
+# name | overrides for config/fast.yaml (key=value, comma separated); empty = current committed config
+base |
+lane2direct | fast_post_cone_lane2=true, fast_merge_target_offset_m=2.0
