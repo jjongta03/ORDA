@@ -96,6 +96,11 @@ class PedestrianConfig:
     # Bearing correction by the lane slope (car yaw). 1.0 turned -6 m/s runners into -1.7 m/s during
     # the shift (run 194402) and the car braked; 0 leaves them at ~-10 m/s (run 193554, passes).
     slope_factor: float = 0.0
+    # Crossing cap never below the speed from which the car can still stop stop_gap_m before the person's
+    # line (brake_mps2 after commit_latency_sec): the time-window cap alone went to 0 several metres early
+    # and the car stood, then re-accelerated (gs v10 CW3: 22.2 -> 0 m/s, ~2.5 s). Standing / in-path /
+    # TTC caps unchanged.
+    crossing_stop_curve: bool = False
 
 
 def observe(box, image_width, image_height, config):
@@ -398,6 +403,12 @@ class PedestrianPlanner:
                 # crossing_accel_mps2 (the simulator allows 5), so the car crosses the line faster.
                 v = max(0.0, d - 0.5 * c.crossing_accel_mps2 * T * T) / T
                 why = f'crossing z={z:.1f} x={x:+.1f} vx={vx:+.1f} clear={t_clear:.2f}'
+                if c.crossing_stop_curve:
+                    room = max(0.0, reach - c.stop_gap_m)
+                    bl = c.brake_mps2 * c.commit_latency_sec
+                    v_stop = -bl + math.sqrt(bl * bl + 2.0 * c.brake_mps2 * room)
+                    if v_stop > v:
+                        v, why = v_stop, why + f' stopcurve={v_stop:.1f}'
             if cap is None or v < cap:
                 cap, reason = v, why
         return cap, reason

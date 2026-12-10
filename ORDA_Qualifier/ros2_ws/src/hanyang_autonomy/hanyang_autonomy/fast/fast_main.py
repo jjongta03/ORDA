@@ -76,6 +76,7 @@ class FastAutonomy(HanyangAutonomy):
         self.ped_ceiling_enabled = bool(self.declare_parameter(
             'fast_ped_speed_ceiling', True, ParameterDescriptor(read_only=True)).value)
         self.entry_state, self.entry_state_at = None, None
+        self.avoiding = False
         # Corridor speed from the visible corridor length (entry_tune.sight_speed_cap); decel 0 = off,
         # then the flat fast_cone_track_speed_mps applies alone.
         ro = ParameterDescriptor(read_only=True)
@@ -127,7 +128,7 @@ class FastAutonomy(HanyangAutonomy):
             self.shape_tick = now
             shaped = self.shaper.shape(decision, now, self.cone_transition.phase,
                                        self.engine.cone_completed, max(0.0, self.speed_mps) * dt,
-                                       ego_speed=self.speed_mps)
+                                       ego_speed=self.speed_mps, avoiding=self.avoiding)
             if (self.sight_decel > 0 and shaped.mode == Mode.CONE and self.cone_transition.phase == 'TRACK'
                     and not shaped.reason.startswith('glitch')):
                 from .entry_tune import sight_speed_cap
@@ -140,7 +141,6 @@ class FastAutonomy(HanyangAutonomy):
                     self.shaper.cap_reason = 'cone_sight'
             if shaped.mode in (Mode.LANE, Mode.CONE):
                 self.plan_target, self.plan_target_at = shaped.target_speed_mps, time.monotonic()
-            self.trace(now, shaped)
             cap = self.pedestrian_cap(now)
             if cap is not None and shaped.mode.value in ('LANE', 'CONE') and cap < shaped.target_speed_mps:
                 shaped = replace(shaped, target_speed_mps=cap, reason='ped:' + self.pedestrians.reason)
@@ -150,6 +150,7 @@ class FastAutonomy(HanyangAutonomy):
                     'phase': self.shaper.cap_reason or 'shift', 'reason': decision.reason,
                     'speed': shaped.target_speed_mps, 'people': self.pedestrians.people,
                     'shift': self.pedestrians.shift_request, 'applied': self.shift_applied})))
+            self.trace(now, shaped)
             return shaped
 
         self.engine.decide = decide
@@ -264,6 +265,7 @@ class FastAutonomy(HanyangAutonomy):
             self.line_x = float(data.get('line_x', self.line_x))
             self.avoid_reason = str(data.get('avoid_reason', ''))
             self.entry_state = data.get('entry')
+            self.avoiding = bool(data.get('avoiding', False))
             self.shift_at = time.monotonic()
         except (ValueError, KeyError, TypeError):
             self.shift_allowed = False

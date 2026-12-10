@@ -82,6 +82,17 @@ class MergeLeadTest(unittest.TestCase):
         self.assertEqual(merge_lead_scale(math.radians(20), 12.0, 100.0), 1.0)     # pursuit branch untouched
 
 
+class StopCurveTest(unittest.TestCase):
+    def test_crossing_cap_keeps_the_stop_envelope(self):
+        t = PedestrianCeilingTest()
+        base = t.runner(PedestrianPlanner(PedestrianConfig()), 22.2, z0=30.0, x0=4.0, vx=-5.0)
+        curve = t.runner(PedestrianPlanner(PedestrianConfig(crossing_stop_curve=True)), 22.2, z0=30.0, x0=4.0, vx=-5.0)
+        self.assertIsNotNone(curve.cap)
+        self.assertGreaterEqual(curve.cap, base.cap if base.cap is not None else 0.0)
+        z = curve.people[0][0] - 1.0 - 3.0      # reach - stop gap
+        self.assertLessEqual(curve.cap * 0.2 + curve.cap ** 2 / 30.0, z + 0.05)   # can still stop
+
+
 class SightCapTest(unittest.TestCase):
     def test_far_view_fast_near_end_slow_none_fallback(self):
         far = ((3.0, 0.0), (10.0, 0.5), (25.0, 1.0))

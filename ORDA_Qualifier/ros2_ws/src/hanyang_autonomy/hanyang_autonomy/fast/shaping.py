@@ -28,6 +28,9 @@ class ShapingConfig:
     # 0 = off. Same idea for the cone module (see CONE_GLITCH_REASONS); the existing lost-corridor merge
     # (fast_cone_lost_merge_sec 0.15) still takes over if the corridor stays lost.
     cone_glitch_hold_sec: float = 0.3
+    # Lane lost while the avoidance planner is swinging round a parked car (camera loses the centre line on
+    # the 3.4 m swing): hold the last command this long instead of glitch_hold_sec (gs v10: full stop).
+    avoid_glitch_hold_sec: float = 0.0
     cone_exit_speed_mps: float = 12.0
     # Inside the corridor (TRACK): at 22 m/s the corridor was lost before the exit logic engaged and
     # the car crossed the road into a building (runs 164300, 164556).
@@ -68,7 +71,7 @@ class DecisionShaper:
         self.cap_reason = ''
         self.left_at = self.right_at = self.weave_at = None
 
-    def shape(self, decision, now, cone_phase, cone_completed, distance_step, ego_speed=None):
+    def shape(self, decision, now, cone_phase, cone_completed, distance_step, ego_speed=None, avoiding=False):
         c = self.config
         self.cap_reason = ''
         if cone_completed:
@@ -78,7 +81,8 @@ class DecisionShaper:
         if decision.mode in (Mode.LANE, Mode.CONE):
             self.last_good, self.last_good_at = decision, now
         elif (decision.mode == Mode.SAFE_STOP and decision.reason in GLITCH_REASONS
-              and self.last_good is not None and now - self.last_good_at <= c.glitch_hold_sec):
+              and self.last_good is not None
+              and now - self.last_good_at <= max(c.glitch_hold_sec, c.avoid_glitch_hold_sec if avoiding else 0.0)):
             decision = replace(self.last_good, reason='glitch_hold:' + decision.reason)
             self.cap_reason = 'glitch_hold'
         elif (decision.mode == Mode.SAFE_STOP and decision.reason in CONE_GLITCH_REASONS

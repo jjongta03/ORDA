@@ -293,7 +293,8 @@ class FastLaneNode(LaneNode):
                                                        'slope': round(self.fit_slope, 4),
                                                        'line_x': round(self.line_x, 3),
                                                        'avoid_reason': self.avoid.limit_reason or '',
-                                                       'entry': self.entry_state()})))
+                                                       'entry': self.entry_state(),
+                                                       'avoiding': self.avoid.state != 'NORMAL'})))
 
     def entry_state(self):
         """Cone entry phase and brake profile, for the pedestrian timing in fast_main."""

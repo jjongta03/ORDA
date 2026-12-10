@@ -7,7 +7,11 @@ hanyang_autonomy:
     xw_method: hybrid
     xw_runner_slow_factor: 1.0
     xw_window_margin_sec: 0.2
+    # Crossing cap >= speed that still stops 3 m before the person's line (no early full stops, gs v10).
+    ped_crossing_stop_curve: true
     fast_glitch_hold_sec: 0.3
+    # While bypassing a parked car: hold up to 0.6 s on a lost lane (yellow-car swing, gs v10 full stop).
+    fast_avoid_glitch_hold_sec: 0.6
     # Cone module lost the corridor for a frame (cone_invalid): replay the last CONE command <= 0.3 s
     # (HY/PR runs: 8 of 20 dipped 16 -> 11.6 m/s at ~604 m). 0 = off. Not yet measured on the simulator.
     # Off again: gs v3 run 17:57 lost the corridor end at 16 m/s, merged, lane lost -> RESPAWN. The original
@@ -239,7 +243,7 @@ lane_node:
     fast_return_per_m: 0.12
     fast_return_min_rate_mps: 0.5
     # LiDAR stop for a camera-tracked person is kept when the person is closer than this (gs v5 run 3).
-    fast_person_release_min_m: 8.0
+    fast_person_release_min_m: 6.0
     # Cone exit: lane target converges at 0.06 m/m for 3 s (car lagged 1.7 m behind 0.12 m/m, v6 weave).
     fast_cone_handoff_per_m: 0.06
     # Off: v8 run 2 merged ~1.8 m left (MERGE overshoots left), the hand-off target held it there -> lane lost.
