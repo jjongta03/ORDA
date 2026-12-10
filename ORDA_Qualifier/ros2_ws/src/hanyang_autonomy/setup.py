@@ -18,4 +18,5 @@ setup(name='hanyang_autonomy', version='1.0.0', packages=find_packages(),
   'cone_evaluate = hanyang_autonomy.cone_evaluate:main',
   'fast_main = hanyang_autonomy.fast.fast_main:main',
   'fast_lane = hanyang_autonomy.fast.fast_lane:main',
+  'fast_detection = hanyang_autonomy.fast.onnx_detection:main',
  ]})

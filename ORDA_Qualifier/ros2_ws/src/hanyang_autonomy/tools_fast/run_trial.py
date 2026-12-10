@@ -164,7 +164,7 @@ def main():
             if (a.detect_delay is not None and detect is None and not a.no_detect
                     and time.time() - t_stack >= a.detect_delay):
                 params = run_dir / 'params.yaml' if a.set else HERE.parent / 'config' / 'fast.yaml'
-                detect = ros(['ros2', 'run', 'hanyang_autonomy', 'object_detection', '--ros-args',
+                detect = ros(['ros2', 'run', 'hanyang_autonomy', 'fast_detection', '--ros-args',
                               '-r', '__node:=object_detection', '--params-file', str(params)],
                              open(run_dir / 'detect.log', 'w'))
                 procs.append(detect)
