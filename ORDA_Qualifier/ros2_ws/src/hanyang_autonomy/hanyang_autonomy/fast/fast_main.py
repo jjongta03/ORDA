@@ -79,6 +79,8 @@ class FastAutonomy(HanyangAutonomy):
         # Corridor speed from the visible corridor length (entry_tune.sight_speed_cap); decel 0 = off,
         # then the flat fast_cone_track_speed_mps applies alone.
         ro = ParameterDescriptor(read_only=True)
+        self.trace_sec = float(self.declare_parameter('fast_trace_sec', 0.2, ro).value)
+        self.trace_at = 0.0
         self.sight_decel = float(self.declare_parameter('fast_cone_sight_decel_mps2', 0.0, ro).value)
         self.sight_end = float(self.declare_parameter('fast_cone_sight_end_mps', 12.0, ro).value)
         self.sight_margin = float(self.declare_parameter('fast_cone_sight_margin_m', 4.0, ro).value)
@@ -134,6 +136,7 @@ class FastAutonomy(HanyangAutonomy):
                     self.shaper.cap_reason = 'cone_sight'
             if shaped.mode in (Mode.LANE, Mode.CONE):
                 self.plan_target, self.plan_target_at = shaped.target_speed_mps, time.monotonic()
+            self.trace(now, shaped)
             cap = self.pedestrian_cap(now)
             if cap is not None and shaped.mode.value in ('LANE', 'CONE') and cap < shaped.target_speed_mps:
                 shaped = replace(shaped, target_speed_mps=cap, reason='ped:' + self.pedestrians.reason)
@@ -260,6 +263,17 @@ class FastAutonomy(HanyangAutonomy):
             self.shift_at = time.monotonic()
         except (ValueError, KeyError, TypeError):
             self.shift_allowed = False
+
+    def trace(self, now, shaped):
+        """5 Hz driving trace for the lap-time breakdown (log only)."""
+        if self.trace_sec <= 0 or now - self.trace_at < self.trace_sec:
+            return
+        self.trace_at = now
+        self.get_logger().info(
+            f'fast trace v={self.speed_mps:.1f} tgt={shaped.target_speed_mps:.1f} '
+            f'steer={getattr(self.limiter, "steering", 0.0):+.0f} mode={shaped.mode.value} '
+            f'reason={shaped.reason} cap={self.shaper.cap_reason or "-"} cone={self.cone_transition.phase} '
+            f'entry={(self.entry_state or {}).get("phase", "-")} avoid={self.avoid_reason or "-"}')
 
     def ped_speed_ceiling(self, distance_m):
         """Speed the car will be held to distance_m ahead by other limiters (None = full speed)."""

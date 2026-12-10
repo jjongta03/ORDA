@@ -22,8 +22,6 @@ hanyang_autonomy:
     fast_cone_sight_end_mps: 12.0
     fast_cone_sight_margin_m: 4.0
     fast_cone_sight_fallback_mps: 16.0
-    # After the cone exit the lane target starts at the car's position and converges at fast_return_per_m.
-    fast_cone_handoff_smooth: true
     # Pedestrian pass-before / window timing uses the speed other limiters will hold the car to ahead
     # (cone-entry brake profile from fast_lane, current speed caps). gs run 17:42: pass-before at 22 m/s,
     # the entry braked to 10 m/s, PEDESTRIAN +15 s at the crosswalk before the barrier.
@@ -221,6 +219,9 @@ lane_node:
     # return near the centre line taken as a new obstacle (+3.7 m swing), the car ended ~2 m inside the
     # left curve after the zone and lost the line (DNF x2, RESPAWN x1).
     zone_speed_mps: 15.0
+    # gs 12-10 19:10: 18 m/s for small swings (< 1.5 m: blue car, last car), 15 for the yellow car's 3.4 m swing.
+    fast_zone_small_speed_mps: 18.0
+    fast_zone_small_offset_m: 1.5
     # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
@@ -238,6 +239,8 @@ lane_node:
     fast_person_release_min_m: 8.0
     # Cone exit: lane target converges at 0.06 m/m for 3 s (car lagged 1.7 m behind 0.12 m/m, v6 weave).
     fast_cone_handoff_per_m: 0.06
+    # Off: v8 run 2 merged ~1.8 m left (MERGE overshoots left), the hand-off target held it there -> lane lost.
+    fast_cone_handoff_smooth: false
     # Excess bend steering at speed removed (entry_tune.curve_overshoot_correction). 0 = off; test separately.
     fast_curve_match_gain: 0.0
     avoid_offset_rate_mps: 1.75
