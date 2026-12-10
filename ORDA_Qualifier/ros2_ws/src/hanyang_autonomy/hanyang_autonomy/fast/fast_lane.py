@@ -18,7 +18,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, scaled_pursuit
+from .entry_tune import ReturnSmoother, curve_overshoot_correction, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
@@ -76,10 +76,15 @@ class FastLaneNode(LaneNode):
                 # converge at the return rate (gs run 18:06: 1.2 m left of the lane at 15 m/s -> weave).
                 start = max(-3.0, min(3.0, -fit.x_at(0.0) - self.avoid.base_offset_m))
                 self.return_smoother.offset = start
+                self.handoff_until = time.monotonic() + 3.0      # slower convergence right after the exit
                 self.cone_handoff_pending = False
                 self.get_logger().info(f'fast cone hand-off: lane target from {start:+.2f} m')
+            rate = self.return_smoother.per_m
+            if self.handoff_per_m > 0 and time.monotonic() < self.handoff_until:
+                self.return_smoother.per_m = self.handoff_per_m
             smooth = self.return_smoother.apply(d.offset_m, speed_mps, dt,
                                                 episode_over=self.avoid.state == 'NORMAL' and not self.confirm.zone)
+            self.return_smoother.per_m = rate
             if abs(smooth - d.offset_m) > 1e-3:
                 self.get_logger().info(f'fast return smoothing {smooth:+.2f} (planner {d.offset_m:+.2f}) '
                                        f'{self.avoid.state} v={speed_mps:.1f}', throttle_duration_sec=0.3)
@@ -94,6 +99,9 @@ class FastLaneNode(LaneNode):
         self.cone_handoff_smooth = bool(self.declare_parameter('fast_cone_handoff_smooth', True, ro).value)
         self.cone_handoff_pending = False
         self.last_route_mode = None
+        # After the cone exit the target moved at 0.12 m/m but the car lagged ~1.7 m behind it (v6) -> weave.
+        self.handoff_per_m = float(self.declare_parameter('fast_cone_handoff_per_m', 0.06, ro).value)
+        self.handoff_until = 0.0
         # Cone entry pursuit corrected by the simulator yaw gain (entry_tune.scaled_pursuit); 1 = original.
         self.entry_pursuit_gain = float(self.declare_parameter('fast_entry_pursuit_gain', 2.0, ro).value)
         if self.entry_pursuit_gain != 1.0:
@@ -141,10 +149,21 @@ class FastLaneNode(LaneNode):
         self.fit_slope = 0.0
         self.line_x = 0.0
 
+        # Off by default (fast_curve_match_gain 0): remove the excess bend steering at speed.
+        self.curve_match_gain = float(self.declare_parameter('fast_curve_match_gain', 0.0, ro).value)
+        ecfg = self.entry.cfg
+        self.curve_need = 100.0 * ecfg.wheelbase_m / (ecfg.yaw_gain * ecfg.max_wheel_angle_rad)
+
         def shifted_compute(fit, speed_mps, extra_offset_m=0.0):
             self.fit_slope = float(fit.b)     # car yaw against the lane (dX/dZ of the centre line)
             self.line_x = float(fit.x_at(6.0))   # last seen centre line, for the lost-lane search
-            return compute(fit, speed_mps, extra_offset_m + self.shift_applied)
+            out = compute(fit, speed_mps, extra_offset_m + self.shift_applied)
+            if out is not None and self.curve_match_gain > 0:
+                cc = self.pipeline.controller.cfg
+                corr = curve_overshoot_correction(out.curvature, out.lookahead_m, cc.k_e, cc.k_psi,
+                                                  self.curve_need, self.curve_match_gain)
+                out.steering_command = max(-100.0, min(100.0, out.steering_command + corr))
+            return out
 
         self.pipeline.controller.compute = shifted_compute
 

@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -58,6 +58,16 @@ class EntryCeilingTest(unittest.TestCase):
         self.assertAlmostEqual(entry_speed_ceiling(e, 33.0), 10.0)
         self.assertGreater(entry_speed_ceiling(e, 0.0), 22.2)
         self.assertAlmostEqual(entry_speed_ceiling({'phase': 'APPROACH', 'pole_m': None, 'v': 10.0}, 5.0), 10.0)
+
+
+class CurveMatchTest(unittest.TestCase):
+    def test_removes_only_the_excess_at_speed(self):
+        need = 100 * 2.5 / (0.5 * 0.55)
+        fast = curve_overshoot_correction(-0.0625, 9.55, 20.0, 30.0, need)
+        self.assertGreater(fast, 0.0)          # left bend: less left steering
+        self.assertLessEqual(fast, 25.0)
+        self.assertEqual(curve_overshoot_correction(-0.0625, 6.5, 20.0, 30.0, need), 0.0)   # slow: no change
+        self.assertEqual(curve_overshoot_correction(-0.0625, 9.55, 20.0, 30.0, need, gain=0.0), 0.0)
 
 
 class SightCapTest(unittest.TestCase):

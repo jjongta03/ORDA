@@ -236,6 +236,10 @@ lane_node:
     fast_return_min_rate_mps: 0.5
     # LiDAR stop for a camera-tracked person is kept when the person is closer than this (gs v5 run 3).
     fast_person_release_min_m: 8.0
+    # Cone exit: lane target converges at 0.06 m/m for 3 s (car lagged 1.7 m behind 0.12 m/m, v6 weave).
+    fast_cone_handoff_per_m: 0.06
+    # Excess bend steering at speed removed (entry_tune.curve_overshoot_correction). 0 = off; test separately.
+    fast_curve_match_gain: 0.0
     avoid_offset_rate_mps: 1.75
     # Lap 2+: when the barrier on the left is open (barrier_open), turn left into the cone area;
     # the cone module takes over once its corridor is in view. Distances are initial estimates.

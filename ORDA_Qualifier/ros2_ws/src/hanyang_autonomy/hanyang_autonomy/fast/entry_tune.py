@@ -76,3 +76,15 @@ def sight_speed_cap(centers, end_speed_mps, decel_mps2, margin_m, max_speed_mps,
         return fallback_mps
     room = max(0.0, max(ahead) - margin_m)
     return min(max_speed_mps, math.sqrt(end_speed_mps ** 2 + 2.0 * decel_mps2 * room))
+
+
+def curve_overshoot_correction(kappa, lookahead_m, k_e, k_psi, need_per_curvature, gain=1.0, max_abs=25.0):
+    """Steering to add so a bend gets the steering it needs and no more. Aiming at the line point L ahead
+    puts ~kappa (k_e L^2 / 2 + k_psi L) of bend steering in implicitly: at 22 m/s (L 9.5 m) ~1200 kappa
+    against ~900 kappa needed (wheelbase / (yaw gain 0.5 x max wheel angle)), so the car cuts inside
+    (left white line with k_ff 400, v7). Only removes the excess (never adds steering)."""
+    implicit = k_e * lookahead_m * lookahead_m / 2.0 + k_psi * lookahead_m
+    excess = implicit - need_per_curvature
+    if gain <= 0 or excess <= 0:
+        return 0.0
+    return max(-max_abs, min(max_abs, -gain * excess * kappa))
