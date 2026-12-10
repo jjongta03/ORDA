@@ -37,11 +37,11 @@ def main():
     if len(frames) > 20:
         sizes = [f.stat().st_size for f in frames[-20:]]
         if len(set(sizes)) == 1:
-            print('INVALID: camera frames frozen at the end (simulator hang)')
+            print('FAIL (v3: no longer void): camera frames frozen at the end (car held)')
     rows = load(run / 'rec.jsonl')
     cmds = [r['data'] for r in rows if r['topic'] == 'cmd'][-400:]
     if len(cmds) == 400 and min(c['v'] for c in cmds) > 20 and max(c['steer'] for c in cmds) - min(c['steer'] for c in cmds) < 1.0:
-        print('INVALID: constant full-speed command for the last 20 s (simulator stall, runs 171044/173143/180903)')
+        print('FAIL (v3: no longer void): constant full-speed command for the last 20 s (car held; old-sim runs 171044/173143/180903)')
     speeds = [(r['t'], r['data']) for r in rows if r['topic'] == 'speed']
     if not speeds:
         print('no speed data')

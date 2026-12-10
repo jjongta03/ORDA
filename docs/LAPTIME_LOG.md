@@ -122,7 +122,43 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
   (arrival-time dependent): CW3 +0.6..+2.6 s, lap 2 +0.6..+2.8 s. Net: 18 is 0.4 s slower on average than 15.
   Zone 18 only pays if CW3 can be passed without braking (crosswalk logic frozen by request -> not pursued now).
 
+### 2026-12-10 11:15 cone corridor cap / later entry braking (HY baseline), 5 rounds rotated
+| config | finals | penalty-free | cone section 535-640 m | vmin / vavg | CONE hits | lap 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| HY (cap 16, approach decel 15) | mean 45.78 | 10/10 | 7.68-7.98 (mean 7.81) | 10.0 / 13.1-13.5 | 0 | 18.64-19.29 |
+| C19 corridor cap 19 | 45.79 46.04 46.08 45.88 45.84 | 5/5, mean 45.93 | 7.56-7.78 (mean 7.63) | 10.0 / 13.4-13.8 | 0 | 18.59-19.43 |
+| C19D cap 19 + approach decel 18 | 46.14 void 45.56 46.45 45.57 | 4/4, mean 45.93 | 7.48-7.99 (mean 7.65) | 5.9-10.0 / 13.1-13.9 | 0 | 18.52-19.54 |
+- Cap 19 saves ~0.18 s in the section with 0 cone hits, but lap 2 varies by +-0.4 s with CW3/CW4 pedestrian timing;
+  not better than HY on the 2-lap mean -> not adopted (candidate for later, safe).
+- Braking later (decel 18) did not move the brake point (530-538 m) measurably; C19D_4 dipped to 5.9 m/s at the entry.
+- Remaining entry loss is the 10 m/s plateau (~2.2 s over ~22 m PASS/TURN_IN); entry speed 12+ failed before.
+
+### 2026-12-10 11:31 claude_v1 verification (commit 2e6093a, fast.yaml defaults, no overrides)
+| run | final | lap 1 / lap 2 | penalties | CW1 | zone | CW2 | CW3 | CW4 | cone 535-640 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| V1_1 | 46.08 | 27.31 / 18.77 | 0 | 4.41 | 7.35 | 2.13 | 2.89 | 2.56 | 7.79 |
+| V1_2 | 45.63 | 26.70 / 18.93 | 0 | 4.31 | 7.19 | 1.73 | 3.22 | 2.46 | 7.76 |
+| V1_3 | 45.65 | 27.00 / 18.66 | 0 | 4.61 | 7.20 | 1.74 | 2.87 | 2.58 | 7.81 |
+| V1_4 | 45.74 | 27.00 / 18.74 | 0 | 4.66 | 7.20 | 1.76 | 2.92 | 2.51 | 7.73 |
+| V1_5 | 45.76 | 26.74 / 19.01 | 0 | 4.31 | 7.20 | 1.74 | 3.24 | 2.45 | 7.78 |
+- 5/5 penalty-free, mean 45.77 s, best 45.63 s. Unit tests: test/fast 45 OK, test/ 270 passed 13 skipped.
+
+## 2026-12-10 laptime_fast takes the claude_v1_fix commits (entry points, requirements.txt, start/perception fallback)
+- LF_FIX1 (fast.launch.py, dev build): FINISHED 45.71 s (26.74 / 18.97), 0 penalties. Further experiments build on this.
+
 ## 2026-12-10 submission ZIP check (claude_v1_fix e49456d)
 - `hanyang_autonomy.zip` (official submit.sh, 113 files, 10,803,566 B zipped / 12,459,108 B unpacked), unpacked into a fresh
   release copy, official flow `scripts/native_ros.sh run` (non-symlink build) + simulator `--evaluation`:
   **FINISHED 45.46 s (26.74 / 18.72), 0 penalties**. Nodes started: fast_main, object_detection, perception_judge, fast_lane.
+
+---
+---
+
+# ===== v3 교체 (2026-12-10 15:38): simulator v3 (simulator/ dated 2026-12-05, cone-entrance invisible-wall fix) =====
+All measurements below are on v3. Do not compare directly with the rows above (old simulator).
+Runs held beside the barrier are no longer void: they count as failures.
+
+| date | commit | runs | totals (s) | laps (s) | penalties | notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12-10 15:40 | claude_v1 f5a942a, official flow (native_ros.sh run, non-symlink build, participant.launch.py, --evaluation) | V3OFF_1-5 | 45.36 / 45.53 / 45.61 / 46.26 / 46.11 (mean 45.77) | 26.56-27.69 / 18.51-19.50 | 0 | 5/5 FINISHED, lap-2 cone entry 5/5; stuck guard only after the finish |
+| 12-10 15:50 | laptime_fast 5a9689f (same driving code), fast.launch.py, dev build | V3B_1-20 | mean 45.82, best 45.31, worst 46.84 | 26.74-27.63 / 18.55-19.57 | 0 | 20/20 FINISHED, cone entry 20/20, 0 vehicle hits, 0 respawns; no hold before 600 m (old sim: ~3-4 %) |

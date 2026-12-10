@@ -52,6 +52,11 @@ Tools (development only, not used while driving):
 
 ## 2026-12-09 evening: new instructions (target < 42 s)
 - Runs held beside the closed barrier (simulator bug) are INVALID: rerun, excluded from statistics.
+  **Superseded 2026-12-10 (simulator v3, cone-entrance invisible-wall fix, already live on the scoring server):** a run
+  held anywhere counts as a FAILURE, not void. On v3 the hold beside the barrier was not seen in 25 runs (5 official
+  flow + 20 dev; the old simulator had it in ~3-4% of runs: 12/413 guard firings at 150-260 m + 5 earlier holds).
+  25 clean runs are consistent with a fix but do not prove it (P(0 of 25) = 0.47 at 3%); counting it as a failure is
+  the conservative reading either way. `tools_fast/analyze.py` now prints FAIL instead of INVALID.
 - Lap-1 light, measured on 14+ runs: green until the car passes ~335-339 m (odometer from first motion), then
   red directly (no yellow seen in any run); green again 5.75 s after the trigger. The checkerboard starts ~3-4 m
   in front of where we stop (~363 m), i.e. >= 25 m past the trigger: even at 22.2 m/s it is crossed ~1.1 s after
@@ -90,3 +95,13 @@ Tools (development only, not used while driving):
   (lane_lost, glitch hold) -> 15 -> 10 m/s and ~1 s to recover. The same late swing explains the yellow-car
   collisions at higher zone speeds (Z165_8, AG4).
 - Earlier holds at 180-200 m are `target_confirmation_or_range` on the blue car (lane 2, no bypass needed).
+
+## 2026-12-10 YOLO failure on the scoring server (claude_v1 DNF): what was checked on v3
+- Container conditions reproduced locally: no network (`unshare -rn`), empty HOME, read-only HOME. ultralytics 8.4.220
+  imports in 0.9 s, loads models/best.pt, first predict 1.9 s; it only writes its settings file (falls back when HOME is
+  read-only). So YOLO does not need the network and does not hang on start.
+- With HOME changed and no access to the user site-packages, `import ultralytics` fails: if the server installs
+  requirements.txt for another user / prefix, or the install itself fails (ultralytics pulls torch, torchvision,
+  opencv-python, matplotlib, polars ...; heavy without a local cache), object_detection dies at import. That is the
+  remaining likely cause besides the old `python3 -m` start. Both are covered on claude_v1 (entry points + the
+  perception/detection fallback, no-YOLO runs finish 77-115 s with penalties instead of a DNF).

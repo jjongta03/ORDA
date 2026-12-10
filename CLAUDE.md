@@ -181,7 +181,12 @@ bag(수동 주행 4개)의 속도 적분 결과 — 코스 모양 참고용:
 - `~/.bashrc`에 `source /opt/ros/jazzy/setup.bash`, `export ROS_DOMAIN_ID=42 RMW_IMPLEMENTATION=rmw_fastrtps_cpp`,
   `source ~/orda_ws/install/setup.bash`가 들어 있다.
 - 공식 배포판(시뮬레이터 포함): `/mnt/c/Users/rnals/OneDrive/바탕 화면/오르다 자율주행/ORDA_Qualifier-Windows/ORDA_Qualifier`
-  (새 시뮬레이터 수정판은 사람이 따로 받아 둔 위치일 수 있음. 확인할 것)
+  - **v3(2026-12-10 교체)**: 같은 폴더의 `ORDA_Qualifier-Windows.zip`(v3)을 새로 푼 것. `simulator/` 파일 날짜 2026-12-05 14:31.
+    변경점: 라바콘 입구 투명벽 버그 수정(채점 서버에는 이미 적용). VERSION은 여전히 `1.0.0`, README·scripts·orda_interfaces·
+    orda_runtime·orda_tools는 이전판과 동일(diff). **모든 측정은 v3 기준.** 이전판 기록과 직접 비교하지 말 것.
+  - 이전판 폴더의 `logs/`는 `오르다 자율주행/old_sim_results/`로 옮김. 측정 결과는 `C:\orda_fast_results\`(지우지 말 것).
+  - 실험용 배포판 복사본은 매번 v3 폴더에서 새로 만든다(scripts + orda_* + `git archive`한 hanyang_autonomy).
+  - `~/orda_ws/src/orda_interfaces`, `orda_runtime`도 v3에서 복사(2026-12-10), build/install/log 지우고 `colcon build --symlink-install` 재빌드함.
 - Python 패키지: ultralytics 8.4.220, torch(CPU), scipy, Pillow (`pip install --break-system-packages`).
 
 ### 3.2 전체 주행 순서
@@ -307,4 +312,4 @@ bag(수동 주행 4개)의 속도 적분 결과 — 코스 모양 참고용:
 - 확정: 목표는 **2랩 기준 45초 미만**, 1차 기준선은 팀 코드 약 56초. 1랩은 라바콘 닫힘(정지차량 구간), 2랩은 라바콘 지름길.
   기존 코드 수정 금지, 새 폴더에서 작업. 허락 없이 반복 개선. 룰 판단은 스스로(룰북 근거, 애매하면 보수적으로).
   Claude Code는 `--dangerously-skip-permissions`로 실행됨 → 파일 삭제·`git push --force`·main 브랜치 조작·저장소 밖 파일 수정은 하지 않는다.
-- 남은 질문(막힐 때만 사람에게): 새 시뮬레이터 수정판 경로, 팀 56초 기록을 낸 브랜치·launch 구성(기준선 재현용).
+- 남은 질문(막힐 때만 사람에게): 팀 56초 기록을 낸 브랜치·launch 구성(기준선 재현용).
