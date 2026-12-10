@@ -78,6 +78,14 @@ class FastLaneNode(LaneNode):
         self.people_at = None
         self.person_matched_at = None
         self.create_subscription(String, '/autonomy/fast/people', self.on_people, 1)
+        # No YOLO detections (scoring-server DNF 2026-12-10, run F1_ND: the zone never armed without the blue
+        # car's box, the car stopped behind the yellow parked car for good): after fallback_sec of LiDAR scans
+        # without a detection frame, bypass any obstacle in the path (all_obstacles); restored when frames return.
+        self.detect_fallback_sec = float(self.declare_parameter('fast_detection_fallback_sec', 10.0, ro).value)
+        self.detections_at = None
+        self.scans_since = None
+        self.detect_fallback = False
+        self.avoid_cfg_normal = self.avoid.cfg
         self.shift_target = 0.0
         self.shift_target_at = None
         self.shift_applied = 0.0
@@ -103,6 +111,27 @@ class FastLaneNode(LaneNode):
             return compute(fit, speed_mps, extra_offset_m + self.shift_applied)
 
         self.pipeline.controller.compute = shifted_compute
+
+    def on_detections(self, msg):
+        self.detections_at = time.monotonic()
+        if self.detect_fallback:
+            self.detect_fallback = False
+            self.avoid.cfg = self.avoid_cfg_normal
+            self.get_logger().info('fast: detections back, obstacle bypass needs vehicle confirmation again')
+        super().on_detections(msg)
+
+    def on_scan(self, msg):
+        now = time.monotonic()
+        if self.scans_since is None:
+            self.scans_since = now
+        ref = self.detections_at if self.detections_at is not None else self.scans_since
+        if (self.detect_fallback_sec > 0 and not self.detect_fallback and now - ref >= self.detect_fallback_sec):
+            from dataclasses import replace as dc_replace
+            self.detect_fallback = True
+            self.avoid.cfg = dc_replace(self.avoid_cfg_normal, all_obstacles=True)
+            self.get_logger().warning(f'fast: no detection frame for {now - ref:.1f} s -> bypass any obstacle '
+                                      f'in the path (no vehicle confirmation)')
+        super().on_scan(msg)
 
     def on_people(self, msg):
         try:
