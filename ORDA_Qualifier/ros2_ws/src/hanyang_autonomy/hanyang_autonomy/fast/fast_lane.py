@@ -68,8 +68,31 @@ class FastLaneNode(LaneNode):
             if self.corridor_active:
                 self.corridor_active = False
                 self.get_logger().info('fast corridor OFF')
+            a = self.avoid
+            # Vehicle-sized corridor obstacle in the zone: plan the bypass from vehicle_reach_m instead of
+            # detection_max (yellow car: the 3.4 m swing started at 14 m and the car lagged ~3 m behind the
+            # plan -> obstacle_immediately_ahead, lane lost, RESPAWN in ~1/3 of runs). Small returns keep 14 m.
+            o = a.corridor_obstacle
+            wide = o is not None and (o[1] - o[0]) >= self.vehicle_width_m
+            if self.vehicle_reach_m > 0:
+                a.cfg.detection_max_m = (self.vehicle_reach_m if self.confirm.zone and a.state == 'NORMAL' and wide
+                                         else self.detection_max_base)
+            prev = (a.state, a.target, a.extent, a.side)
             d = original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
             self.fallback_policy(d, speed_mps)
+            # Bypass target re-associated to a narrow return beside the car being passed (0.3-0.7 m wide) and
+            # widened by it (+3.6..+3.7 m): keep the previous target (batch 1210-1943 base-2, cone20-3).
+            if (self.narrow_guard_m > 0 and prev[0] in ('AVOID_OUT', 'PASSING') and a.state in ('AVOID_OUT', 'PASSING')
+                    and prev[2] is not None and a.extent is not None and a.side == prev[3]
+                    and (prev[2][1] - prev[2][0]) >= self.narrow_guard_m > (a.extent[1] - a.extent[0])
+                    and a.side * (a.target - prev[1]) > 0.05):
+                self.get_logger().info(f'fast narrow guard: target {a.target:+.2f} -> {prev[1]:+.2f} '
+                                       f'(extent {a.extent[0]:+.2f}..{a.extent[1]:+.2f})', throttle_duration_sec=0.3)
+                over = a.side * (a.offset - prev[1])
+                a.target, a.extent = prev[1], prev[2]
+                if over > 0:
+                    a.offset -= a.side * over
+                    d = AvoidDecision(d.active, d.offset_m - a.side * over, d.speed_limit_mps)
             d = self.person_release(d)
             if self.cone_handoff_pending and fit is not None and fit.valid:
                 # Back on the road after the cones: start the lane target where the car really is and
@@ -96,6 +119,10 @@ class FastLaneNode(LaneNode):
             float(self.declare_parameter('fast_return_per_m', 0.12, ro).value),
             float(self.declare_parameter('fast_return_min_rate_mps', 0.5, ro).value))
         self.avoid.update = zone_update
+        self.vehicle_reach_m = float(self.declare_parameter('fast_vehicle_reach_m', 0.0, ro).value)
+        self.vehicle_width_m = float(self.declare_parameter('fast_vehicle_width_m', 1.2, ro).value)
+        self.narrow_guard_m = float(self.declare_parameter('fast_narrow_guard_m', 0.0, ro).value)
+        self.detection_max_base = float(self.avoid.cfg.detection_max_m)
         self.cone_handoff_smooth = bool(self.declare_parameter('fast_cone_handoff_smooth', True, ro).value)
         self.cone_handoff_pending = False
         self.last_route_mode = None
