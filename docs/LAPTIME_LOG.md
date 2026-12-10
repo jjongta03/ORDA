@@ -145,3 +145,15 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 
 ## 2026-12-10 laptime_fast takes the claude_v1_fix commits (entry points, requirements.txt, start/perception fallback)
 - LF_FIX1 (fast.launch.py, dev build): FINISHED 45.71 s (26.74 / 18.97), 0 penalties. Further experiments build on this.
+
+---
+---
+
+# ===== v3 교체 (2026-12-10 15:38): simulator v3 (simulator/ dated 2026-12-05, cone-entrance invisible-wall fix) =====
+All measurements below are on v3. Do not compare directly with the rows above (old simulator).
+Runs held beside the barrier are no longer void: they count as failures.
+
+| date | commit | runs | totals (s) | laps (s) | penalties | notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12-10 15:40 | claude_v1 f5a942a, official flow (native_ros.sh run, non-symlink build, participant.launch.py, --evaluation) | V3OFF_1-5 | 45.36 / 45.53 / 45.61 / 46.26 / 46.11 (mean 45.77) | 26.56-27.69 / 18.51-19.50 | 0 | 5/5 FINISHED, lap-2 cone entry 5/5; stuck guard only after the finish |
+| 12-10 15:50 | laptime_fast 5a9689f (same driving code), fast.launch.py, dev build | V3B_1-20 | mean 45.82, best 45.31, worst 46.84 | 26.74-27.63 / 18.55-19.57 | 0 | 20/20 FINISHED, cone entry 20/20, 0 vehicle hits, 0 respawns; no hold before 600 m (old sim: ~3-4 %) |
