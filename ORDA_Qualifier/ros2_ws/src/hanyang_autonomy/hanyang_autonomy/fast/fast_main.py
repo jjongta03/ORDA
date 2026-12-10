@@ -87,10 +87,22 @@ class FastAutonomy(HanyangAutonomy):
         self.shift_max_steering = self.declare_parameter('fast_shift_max_steering', 40.0).value
         self.create_subscription(String, '/autonomy/fast/lane_shift_applied', self.on_shift_applied, 1)
         self.shape_tick = None
+        # Start-up / perception fallback (scoring server DNF 2026-12-10: green start light, car stationary
+        # > 30 s; reproduced locally without object_detection: SAFE_STOP perception_missing forever).
+        # After fallback_sec with camera/LiDAR/speed present but no perception result, drive on lane and
+        # LiDAR alone (a missed light costs +10 s, a DNF costs the run). Real results take over again.
+        self.perception_fallback_sec = float(self.declare_parameter(
+            'fast_perception_fallback_sec', 10.0, ParameterDescriptor(read_only=True)).value)
+        self.sensors_since = None
+        self.perception_real_at = None
+        self.fallback_active = False
+        self.stop_log_at = 0.0
         engine_decide = self.engine.decide
 
         def decide(now, sensor_stamp_ns, sensor_problem='', traffic=None):
+            self.perception_fallback(now, sensor_stamp_ns, sensor_problem)
             decision = engine_decide(now, sensor_stamp_ns, sensor_problem, traffic=traffic)
+            self.log_stop(now, decision, traffic)
             dt = 0.0 if self.shape_tick is None else max(0.0, min(0.2, now - self.shape_tick))
             self.shape_tick = now
             shaped = self.shaper.shape(decision, now, self.cone_transition.phase,
@@ -108,6 +120,44 @@ class FastAutonomy(HanyangAutonomy):
             return shaped
 
         self.engine.decide = decide
+
+    def on_result(self, source, msg):
+        if source == 'perception':
+            self.perception_real_at = time.monotonic()
+            if self.fallback_active:
+                self.fallback_active = False
+                self.get_logger().info('fast: perception results back, fallback off')
+        super().on_result(source, msg)
+
+    def perception_fallback(self, now, sensor_stamp_ns, sensor_problem):
+        if sensor_problem or sensor_stamp_ns is None or self.perception_fallback_sec <= 0:
+            return
+        if self.sensors_since is None:
+            self.sensors_since = now
+        ref = self.perception_real_at if self.perception_real_at is not None else self.sensors_since
+        if now - ref < self.perception_fallback_sec:
+            return
+        if not self.fallback_active:
+            self.fallback_active = True
+            self.get_logger().warning(
+                f'fast: no perception result for {now - ref:.1f} s -> lane/LiDAR-only driving '
+                f'(traffic lights and people not seen)')
+        from ..protocol import PerceptionResult
+        self.engine.update('perception', PerceptionResult(sensor_stamp_ns, True, start_allowed=True,
+                                                          stop_required=False, traffic_signal='none'),
+                           now, sensor_stamp_ns)
+
+    def log_stop(self, now, decision, traffic):
+        """While the car stands still, log why once a second (scoring-server runs have no other trace)."""
+        if decision.target_speed_mps > 0.3 or abs(self.speed_mps) > 0.3 or now - self.stop_log_at < 1.0:
+            return
+        self.stop_log_at = now
+        p = self.engine.samples['perception']
+        age = 'none' if self.perception_real_at is None else f'{now - self.perception_real_at:.1f}s'
+        self.get_logger().info(
+            f'fast stop: mode={decision.mode.value} reason={decision.reason} started={self.engine.started} '
+            f'perception_age={age} fallback={self.fallback_active} '
+            f'traffic={getattr(traffic, "phase", None)} light={getattr(p.value, "traffic_signal", None) if p else None}')
 
     def update_cone_control(self, now):
         super().update_cone_control(now)
