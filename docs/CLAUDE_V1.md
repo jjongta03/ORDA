@@ -115,3 +115,37 @@ The distribution folder itself was not modified.
 | status | total | lap 1 / lap 2 | penalties | recoveries |
 | --- | --- | --- | --- | --- |
 | FINISHED, 5 checkpoints | **45.52 s** | 26.71 / 18.81 | 0 | 0 |
+
+## claude_v1_fix (2026-12-10): scoring-server DNF "green start light, stationary > 30 s"
+
+Cause found: the package had **no requirements.txt**, so the evaluation environment had no `ultralytics`; YOLO
+(`object_detection`) could not run, perception never published, and the main node held
+`SAFE_STOP perception_missing` forever. Reproduced locally by not starting object_detection (run R0_ND: green light,
+speed 0 for 170 s). A late stack was **not** the cause: stack 20/40/60 s after the simulator and YOLO 30 s late all
+started on green and finished with the unchanged code.
+
+Changes:
+- `requirements.txt`: ultralytics==8.4.220, scipy==1.18.1, Pillow==10.2.0.
+- `setup.py` entry points `fast_main`, `fast_lane`; `fast.launch.py` starts them with `Node(executable=...)` (no `python3 -m`).
+- `fast_main`: no perception result for 10 s (`fast_perception_fallback_sec`) with camera/LiDAR/speed present ->
+  lane + LiDAR-only driving (lights/people unseen: a missed light is +10 s, a DNF loses the run); real results switch it
+  off. While stopped, the stop reason is logged once a second (`fast stop: mode=... reason=... perception_age=...`).
+- `fast_lane`: no detection frame for 10 s -> an obstacle that holds the car 2 s is bypassed without the YOLO vehicle
+  confirmation; back to normal after the bypass; a pinned planner with the car stopped 3 s is reset. `fast_main` then
+  also backs the car off an unconfirmed obstacle it is wedged against.
+- The normal path (perception present) is unchanged: same parameters as claude_v1.
+
+Check on a copy of the release folder, normal (non-symlink) colcon build of `git archive claude_v1_fix`, entry point
+`participant.launch.py` (commit 2a193d1):
+
+| scenario | result | total (s) | penalties |
+| --- | --- | --- | --- |
+| normal official flow (`scripts/native_ros.sh run`, simulator after port open) | FINISHED | 45.59 | 0 |
+| simulator first, stack +20 s | FINISHED | 45.83 | 0 |
+| simulator first, stack +40 s | FINISHED | 52.88 | 0 |
+| simulator first, stack +60 s | FINISHED | 46.01 | 0 |
+| object_detection 30 s late | FINISHED | 50.12 | 0 |
+| no object_detection | FINISHED | 80.02 / 114.08 | 25 / 48 s (signal, pedestrian, respawn, cone) |
+
+Earlier rounds on the same scenarios showed pedestrian/respawn penalties in time-shifted starts (the simulator's
+pedestrians run on its own clock, so a late start meets them at other moments); these runs never entered the fallback.
