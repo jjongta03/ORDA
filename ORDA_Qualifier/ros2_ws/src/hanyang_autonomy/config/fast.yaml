@@ -254,6 +254,8 @@ lane_node:
     fast_shift_return_m_per_m: 0.25
     # After the cone exit drive on to lane 2 (shift to fast_shift_max) instead of lane 1 (test variant).
     fast_post_cone_lane2: false
+    # Pedestrian lane-2 shift range (0 = no shift, brake for runners instead).
+    fast_shift_max_m: 3.6
     # Zone bypass: the lane controller aims at where the plan will be at the look-ahead point (0 = off).
     fast_avoid_preview_gain: 1.0
     # Yellow centre-line mask ignores pixels inside YOLO vehicle boxes (yellow parked car has the line's hue).
