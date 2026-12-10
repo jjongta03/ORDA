@@ -11,9 +11,9 @@ hanyang_autonomy:
     # Cone module lost the corridor for a frame (cone_invalid): replay the last CONE command <= 0.3 s
     # (HY/PR runs: 8 of 20 dipped 16 -> 11.6 m/s at ~604 m). 0 = off. Not yet measured on the simulator.
     fast_cone_glitch_hold_sec: 0.3
-    # Corridor (TRACK) cap. 16 = code default; C19 (5/5, 0 cone hits, -0.18 s in the section, old sim).
-    # 22 lost the corridor at its end (coneE/pedD runs). Not yet measured on v3.
-    fast_cone_track_speed_mps: 19.0
+    # Corridor (TRACK) cap stays 16. 19 on v3 (gs PC, 12-10 17:34-17:38, 3/3 runs): corridor lost at its end
+    # (37-41 m), the exit pair (TAIL, 12 m/s) never engaged, road merge at 19 m/s -> lane lost -> CONE +3, RESPAWN +10.
+    fast_cone_track_speed_mps: 16.0
     fast_cone_exit_speed_mps: 12.0
     fast_post_cone_m: 15.0
     fast_post_cone_speed_mps: 14.0
