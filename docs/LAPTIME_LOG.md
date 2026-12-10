@@ -86,3 +86,38 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | ZDL both | 46.09 45.77 46.52 46.18 46.41 65.91S 46.11 46.06 45.88 46.14 | 9/10 | 6.95-7.56 | 7.3-15 | 4/10 | 0 | 0 | SIGNAL (light braking began only at 352 m) | |
 - CW2 PED in ZL50_9 and CW_legacy_1: 21 -> 0 m/s at 353 m with no pedestrian reason before: the runner was never detected
   (camera sees it only 9-21 m ahead). About 3 in 70 runs (~0.6 s expected); slowing at CW2 costs +4.3 s at the light. Accepted.
+
+### 2026-12-10 rotation HY / Z165 / Z18 (lateral 0.5 default), 10 rounds
+| config | finals | penalty-free | mean clean | zone | CW1 | lap 2 | notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HY hybrid crosswalk (slow factor 1.0, margin 0.2), zone 15 | 45.83 45.89 45.86 45.63 46.09 45.78 45.53 45.86 45.59 45.76 | 10/10 | 45.78 | 6.96-7.19 | 4.29-5.04 | 18.64-19.29 | adopted (xw_method hybrid in fast.yaml) |
+| Z165 zone 16.5, legacy crosswalk | 45.97 78.55R 46.25 45.99 45.55 void 45.60 46.39 45.82 45.59 | 8/9 | 45.90 | 6.42-6.68 | 4.51-5.59 | 18.59-19.27 | 1 RESPAWN (lane lost at 233 m, obstacle_immediately_ahead) |
+| Z18 zone 18, legacy crosswalk | 45.64 void 46.11 66.34S 45.69 46.02 46.38 45.83 46.71 45.69 | 8/9 | 46.01 | 6.06-6.18 (-0.9 s) | 4.63-5.54 | 18.64-20.39 | zone gain lost at CW3: arriving earlier meets the CW3 runner (22 -> 9-11 m/s, no lane shift: cone entry in APPROACH blocks shifts); 1 SIGNAL |
+- CW3 pedestrians depend on the arrival time (sim clock), CW3 runner = same pattern as CW1 (from the right, x +7, 5-6 m/s).
+- Next: allow the pedestrian lane shift while the cone entry is in APPROACH and the pole is > 50 m away (E50).
+| 12-10 10:45 | live demo: current code (hybrid) + zone 18 (G2's zone speed; the exact G2 code was never committed) | LIVE_Z18 | 45.94 | 26.23 / 19.71 | 0 | zone 6.19 s, 0 dips; CW3 down to 9.8 m/s (runner, no lane shift) | |
+| 12-10 10:48 | live demo: hybrid crosswalk, zone 15 (E50 off) | LIVE_HY | 45.88 | 27.21 / 18.67 | 0 | CW1 4.26 s, zone 7.22 s 0 dips, CW2 slowed to 16 m/s, CW3 22.2 (no runner) | |
+
+### 2026-12-10 11:05 cone section causes (HY1-10 + PR1-10, 20 runs, odometer 535-640 m)
+- Section time 7.68-7.98 s (105 m; 4.7 s at 22.2), mean 13.4 m/s, min 10.0 every run, 1 CONE in 20 (PR10).
+- Before the entry: braking starts at 530-538 m, from `cone_entry` APPROACH limit sqrt(10^2 + 2*15*(pole - pass)),
+  22 -> 10 m/s in ~0.7 s; then 10 m/s (entry_speed / entry_turn_speed) from ~543 m to 562-568 m (PASS + TURN_IN,
+  full lock -95..-100 into the mouth) = ~2.2 s. Entry 12/14/16 failed before (12: 3/8 clean, 14/16: 0/4): the sharp turn needs it.
+- In the corridor (CONE mode 562-568 -> 608-613 m, 46 m): target 'cone_selected' 16 = fast shaping cap cone_track_speed 16
+  (cone_speed is 22.2); the car accelerates 10 -> 16 at 5 m/s^2 and holds 16.
+- 8 of 20 runs: one 'cone_invalid' SAFE_STOP frame near the corridor end (~604 m, 16 -> 11.6 m/s).
+- After: cone_exit 12 (TAIL/MERGE), post_cone 14 for 15 m, then 5 m/s^2 ramp; reaches 18 m/s only at ~640 m.
+- Tests: C19 = corridor cap 19 (entry unchanged); C19D = + entry_approach_decel 18 (brake later).
+
+### 2026-12-10 10:59 zone speed with HY baseline (hybrid crosswalk, lateral 0.5), 5 rounds rotated
+| zone speed | finals | penalty-free | zone (185-300 m) | min v / dips / veh hits | CW3 time / min v | lap 1 / lap 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 15 (HY1-10, earlier today) | 45.53-46.09, mean 45.78 | 10/10 | 6.96-7.19 s | 12.6-15.0 / 0 / 0 | 2.83-3.37 / 15.0-21.8 | 26.5-27.4 / 18.6-19.3 |
+| 16.5 (HZ165) | void, 45.62, 45.81, 46.26, 71.93R | 3/4 | 6.53-6.73 s | 12.8-15.2 / 0 / 0 | 3.18-3.71 / 7.6-15.5 | 26.3-26.7 / 19.1-20.0 |
+| 18 (HZ18) | 46.17, 47.16, 45.63, 46.23, 45.82, mean 46.20 | 5/5 | 6.07-6.23 s | 14.2-15.4 / 0 / 0 | 3.45-5.52 / 0.0-12.6 | 25.7-26.3 / 19.3-21.5 |
+- No parked-car contact at any speed (also Z165/Z18 earlier: 0 VEHICLE in 18 runs), so per-car offsets were not changed:
+  the 0.5 m/m swing clears the yellow and third car at 18 m/s.
+- HZ165_5 RESPAWN: lane lost at 291 m accelerating out of the zone (16 -> 20 m/s, steer cap at 286 m, lane_invalid 291 m).
+- Zone 18 saves 0.9 s in the zone and lap 1 is 25.7-26.3 s (best lap 1 so far), but the car then meets the CW3 runner
+  (arrival-time dependent): CW3 +0.6..+2.6 s, lap 2 +0.6..+2.8 s. Net: 18 is 0.4 s slower on average than 15.
+  Zone 18 only pays if CW3 can be passed without braking (crosswalk logic frozen by request -> not pursued now).

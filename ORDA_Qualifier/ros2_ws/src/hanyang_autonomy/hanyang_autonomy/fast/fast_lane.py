@@ -71,6 +71,7 @@ class FastLaneNode(LaneNode):
             return self.person_release(d)
 
         self.avoid.update = zone_update
+        self.entry_far_pole_m = float(self.declare_parameter('fast_shift_entry_far_pole_m', 50.0, ro).value)
         self.person_hold_release = bool(self.declare_parameter('fast_person_hold_release', True, ro).value)
         self.person_match_m = float(self.declare_parameter('fast_person_match_m', 4.0, ro).value)
         self.people = []
@@ -136,7 +137,13 @@ class FastLaneNode(LaneNode):
         self.shift_target_at = time.monotonic()
 
     def shift_allowed(self):
-        entry_idle = (not self.entry_enabled) or self.entry.phase == 'IDLE'
+        e = self.entry
+        # Lap 2: the cone entry is in APPROACH from ~100 m before the barrier (CW3 lies inside it).
+        # Pedestrian shifts stay allowed while the pole is far, so the car is back in lane 1 before
+        # the entry shift (shift_rate 0.15 m/m: 3.6 m back in 24 m).
+        far = (e.phase == 'APPROACH' and self.entry_far_pole_m > 0
+               and (e.pole_m is None or e.pole_m > self.entry_far_pole_m))
+        entry_idle = (not self.entry_enabled) or e.phase == 'IDLE' or far
         return self.avoid.state == 'NORMAL' and not self.confirm.zone and entry_idle
 
     def update_shift(self):

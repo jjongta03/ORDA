@@ -2,6 +2,11 @@ hanyang_autonomy:
   ros__parameters:
     # fast_main shaping (hanyang_autonomy/fast/shaping.py). fastB1/B2: 52.3 / 55.2 s, no penalties.
     fast_pass_speed: false
+    # Crosswalks (fast/crossing.py): legacy planner, but no braking while it moves to lane 2 behind runners
+    # when the window check says lane 2 is clear at full speed. HY1-10: 10/10 clean, mean 45.78 s, CW1 4.29-5.04 s.
+    xw_method: hybrid
+    xw_runner_slow_factor: 1.0
+    xw_window_margin_sec: 0.2
     fast_glitch_hold_sec: 0.3
     fast_cone_exit_speed_mps: 12.0
     fast_post_cone_m: 15.0
@@ -197,6 +202,8 @@ lane_node:
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
     avoid_lateral_per_m: 0.5
+    # Pedestrian shift during the cone-entry APPROACH (E50): off, baseline is HY (crosswalk logic frozen).
+    fast_shift_entry_far_pole_m: 0.0
     avoid_offset_rate_mps: 1.75
     # Lap 2+: when the barrier on the left is open (barrier_open), turn left into the cone area;
     # the cone module takes over once its corridor is in view. Distances are initial estimates.
