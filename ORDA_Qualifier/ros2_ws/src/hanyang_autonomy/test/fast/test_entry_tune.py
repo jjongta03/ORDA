@@ -30,6 +30,14 @@ class ReturnSmootherTest(unittest.TestCase):
             s.apply(0.0, 15.0, 0.1)
         self.assertAlmostEqual(s.offset, 0.0)
 
+    def test_inside_the_zone_nothing_is_smoothed(self):
+        s = ReturnSmoother()
+        s.apply(3.2, 15.0, 0.1, episode_over=False)
+        self.assertAlmostEqual(s.apply(2.0, 15.0, 0.1, episode_over=False), 2.0)   # next car: straight through
+        self.assertAlmostEqual(s.apply(0.77, 15.0, 0.1, episode_over=False), 0.77)
+        self.assertLess(s.apply(0.0, 15.0, 0.1, episode_over=True), 0.77)           # zone over: gentle
+        self.assertGreater(s.offset, 0.5)
+
     def test_swing_to_the_other_side_is_not_delayed(self):
         s = ReturnSmoother()
         s.apply(-0.9, 15.0, 0.1)

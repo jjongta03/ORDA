@@ -71,7 +71,8 @@ class FastLaneNode(LaneNode):
             d = original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
             self.fallback_policy(d, speed_mps)
             d = self.person_release(d)
-            smooth = self.return_smoother.apply(d.offset_m, speed_mps, dt)
+            smooth = self.return_smoother.apply(d.offset_m, speed_mps, dt,
+                                                episode_over=self.avoid.state == 'NORMAL' and not self.confirm.zone)
             if abs(smooth - d.offset_m) > 1e-3:
                 self.get_logger().info(f'fast return smoothing {smooth:+.2f} (planner {d.offset_m:+.2f}) '
                                        f'{self.avoid.state} v={speed_mps:.1f}', throttle_duration_sec=0.3)

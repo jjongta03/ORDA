@@ -34,10 +34,12 @@ class ReturnSmoother:
     def reset(self):
         self.offset = 0.0
 
-    def apply(self, wanted, speed_mps, dt):
-        """Returns the offset to use; only moves towards 0 (the base lane) are rate-limited."""
+    def apply(self, wanted, speed_mps, dt, episode_over=True):
+        """Returns the offset to use. Only the final return to the base lane (planner NORMAL, zone over:
+        episode_over) is rate-limited; inside the zone every planner offset passes unchanged (gs run 17:54:
+        smoothing the +3.2 -> +2.0 step between two parked cars held the car at +3.7 m, off the road)."""
         last = self.offset
-        returning = wanted * last >= 0.0 and abs(wanted) < abs(last)
+        returning = episode_over and wanted * last >= 0.0 and abs(wanted) < abs(last)
         if self.per_m <= 0 or not returning:
             self.offset = wanted
             return wanted

@@ -10,7 +10,9 @@ hanyang_autonomy:
     fast_glitch_hold_sec: 0.3
     # Cone module lost the corridor for a frame (cone_invalid): replay the last CONE command <= 0.3 s
     # (HY/PR runs: 8 of 20 dipped 16 -> 11.6 m/s at ~604 m). 0 = off. Not yet measured on the simulator.
-    fast_cone_glitch_hold_sec: 0.3
+    # Off again: gs v3 run 17:57 lost the corridor end at 16 m/s, merged, lane lost -> RESPAWN. The original
+    # one-frame stop slowed the car before the corridor-end merge (teammate v3: 25/25 clean with it).
+    fast_cone_glitch_hold_sec: 0.0
     # Corridor (TRACK) cap stays 16. 19 on v3 (gs PC, 12-10 17:34-17:38, 3/3 runs): corridor lost at its end
     # (37-41 m), the exit pair (TAIL, 12 m/s) never engaged, road merge at 19 m/s -> lane lost -> CONE +3, RESPAWN +10.
     fast_cone_track_speed_mps: 16.0
