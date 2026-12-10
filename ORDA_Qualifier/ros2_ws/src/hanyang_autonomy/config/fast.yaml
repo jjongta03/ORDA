@@ -245,7 +245,9 @@ lane_node:
     # new_obstacle_no_bypass / pass_not_confirmed stalls, VEHICLE hits, DNFs.
     fast_vehicle_reach_m: 0.0
     fast_vehicle_width_m: 1.2
-    fast_narrow_guard_m: 0.0
+    # On (alone, without the 18 m reach): batch 1210-2223 narrow 44.83 / 45.74 / 45.03 / 45.46, 4/4 clean, fired once
+    # (+3.96 -> +3.34, extent -1.09..-0.53); base 46.50 / 58.57R / 66.82R / 45.08.
+    fast_narrow_guard_m: 1.0
     # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
