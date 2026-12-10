@@ -68,6 +68,7 @@ class FastLaneNode(LaneNode):
                 self.corridor_active = False
                 self.get_logger().info('fast corridor OFF')
             d = original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
+            self.fallback_policy(d, speed_mps)
             return self.person_release(d)
 
         self.avoid.update = zone_update
@@ -86,6 +87,8 @@ class FastLaneNode(LaneNode):
         self.scans_since = None
         self.detect_fallback = False
         self.avoid_cfg_normal = self.avoid.cfg
+        self.fb_stop_since = None
+        self.fb_bypassing = False
         self.shift_target = 0.0
         self.shift_target_at = None
         self.shift_applied = 0.0
@@ -117,6 +120,7 @@ class FastLaneNode(LaneNode):
         if self.detect_fallback:
             self.detect_fallback = False
             self.avoid.cfg = self.avoid_cfg_normal
+            self.fb_bypassing = False
             self.get_logger().info('fast: detections back, obstacle bypass needs vehicle confirmation again')
         super().on_detections(msg)
 
@@ -126,12 +130,39 @@ class FastLaneNode(LaneNode):
             self.scans_since = now
         ref = self.detections_at if self.detections_at is not None else self.scans_since
         if (self.detect_fallback_sec > 0 and not self.detect_fallback and now - ref >= self.detect_fallback_sec):
-            from dataclasses import replace as dc_replace
             self.detect_fallback = True
-            self.avoid.cfg = dc_replace(self.avoid_cfg_normal, all_obstacles=True)
-            self.get_logger().warning(f'fast: no detection frame for {now - ref:.1f} s -> bypass any obstacle '
-                                      f'in the path (no vehicle confirmation)')
+            self.get_logger().warning(f'fast: no detection frame for {now - ref:.1f} s -> obstacles that hold '
+                                      f'the car 2 s are bypassed without vehicle confirmation')
         super().on_scan(msg)
+
+    def fallback_policy(self, d, speed_mps):
+        """Without detections: bypass an obstacle only after it held the car 2 s (a parked car), back to
+        normal once that bypass is over; a pinned planner with the car stopped 3 s is reset (F3_ND: bypassing
+        everything deadlocked on roadside clutter, both_bypass_sides_blocked)."""
+        if not self.detect_fallback:
+            return
+        from dataclasses import replace as dc_replace
+        a, now = self.avoid, time.monotonic()
+        held = d.speed_limit_mps is not None and d.speed_limit_mps < 0.5 and abs(speed_mps) < 0.3
+        self.fb_stop_since = (self.fb_stop_since or now) if held else None
+        stopped = 0.0 if self.fb_stop_since is None else now - self.fb_stop_since
+        if a.cfg.all_obstacles:
+            if a.state != 'NORMAL':
+                self.fb_bypassing = True
+            elif self.fb_bypassing:
+                a.cfg, self.fb_bypassing = self.avoid_cfg_normal, False
+                self.get_logger().info('fast fallback: bypass done, vehicle confirmation required again')
+        if stopped >= 3.0 and a.limit_reason in ('both_bypass_sides_blocked', 'new_obstacle_no_bypass',
+                                                 'obstacle_immediately_ahead', 'no_feasible_bypass'):
+            reason = a.limit_reason
+            a.reset()
+            a.cfg, self.fb_bypassing, self.fb_stop_since = self.avoid_cfg_normal, False, None
+            self.get_logger().warning(f'fast fallback: planner pinned ({reason}) 3 s -> reset')
+        elif (stopped >= 2.0 and not a.cfg.all_obstacles
+              and a.limit_reason in ('unclassified_obstacle', 'unclassified_clearance_wait')):
+            a.cfg = dc_replace(self.avoid_cfg_normal, all_obstacles=True)
+            self.fb_stop_since = None
+            self.get_logger().warning('fast fallback: held 2 s by an unconfirmed obstacle -> bypass it')
 
     def on_people(self, msg):
         try:
