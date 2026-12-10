@@ -147,3 +147,16 @@ Tools (development only, not used while driving):
   Rule basis: same sensor-based tracker; the ceiling is the car's own planned speed, no positions or times.
 - Entry pursuit gain 2.0 (`fast_entry_pursuit_gain`): curvature / measured yaw gain 0.5. Return smoothing 0.12 m/m
   (`fast_return_per_m`) after bypasses. Both sensor-relative only.
+
+## 2026-12-10 night: gs PC unattended batches (code/run_orda_batch.ps1, v3, --evaluation)
+| batch | variants (runs) | result |
+| --- | --- | --- |
+| 1928 | base / ped_off / zone15 (3) | ped stop curve on: lap 1 +4 s (LiDAR person hold braked hard at ~4 m), 1 DNF; ped_off 45.30/45.31/46.66 |
+| 1943 | base / cone20 / zone16 (3) | 4/9 failed at the lap-1 yellow car (zone small-swing 18 m/s) |
+| 1957 | zfix / zfix_cone20 (4) | vehicle reach 18 m: extrapolated fit misplaced the blue car, stalls/VEHICLE/DNF: 1 clean in 8 |
+| 2009 | base / cone20 (4), commit 445d404 | 7/7 finished clean (45.21-46.01), 1 run stuck in HOLD_LOST at the lap-1 light -> lost-light release |
+- Kept: entry 12 m/s + entrance pursuit x2 (yaw gain), corridor sight cap <= 19, merge lead, ped timing ceiling,
+  LiDAR person hold < 6 m. Reverted: k_ff, corridor 19 flat, cone glitch hold, ped stop curve, zone 17/18 m/s,
+  detection 16/18 m, hand-off smoothing, avoid glitch hold.
+- Rule note: fast_traffic_lost_release_sec releases a red hold only after 10 s with no light box at all (lost
+  perception recovery, a visible light is always obeyed); not a timed start.

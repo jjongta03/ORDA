@@ -37,5 +37,28 @@ class FastTrafficTest(unittest.TestCase):
         self.assertTrue(self.frame(0.24, 'green').hold)
 
 
+class LostReleaseTest(unittest.TestCase):
+    def test_hold_lost_is_released_only_after_the_timeout(self):
+        t = [0.0]
+        c = FastTraffic(TrafficConfig(), lost_release_sec=10.0, clock=lambda: t[0])
+        ns = [10_000_000_000]
+
+        def frame(boxes):
+            ns[0] += 33_000_000
+            t[0] += 0.033
+            return c.update(SignalFrame(ns[0], True, 640, 360, boxes))
+        for size in (0.13, 0.18, 0.24, 0.24):
+            box = SignalBox(0.95, (0.64 * 640, (0.4 - size / 2) * 360, 0.70 * 640, (0.4 + size / 2) * 360), 'red')
+            d = frame((box,))
+        self.assertTrue(d.hold)
+        for _ in range(200):                      # ~6.6 s without the light: still held
+            d = frame(())
+        self.assertEqual(d.phase, 'HOLD_LOST')
+        for _ in range(120):                      # past 10 s: released
+            d = frame(())
+        self.assertFalse(d.hold)
+        self.assertTrue(c.released)
+
+
 if __name__ == '__main__':
     unittest.main()

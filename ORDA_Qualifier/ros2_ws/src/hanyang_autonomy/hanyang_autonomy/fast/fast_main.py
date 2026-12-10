@@ -55,7 +55,8 @@ class FastAutonomy(HanyangAutonomy):
         from .traffic_fast import FastTraffic
         self.traffic = FastTraffic(self.traffic_config,
                                    self.declare_parameter('fast_near_green_hold_sec', 0.1).value,
-                                   self.declare_parameter('fast_near_green_height_ratio', 0.2).value)
+                                   self.declare_parameter('fast_near_green_height_ratio', 0.2).value,
+                                   self.declare_parameter('fast_traffic_lost_release_sec', 0.0).value)
         ped_defaults = PedestrianConfig()
         ped_values = {f.name: self.declare_parameter('ped_' + f.name, getattr(ped_defaults, f.name),
                                                      descriptor=ParameterDescriptor(read_only=True)).value
