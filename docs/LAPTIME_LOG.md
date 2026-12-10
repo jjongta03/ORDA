@@ -142,3 +142,6 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 | V1_4 | 45.74 | 27.00 / 18.74 | 0 | 4.66 | 7.20 | 1.76 | 2.92 | 2.51 | 7.73 |
 | V1_5 | 45.76 | 26.74 / 19.01 | 0 | 4.31 | 7.20 | 1.74 | 3.24 | 2.45 | 7.78 |
 - 5/5 penalty-free, mean 45.77 s, best 45.63 s. Unit tests: test/fast 45 OK, test/ 270 passed 13 skipped.
+
+## 2026-12-10 laptime_fast takes the claude_v1_fix commits (entry points, requirements.txt, start/perception fallback)
+- LF_FIX1 (fast.launch.py, dev build): FINISHED 45.71 s (26.74 / 18.97), 0 penalties. Further experiments build on this.
