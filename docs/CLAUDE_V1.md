@@ -152,3 +152,6 @@ Check on a copy of the release folder, normal (non-symlink) colcon build of `git
 
 Earlier rounds on the same scenarios showed pedestrian/respawn penalties in time-shifted starts (the simulator's
 pedestrians run on its own clock, so a late start meets them at other moments); these runs never entered the fallback.
+
+Submission ZIP (2026-12-10): `hanyang_autonomy.zip` built with the distribution's `scripts/submit.sh` from commit e49456d,
+unpacked into a fresh release copy and run through the official flow: FINISHED 45.46 s, 0 penalties.

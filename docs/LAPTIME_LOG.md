@@ -121,3 +121,8 @@ final = totalSeconds + penaltySeconds from the simulator's race-*.json (this lap
 - Zone 18 saves 0.9 s in the zone and lap 1 is 25.7-26.3 s (best lap 1 so far), but the car then meets the CW3 runner
   (arrival-time dependent): CW3 +0.6..+2.6 s, lap 2 +0.6..+2.8 s. Net: 18 is 0.4 s slower on average than 15.
   Zone 18 only pays if CW3 can be passed without braking (crosswalk logic frozen by request -> not pursued now).
+
+## 2026-12-10 submission ZIP check (claude_v1_fix e49456d)
+- `hanyang_autonomy.zip` (official submit.sh, 113 files, 10,803,566 B zipped / 12,459,108 B unpacked), unpacked into a fresh
+  release copy, official flow `scripts/native_ros.sh run` (non-symlink build) + simulator `--evaluation`:
+  **FINISHED 45.46 s (26.74 / 18.72), 0 penalties**. Nodes started: fast_main, object_detection, perception_judge, fast_lane.
