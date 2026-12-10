@@ -114,3 +114,25 @@ def preview_offset(offset, target, lateral_per_m, lookahead_m, gain=1.0):
     room = target - offset
     step = min(abs(room), max(0.0, lateral_per_m) * max(0.0, lookahead_m) * gain)
     return offset + math.copysign(step, room)
+
+
+def mask_boxes(image, boxes, src_size, pad=0.1, min_conf=0.35):
+    """Copy of image with the given detection boxes blacked out. boxes: (x1, y1, x2, y2, conf) in a
+    src_size=(width, height) frame; padded by pad x box size. Used to keep vehicle bodies out of the yellow
+    centre-line mask: the yellow parked car has the line's hue (H 20-26 vs 15-24) and pieces of it passed the
+    size filter (zone entry: lane-fit car position jumped +1.57 -> -1.97 m within 1 s)."""
+    h, w = image.shape[:2]
+    sw, sh = src_size
+    out = None
+    for x1, y1, x2, y2, conf in boxes:
+        if conf < min_conf:
+            continue
+        bw, bh = x2 - x1, y2 - y1
+        a = int(max(0, (x1 - pad * bw) * w / sw)); b = int(min(w, (x2 + pad * bw) * w / sw))
+        c = int(max(0, (y1 - pad * bh) * h / sh)); d = int(min(h, (y2 + pad * bh) * h / sh))
+        if b <= a or d <= c:
+            continue
+        if out is None:
+            out = image.copy()
+        out[c:d, a:b] = 0
+    return image if out is None else out

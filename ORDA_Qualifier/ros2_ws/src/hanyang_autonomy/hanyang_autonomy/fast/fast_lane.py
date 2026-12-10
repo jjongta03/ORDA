@@ -18,7 +18,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, curve_overshoot_correction, preview_offset, scaled_pursuit
+from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, preview_offset, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
@@ -204,9 +204,30 @@ class FastLaneNode(LaneNode):
             return out
 
         self.pipeline.controller.compute = shifted_compute
+        # Vehicle boxes (YOLO) are blacked out before the yellow centre-line mask (entry_tune.mask_boxes).
+        self.mask_vehicles = bool(self.declare_parameter('fast_lane_mask_vehicles', False, ro).value)
+        self.vehicle_boxes, self.vehicle_boxes_at, self.vehicle_src = [], None, (640, 360)
+        original_fit = self.pipeline.fit
+
+        def masked_fit(bgr, speed_mps, dt):
+            if (self.mask_vehicles and self.vehicle_boxes and self.vehicle_boxes_at is not None
+                    and time.monotonic() - self.vehicle_boxes_at <= 0.25):
+                bgr = mask_boxes(bgr, self.vehicle_boxes, self.vehicle_src)
+            return original_fit(bgr, speed_mps, dt)
+
+        self.pipeline.fit = masked_fit
 
     def on_detections(self, msg):
         self.detections_at = time.monotonic()
+        if self.mask_vehicles:
+            try:
+                from ..judgment import decode_detections
+                frame = decode_detections(msg.data)
+                self.vehicle_boxes = [tuple(o.xyxy) + (o.confidence,) for o in frame.objects if o.label == 'vehicle']
+                self.vehicle_src = (frame.image_width, frame.image_height)
+                self.vehicle_boxes_at = time.monotonic()
+            except (ValueError, TypeError, AttributeError):
+                self.vehicle_boxes = []
         if self.detect_fallback:
             self.detect_fallback = False
             self.avoid.cfg = self.avoid_cfg_normal

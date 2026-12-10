@@ -250,6 +250,8 @@ lane_node:
     fast_narrow_guard_m: 1.0
     # Zone bypass: the lane controller aims at where the plan will be at the look-ahead point (0 = off).
     fast_avoid_preview_gain: 1.0
+    # Yellow centre-line mask ignores pixels inside YOLO vehicle boxes (yellow parked car has the line's hue).
+    fast_lane_mask_vehicles: true
     # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).

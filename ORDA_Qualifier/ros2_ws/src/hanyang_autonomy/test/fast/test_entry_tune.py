@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -99,6 +99,23 @@ class PreviewTest(unittest.TestCase):
         self.assertAlmostEqual(preview_offset(0.0, 3.4, 0.1, 8.0), 0.8)
         self.assertAlmostEqual(preview_offset(2.0, 0.0, 0.1, 8.0), 1.2)       # return
         self.assertAlmostEqual(preview_offset(1.0, 3.0, 0.5, 8.0, gain=0.0), 1.0)
+
+
+class MaskBoxesTest(unittest.TestCase):
+    def test_vehicle_box_is_removed_from_the_yellow_mask_line_kept(self):
+        import numpy as np
+        from hanyang_autonomy.lane.lane_mask import yellow_lane_mask
+        img = np.zeros((360, 640, 3), np.uint8)
+        yellow = (0, 180, 230)                     # BGR -> HSV H 23, inside the line range 15-24
+        img[250:340, 300:306] = yellow             # centre-line dash
+        img[216:224, 420:430] = yellow             # small piece of the far yellow car (passes the size filter)
+        before = yellow_lane_mask(img)
+        self.assertGreater(before[216:224, 420:430].sum(), 0)
+        masked = mask_boxes(img, [(400 * 2, 200 * 2, 460 * 2, 226 * 2, 0.9)], (1280, 720))
+        after = yellow_lane_mask(masked)
+        self.assertEqual(after[216:224, 420:430].sum(), 0)
+        self.assertGreater(after[250:340, 300:306].sum(), 0)
+        self.assertIs(mask_boxes(img, [(1, 1, 5, 5, 0.1)], (640, 360)), img)   # low confidence: untouched
 
 
 class SightCapTest(unittest.TestCase):
