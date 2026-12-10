@@ -23,7 +23,7 @@ def generate_launch_description():
         DeclareLaunchArgument('publish_debug', default_value='false'),
         DeclareLaunchArgument('detection', default_value='true'),
         # Main node (only command publisher) and lane node are the fast subclasses, as registered
-        # executables (setup.py) so the launch does not depend on `python3 -m` and PYTHONPATH.
+        # executables (setup.py entry points), started by the launch system like the other nodes.
         Node(package='hanyang_autonomy', executable='fast_main', name='hanyang_autonomy', output='screen',
              parameters=[params]),
         Node(package='hanyang_autonomy', executable='object_detection', name='object_detection',
