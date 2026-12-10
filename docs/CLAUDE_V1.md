@@ -157,3 +157,15 @@ pedestrians run on its own clock, so a late start meets them at other moments); 
 
 Submission ZIP (2026-12-10): `hanyang_autonomy.zip` built with the distribution's `scripts/submit.sh` from commit e49456d,
 unpacked into a fresh release copy and run through the official flow: FINISHED 45.46 s, 0 penalties.
+
+## Scoring-server results
+
+| submission | commit / tag | server result | notes |
+| --- | --- | --- | --- |
+| 1st | claude_v1 (`python3 -m` start, ultralytics YOLO) | DNF (green start light, stationary > 30 s), TOTAL 0.00 s | ultralytics not installed on the server -> no detections |
+| 2nd | claude_v1_fix (entry points, ultralytics YOLO + fallback) | no YOLO on the server | confirmed the cause: ultralytics/scipy/Pillow not installed |
+| **3rd** | **claude_v1-fix2 (`94addef`), ONNX + cv2.dnn, zero external deps** | **FINISHED 45.72 s (lap 1 27.05 / lap 2 18.67), 0 penalties** | server video: stop at the red light, parked-car zone bypassed normally, lap-2 cone entry -> ONNX detection works on the server. Tag `claude_v1-server-45.72s` |
+
+Local reference for the same ZIP (v3 simulator, official flow, user site-packages hidden): SHOW_fix2_zip 45.79 s
+(26.59 / 19.20), 0 penalties; V3ONNX_1-5 and OXB_1-10 in LAPTIME_LOG. The server time matches the local runs
+(local dev mean 45.72 s), so local v3 measurements are a good predictor of the server.
