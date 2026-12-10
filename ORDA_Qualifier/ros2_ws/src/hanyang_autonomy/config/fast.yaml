@@ -30,7 +30,8 @@ hanyang_autonomy:
     fast_ped_speed_ceiling: true
     fast_cone_exit_speed_mps: 12.0
     fast_post_cone_m: 15.0
-    fast_post_cone_speed_mps: 14.0
+    # 14 -> 16 (cone hand-off now starts the lane target at the car's position; v6 exits at 8-14 m/s felt slow).
+    fast_post_cone_speed_mps: 16.0
     control_rate_hz: 20.0
     initial_drive_mode: lane
     require_start_signal: true
@@ -184,7 +185,10 @@ lane_node:
     # 조향 = k_e * 횡오차[m] + k_psi * 방향오차[rad] + k_ff * 곡률[1/m]  (초기값, 시뮬레이터에서 튜닝)
     k_e: 20.0
     k_psi: 30.0
-    k_ff: 0.0
+    # gs 12-10 18:55: curvature feed-forward on (was 0). A R=16 m bend needs ~55 steering with the simulator's
+    # half yaw; feedback alone made it from error: the car cut 0.6-0.9 m inside every bend, ended ~2 m inside
+    # after the zone / cone exit and weaved (respawns v6 18:20, v5). 400 = ~half of that need.
+    k_ff: 400.0
     ff_preview_sec: 0.4
     # >0 이면 곡률로 속도 상한 제안 (v <= sqrt(a/kappa)). 0 이면 제안 안 함
     max_lat_accel: 0.0
