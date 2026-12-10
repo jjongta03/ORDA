@@ -83,7 +83,11 @@ class FastAutonomy(HanyangAutonomy):
         ro = ParameterDescriptor(read_only=True)
         # Cone exit: unwind the merge capture steering early (entry_tune.merge_lead_scale); 0 = off.
         self.merge_lead_latency = float(self.declare_parameter('fast_merge_lead_latency_sec', 0.15, ro).value)
-        if self.merge_lead_latency > 0:
+        # Cone-exit merge target: metres right of the road's centre line (original 1.2 = inner part of lane 2,
+        # then the lane hand-off pulled to lane 1 or, with fast_post_cone_lane2, on to lane 2's centre: a
+        # two-step line). 2.0 = lane 2's centre directly.
+        self.merge_offset = float(self.declare_parameter('fast_merge_target_offset_m', 1.2, ro).value)
+        if self.merge_lead_latency > 0 or abs(self.merge_offset - 1.2) > 1e-6:
             self.install_merge_lead()
         self.trace_sec = float(self.declare_parameter('fast_trace_sec', 0.2, ro).value)
         self.trace_at = 0.0
@@ -276,8 +280,17 @@ class FastAutonomy(HanyangAutonomy):
         from .. import cone_transition as ct
         from ..road_detection import road_target as rt
         from .entry_tune import merge_lead_scale
-        original = ct.merge_steering
         node = self
+        if abs(self.merge_offset - 1.2) > 1e-6:
+            from .entry_tune import make_merge_steering
+            road_target, merge_offset_steering = make_merge_steering(ct, rt, self.merge_offset)
+            off = self.merge_offset
+            ct.road_target = road_target
+            ct.merge_steering = merge_offset_steering
+            self.get_logger().info(f'fast cone-exit merge target {off:+.1f} m right of the centre line')
+        original = ct.merge_steering
+        if self.merge_lead_latency <= 0:
+            return
 
         def merge_steering(road, heading, config):
             steering = original(road, heading, config)

@@ -136,3 +136,28 @@ def mask_boxes(image, boxes, src_size, pad=0.1, min_conf=0.35):
             out = image.copy()
         out[c:d, a:b] = 0
     return image if out is None else out
+
+
+def make_merge_steering(ct, road_target, offset_m):
+    """(road_target, merge_steering) for the cone-exit merge with the target offset_m right of the road's centre
+    line; cone_transition.merge_steering hard-codes 1.2 m (inner part of lane 2). With offset_m 1.2 the result is
+    identical to the original (test_entry_tune)."""
+    def target_fn(road, heading=(1., 0.), offset=1.2, ahead_m=4.):
+        return road_target(road, heading, offset_m=offset_m if abs(offset - 1.2) < 1e-9 else offset, ahead_m=ahead_m)
+
+    def steering(road, heading, config):
+        _, (tx, ty) = target_fn(road, heading)
+        angle = math.atan2(ty, tx)
+        distance = ty * road.center[0] - tx * road.center[1] + offset_m
+        if abs(angle) > math.radians(25) and distance * angle > 0 and abs(distance) > .2:
+            curvature = (1 - math.cos(angle)) / distance
+            return max(-100., min(100., -100 * config.cone_merge_steering_gain
+                                  * math.atan(config.cone_wheelbase_m * curvature) / config.cone_max_wheel_angle_rad))
+        target = ct.bezier_target(road, heading)
+        if target[0] <= .2:
+            return None
+        return ct.pursuit_command((target,), 2.8, config.cone_wheelbase_m, config.cone_max_wheel_angle_rad)
+
+    def road_target_compat(road, heading=(1., 0.), offset_m=1.2, ahead_m=4.):
+        return target_fn(road, heading, offset_m, ahead_m)
+    return road_target_compat, steering

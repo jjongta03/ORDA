@@ -118,6 +118,24 @@ class MaskBoxesTest(unittest.TestCase):
         self.assertIs(mask_boxes(img, [(1, 1, 5, 5, 0.1)], (640, 360)), img)   # low confidence: untouched
 
 
+class MergeOffsetTest(unittest.TestCase):
+    def test_offset_1_2_matches_the_original_and_2_0_aims_further_right(self):
+        import math, types
+        from hanyang_autonomy import cone_transition as ct
+        from hanyang_autonomy.road_detection import road_target as rt
+        from hanyang_autonomy.fast.entry_tune import make_merge_steering
+        cfg = types.SimpleNamespace(cone_merge_steering_gain=2.0, cone_wheelbase_m=2.5, cone_max_wheel_angle_rad=0.55)
+        _, same = make_merge_steering(ct, rt, 1.2)
+        rt2, _ = make_merge_steering(ct, rt, 2.0)
+        for c, tg in (((6.0, -3.0), (0.3, -0.95)), ((8.0, 1.0), (0.95, -0.3)), ((5.0, -1.0), (0.9, 0.44)),
+                      ((10.0, 0.5), (1.0, 0.05))):
+            road = types.SimpleNamespace(center=c, tangent=tg)
+            self.assertEqual(same(road, (1., 0.), cfg), ct.merge_steering(road, (1., 0.), cfg))
+            (x1, y1), _ = rt(road, (1., 0.))
+            (x2, y2), _ = rt2(road, (1., 0.))
+            self.assertAlmostEqual(math.hypot(x2 - x1, y2 - y1), 0.8, delta=0.01)   # tangents ~unit
+
+
 class SightCapTest(unittest.TestCase):
     def test_far_view_fast_near_end_slow_none_fallback(self):
         far = ((3.0, 0.0), (10.0, 0.5), (25.0, 1.0))

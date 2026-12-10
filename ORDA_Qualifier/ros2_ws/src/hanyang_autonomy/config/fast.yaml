@@ -36,6 +36,8 @@ hanyang_autonomy:
     # Cone exit merge: unwind the full-lock capture before alignment (steering slew 200/s + latency 0.15 s
     # would carry the car ~30 deg past the road at 12 m/s). 0 = off.
     fast_merge_lead_latency_sec: 0.15
+    # Cone-exit merge target right of the centre line (1.2 original; 2.0 = lane 2 centre, use with lane_node fast_post_cone_lane2).
+    fast_merge_target_offset_m: 1.2
     # Held at a red light that then left the view (car stopped askew): release after 10 s without any light box
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
     fast_traffic_lost_release_sec: 10.0
