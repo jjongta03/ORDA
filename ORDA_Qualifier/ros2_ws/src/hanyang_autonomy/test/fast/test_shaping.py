@@ -26,6 +26,28 @@ class ShapingTest(unittest.TestCase):
         self.assertEqual(self.shape(Decision(Mode.SIGNAL_WAIT, reason='waiting_for_green'), 0.06).mode,
                          Mode.SIGNAL_WAIT)
 
+    def test_cone_glitch_holds_last_cone_command_briefly(self):
+        self.shape(Decision(Mode.CONE, 22.2, -30.0, 'cone_selected'), 0.0)
+        held = self.shape(Decision(Mode.SAFE_STOP, reason='cone_invalid'), 0.1)
+        self.assertEqual(held.mode, Mode.CONE)
+        self.assertAlmostEqual(held.steering_command, -30.0)
+        self.assertAlmostEqual(held.target_speed_mps, 16.0)     # still under the corridor cap
+        late = self.shape(Decision(Mode.SAFE_STOP, reason='cone_invalid'), 0.45)
+        self.assertEqual(late.mode, Mode.SAFE_STOP)
+
+    def test_cone_glitch_never_replays_lane_or_safety_stops(self):
+        self.shape(Decision(Mode.LANE, 22.2, -10.0, 'lane_selected'), 0.0)
+        self.assertEqual(self.shape(Decision(Mode.SAFE_STOP, reason='cone_invalid'), 0.05).mode, Mode.SAFE_STOP)
+        self.shape(Decision(Mode.CONE, 16.0, 0.0, 'cone_selected'), 1.0)
+        for reason in ('perception_stop_required', 'camera_timeout', 'lidar_timeout'):
+            self.assertEqual(self.shape(Decision(Mode.SAFE_STOP, reason=reason), 1.05).mode, Mode.SAFE_STOP)
+
+    def test_cone_glitch_hold_can_be_switched_off(self):
+        shaper = DecisionShaper(ShapingConfig(cone_glitch_hold_sec=0.0))
+        shaper.shape(Decision(Mode.CONE, 16.0, 0.0, 'cone_selected'), 0.0, 'TRACK', False, 1.0)
+        d = shaper.shape(Decision(Mode.SAFE_STOP, reason='cone_invalid'), 0.05, 'TRACK', False, 1.0)
+        self.assertEqual(d.mode, Mode.SAFE_STOP)
+
     def test_cone_exit_and_post_cone_caps(self):
         d = self.shape(Decision(Mode.CONE, 22.2, -50.0, 'cone_selected'), 0.0, phase='MERGE')
         self.assertAlmostEqual(d.target_speed_mps, 12.0)

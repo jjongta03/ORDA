@@ -128,3 +128,14 @@ Tools (development only, not used while driving):
   still in the package for comparison (`detector:=yolo`), but is not started by default.
 - Known cosmetic issue: on ctrl-c shutdown fast_detection can exit with "terminate called without an active
   exception" (OpenCV thread pool during interpreter exit); only after the race ends.
+
+## 2026-12-10 evening: cone section, removing needless slow-downs (parkgisu)
+- Entry plateau (10 m/s, ~2.2 s): user log 12-06 shows PASS lasts ~0.25 s before the entrance-gap steering starts
+  TURN_IN (-23 -> -100 in ~1.3 s), so the plateau is the turn itself; earlier tests at 12/14/16 failed (cones, wide swing).
+  Not changed: late braking inside PASS would gain < 0.1 s and risks starting the turn above 10 m/s.
+- `fast_cone_glitch_hold_sec` 0.3 (fast/shaping.py): a cone_invalid SAFE_STOP frame replays the last CONE command
+  (only if the last good decision was CONE; perception/raw-obstacle/signal/sensor stops are never held). Same rule
+  basis as the lane glitch hold: current sensor results only, no positions or timetables.
+- `fast_cone_track_speed_mps` 16 -> 19 (C19 evidence). Both changes still need v3 runs (record + cone hits).
+- Estimated floor with the lap-1 light (start accel ~2.2 s + light stop/wait/accel ~8 s + 2 laps at 22.2 m/s):
+  ~41-42 s. 40 s needs the light wait itself to shrink, which the conservative rule reading excludes.

@@ -16,11 +16,18 @@ from dataclasses import dataclass, replace
 from ..decision import Decision, Mode
 
 GLITCH_REASONS = ('lane_invalid', 'lane_low_confidence', 'lane_timeout', 'lane_sensor_stamp_stale_or_future')
+# Cone corridor lost for a frame (8 of 20 runs near the corridor end, ~604 m: one cone_invalid SAFE_STOP
+# frame, 16 -> 11.6 m/s). Held only when the last good decision was CONE itself, so lane steering is
+# never replayed inside the cone area; raw-obstacle / perception / signal stops are never held.
+CONE_GLITCH_REASONS = ('cone_invalid',)
 
 
 @dataclass(frozen=True)
 class ShapingConfig:
     glitch_hold_sec: float = 0.25
+    # 0 = off. Same idea for the cone module (see CONE_GLITCH_REASONS); the existing lost-corridor merge
+    # (fast_cone_lost_merge_sec 0.15) still takes over if the corridor stays lost.
+    cone_glitch_hold_sec: float = 0.3
     cone_exit_speed_mps: float = 12.0
     # Inside the corridor (TRACK): at 22 m/s the corridor was lost before the exit logic engaged and
     # the car crossed the road into a building (runs 164300, 164556).
@@ -74,6 +81,11 @@ class DecisionShaper:
               and self.last_good is not None and now - self.last_good_at <= c.glitch_hold_sec):
             decision = replace(self.last_good, reason='glitch_hold:' + decision.reason)
             self.cap_reason = 'glitch_hold'
+        elif (decision.mode == Mode.SAFE_STOP and decision.reason in CONE_GLITCH_REASONS
+              and self.last_good is not None and self.last_good.mode == Mode.CONE
+              and now - self.last_good_at <= c.cone_glitch_hold_sec):
+            decision = replace(self.last_good, reason='cone_glitch_hold:' + decision.reason)
+            self.cap_reason = 'cone_glitch_hold'
         if decision.mode not in (Mode.LANE, Mode.CONE):
             return decision
         speed = decision.target_speed_mps
