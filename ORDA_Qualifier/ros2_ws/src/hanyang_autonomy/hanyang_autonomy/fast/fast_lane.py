@@ -105,6 +105,9 @@ class FastLaneNode(LaneNode):
         self.entry_far_pole_m = float(self.declare_parameter('fast_shift_entry_far_pole_m', 50.0, ro).value)
         self.person_hold_release = bool(self.declare_parameter('fast_person_hold_release', True, ro).value)
         self.person_match_m = float(self.declare_parameter('fast_person_match_m', 4.0, ro).value)
+        # Never release the LiDAR stop for a person this close (gs run 18:15: runner first seen 16 m ahead at
+        # 15 m/s after the cone exit, the 0 m/s hold was released at ~7 m, PEDESTRIAN +15 s).
+        self.person_release_min_m = float(self.declare_parameter('fast_person_release_min_m', 8.0, ro).value)
         self.people = []
         self.people_at = None
         self.person_matched_at = None
@@ -224,6 +227,9 @@ class FastLaneNode(LaneNode):
         if a.limit_reason == 'unclassified_obstacle':
             o = a.corridor_obstacle
             if o is None or not any(abs(o[2] - z) <= self.person_match_m for z, *_ in self.people):
+                return d
+            if o[2] < self.person_release_min_m:
+                self.person_matched_at = None      # a close person keeps the hold, also the clearance wait
                 return d
             self.person_matched_at = now
         elif self.person_matched_at is None or now - self.person_matched_at > 1.0:

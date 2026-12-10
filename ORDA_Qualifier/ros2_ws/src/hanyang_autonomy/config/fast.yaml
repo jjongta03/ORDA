@@ -234,6 +234,8 @@ lane_node:
     # near step at the zone end, then a weave, gs run 17:43). Outward swings unchanged. 0 = off.
     fast_return_per_m: 0.12
     fast_return_min_rate_mps: 0.5
+    # LiDAR stop for a camera-tracked person is kept when the person is closer than this (gs v5 run 3).
+    fast_person_release_min_m: 8.0
     avoid_offset_rate_mps: 1.75
     # Lap 2+: when the barrier on the left is open (barrier_open), turn left into the cone area;
     # the cone module takes over once its corridor is in view. Distances are initial estimates.
