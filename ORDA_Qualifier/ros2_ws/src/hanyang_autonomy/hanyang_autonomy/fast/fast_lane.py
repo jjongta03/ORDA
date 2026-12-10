@@ -210,12 +210,30 @@ class FastLaneNode(LaneNode):
         original_fit = self.pipeline.fit
 
         def masked_fit(bgr, speed_mps, dt):
+            raw = bgr
             if (self.mask_vehicles and self.vehicle_boxes and self.vehicle_boxes_at is not None
                     and time.monotonic() - self.vehicle_boxes_at <= 0.25):
                 bgr = mask_boxes(bgr, self.vehicle_boxes, self.vehicle_src)
-            return original_fit(bgr, speed_mps, dt)
+            fit = original_fit(bgr, speed_mps, dt)
+            if self.dump_dir:
+                try:
+                    self.dump_frame(raw, fit, speed_mps)
+                except Exception as error:      # debugging aid only
+                    self.get_logger().warning(f'fast dump failed: {error}', throttle_duration_sec=5.0)
+            return fit
 
         self.pipeline.fit = masked_fit
+        # Debug frames (zone, cone entry/exit): camera + centre-line fit + planned line, to dump_dir (cwd-relative).
+        self.dump_dir = str(self.declare_parameter('fast_dump_dir', '', ro).value)
+        self.dump_max = int(self.declare_parameter('fast_dump_max', 400, ro).value)
+        self.dump_every = int(self.declare_parameter('fast_dump_every', 3, ro).value)
+        self.dump_n = self.dump_seen = 0
+        self.dump_t0 = time.monotonic()
+        if self.dump_dir:
+            import os
+            self.dump_dir = os.path.join(self.dump_dir, time.strftime('%m%d-%H%M%S'))
+            os.makedirs(self.dump_dir, exist_ok=True)
+            self.get_logger().info(f'fast dump frames to {os.path.abspath(self.dump_dir)}')
 
     def on_detections(self, msg):
         self.detections_at = time.monotonic()
@@ -284,6 +302,44 @@ class FastLaneNode(LaneNode):
         if self.cone_handoff_smooth and self.last_route_mode == 'CONE' and mode == 'LANE':
             self.cone_handoff_pending = True
         self.last_route_mode = mode
+
+    def dump_frame(self, bgr, fit, speed_mps):
+        import cv2
+        from ..lane import bev
+        handoff = self.last_route_mode == 'CONE' or self.entry.phase != 'IDLE'
+        if not (self.confirm.zone or self.avoid.state != 'NORMAL' or handoff) or self.dump_n >= self.dump_max:
+            return
+        self.dump_seen += 1
+        if self.dump_seen % max(1, self.dump_every):
+            return
+        img = bgr.copy()
+        h, w = img.shape[:2]
+        sx, sy = w / 640.0, h / 360.0
+
+        def draw(xfun, colour):
+            pts = []
+            for k in range(25):
+                z = 3.0 + k * 0.7
+                u, v = bev.ground_to_image(xfun(z), z)
+                if 0 <= u < 640 and 0 <= v < 360:
+                    pts.append((int(u * sx), int(v * sy)))
+            for p, q in zip(pts, pts[1:]):
+                cv2.line(img, p, q, colour, 2)
+        if fit is not None and fit.valid:
+            draw(fit.x_at, (0, 255, 255))                                            # centre line fit
+            base = self.avoid.base_offset_m
+            draw(lambda z: fit.x_at(z) + base + self.avoid.offset, (255, 0, 255))     # planned line
+        for x1, y1, x2, y2, conf in (self.vehicle_boxes or []):
+            fx, fy = w / self.vehicle_src[0], h / self.vehicle_src[1]
+            cv2.rectangle(img, (int(x1 * fx), int(y1 * fy)), (int(x2 * fx), int(y2 * fy)), (0, 0, 255), 1)
+        a = self.avoid
+        text = (f't={time.monotonic() - self.dump_t0:6.2f} v={speed_mps:4.1f} zone={int(self.confirm.zone)} {a.state} '
+                f'off={a.offset:+.2f} tgt={a.target:+.2f} ego={0.0 if a.ego is None else a.ego:+.2f} '
+                f'fit={"ok" if fit is not None and fit.valid else "--"} {self.entry.phase} {self.last_route_mode}')
+        cv2.putText(img, text, (4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
+        import os
+        cv2.imwrite(os.path.join(self.dump_dir, f'{self.dump_n:04d}.jpg'), img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        self.dump_n += 1
 
     def on_people(self, msg):
         try:
