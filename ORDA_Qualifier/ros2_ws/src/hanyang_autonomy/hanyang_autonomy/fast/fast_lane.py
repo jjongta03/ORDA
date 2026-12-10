@@ -18,7 +18,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, curve_overshoot_correction, scaled_pursuit
+from .entry_tune import ReturnSmoother, curve_overshoot_correction, preview_offset, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
@@ -94,6 +94,15 @@ class FastLaneNode(LaneNode):
                     a.offset -= a.side * over
                     d = AvoidDecision(d.active, d.offset_m - a.side * over, d.speed_limit_mps)
             d = self.person_release(d)
+            if self.avoid_preview_gain > 0 and a.state in ('AVOID_OUT', 'RETURN') and d.active:
+                cc = self.pipeline.controller.cfg
+                look = min(cc.lookahead_max_m, max(cc.lookahead_min_m, cc.lookahead_base_m + cc.lookahead_gain_s * max(0.0, speed_mps)))
+                aimed = preview_offset(d.offset_m, a.target + (d.offset_m - a.offset), a.cfg.lateral_per_m, look,
+                                       self.avoid_preview_gain)
+                if abs(aimed - d.offset_m) > 1e-3:
+                    self.get_logger().info(f'fast avoid preview {d.offset_m:+.2f} -> {aimed:+.2f} ({a.state}, L={look:.1f})',
+                                           throttle_duration_sec=0.3)
+                    d = AvoidDecision(d.active, aimed, d.speed_limit_mps)
             if self.cone_handoff_pending and fit is not None and fit.valid:
                 # Back on the road after the cones: start the lane target where the car really is and
                 # converge at the return rate (gs run 18:06: 1.2 m left of the lane at 15 m/s -> weave).
@@ -119,6 +128,8 @@ class FastLaneNode(LaneNode):
             float(self.declare_parameter('fast_return_per_m', 0.12, ro).value),
             float(self.declare_parameter('fast_return_min_rate_mps', 0.5, ro).value))
         self.avoid.update = zone_update
+        # Aim the lane controller at the bypass plan's offset at the look-ahead point (entry_tune.preview_offset).
+        self.avoid_preview_gain = float(self.declare_parameter('fast_avoid_preview_gain', 0.0, ro).value)
         self.vehicle_reach_m = float(self.declare_parameter('fast_vehicle_reach_m', 0.0, ro).value)
         self.vehicle_width_m = float(self.declare_parameter('fast_vehicle_width_m', 1.2, ro).value)
         self.narrow_guard_m = float(self.declare_parameter('fast_narrow_guard_m', 0.0, ro).value)

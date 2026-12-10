@@ -103,3 +103,14 @@ def merge_lead_scale(angle_rad, speed_mps, steering, capture_deg=25.0, latency_s
     if lead <= 1e-6 or a >= capture_deg + lead or a <= capture_deg:
         return 1.0          # below capture_deg the original uses its own pursuit branch: left unchanged
     return max(0.2, min(1.0, (a - capture_deg) / lead))
+
+
+def preview_offset(offset, target, lateral_per_m, lookahead_m, gain=1.0):
+    """Lateral offset the bypass plan will have when the car reaches the controller's look-ahead point:
+    the plan moves lateral_per_m per metre towards target. Aiming the lane controller there instead of at the
+    current offset removes the structural lag (yellow car: plan +0.7 m while the car was still at -2.25 m)."""
+    if gain <= 0:
+        return offset
+    room = target - offset
+    step = min(abs(room), max(0.0, lateral_per_m) * max(0.0, lookahead_m) * gain)
+    return offset + math.copysign(step, room)

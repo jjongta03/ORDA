@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -91,6 +91,14 @@ class StopCurveTest(unittest.TestCase):
         self.assertGreaterEqual(curve.cap, base.cap if base.cap is not None else 0.0)
         z = curve.people[0][0] - 1.0 - 3.0      # reach - stop gap
         self.assertLessEqual(curve.cap * 0.2 + curve.cap ** 2 / 30.0, z + 0.05)   # can still stop
+
+
+class PreviewTest(unittest.TestCase):
+    def test_preview_runs_ahead_of_the_plan_but_never_past_the_target(self):
+        self.assertAlmostEqual(preview_offset(0.0, 3.4, 0.5, 8.0), 3.4)       # 4 m of plan ahead > 3.4 left
+        self.assertAlmostEqual(preview_offset(0.0, 3.4, 0.1, 8.0), 0.8)
+        self.assertAlmostEqual(preview_offset(2.0, 0.0, 0.1, 8.0), 1.2)       # return
+        self.assertAlmostEqual(preview_offset(1.0, 3.0, 0.5, 8.0, gain=0.0), 1.0)
 
 
 class SightCapTest(unittest.TestCase):
