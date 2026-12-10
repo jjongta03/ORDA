@@ -31,6 +31,9 @@ class FastLaneNode(LaneNode):
         ro = ParameterDescriptor(read_only=True)
         self.shift_rate = float(self.declare_parameter('fast_shift_rate_m_per_m', 0.15, ro).value)
         self.shift_max = float(self.declare_parameter('fast_shift_max_m', 3.6, ro).value)
+        # Debug frames 1211-0050: the car entered the parked-car zone still shifted into lane 2 by the first
+        # crosswalk (blue car in lane 2 straight ahead -> swing back to lane 1, then the yellow-car swing).
+        self.shift_return_rate = float(self.declare_parameter('fast_shift_return_m_per_m', 0.0, ro).value)
         self.shift_timeout = float(self.declare_parameter('fast_shift_timeout_sec', 0.5, ro).value)
         # Zone speed by swing size: the small swings past the blue car and the last parked car hold at
         # 18 m/s, the 3.7 m swing around the yellow car needs 15 (16.5 hit it once, run 204359).
@@ -394,7 +397,10 @@ class FastLaneNode(LaneNode):
         allowed = self.shift_allowed()
         if self.shift_target_at is None or now - self.shift_target_at > self.shift_timeout or not allowed:
             target = 0.0
-        step = self.shift_rate * max(0.0, self.speed_mps) * dt + 0.5 * dt   # creeps even when slow
+        rate = self.shift_rate
+        if self.shift_return_rate > 0 and abs(target) < abs(self.shift_applied):
+            rate = self.shift_return_rate       # back to lane 1 sooner (zone follows the first crosswalk)
+        step = rate * max(0.0, self.speed_mps) * dt + 0.5 * dt   # creeps even when slow
         self.shift_applied += max(-step, min(step, target - self.shift_applied))
         if self.avoid.state == 'NORMAL':
             self.avoid.base_offset_m = self.base_offset + self.shift_applied

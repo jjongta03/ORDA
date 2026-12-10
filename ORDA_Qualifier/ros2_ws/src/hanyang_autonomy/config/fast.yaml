@@ -7,6 +7,7 @@ hanyang_autonomy:
     xw_method: hybrid
     xw_runner_slow_factor: 1.0
     xw_window_margin_sec: 0.2
+    ped_shift_hold_m: 8.0
     # Off: batch 1210-1928 (3 runs each): on -> 55.98 / 46.19 / DNF and 51.45 / 55.80 / 46.45 (the car reached
     # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
     ped_crossing_stop_curve: false
@@ -248,6 +249,9 @@ lane_node:
     # On (alone, without the 18 m reach): batch 1210-2223 narrow 44.83 / 45.74 / 45.03 / 45.46, 4/4 clean, fired once
     # (+3.96 -> +3.34, extent -1.09..-0.53); base 46.50 / 58.57R / 66.82R / 45.08.
     fast_narrow_guard_m: 1.0
+    # Pedestrian lane-2 shift returns at 0.25 m/m (out at fast_shift_rate 0.15): the car reached the zone still in
+    # lane 2 (debug frames 1211-0050). With ped_shift_hold_m 8 below (was 15).
+    fast_shift_return_m_per_m: 0.25
     # Zone bypass: the lane controller aims at where the plan will be at the look-ahead point (0 = off).
     fast_avoid_preview_gain: 1.0
     # Yellow centre-line mask ignores pixels inside YOLO vehicle boxes (yellow parked car has the line's hue).
