@@ -100,8 +100,10 @@ Tools (development only, not used while driving):
 - Container conditions reproduced locally: no network (`unshare -rn`), empty HOME, read-only HOME. ultralytics 8.4.220
   imports in 0.9 s, loads models/best.pt, first predict 1.9 s; it only writes its settings file (falls back when HOME is
   read-only). So YOLO does not need the network and does not hang on start.
-- With HOME changed and no access to the user site-packages, `import ultralytics` fails: if the server installs
-  requirements.txt for another user / prefix, or the install itself fails (ultralytics pulls torch, torchvision,
-  opencv-python, matplotlib, polars ...; heavy without a local cache), object_detection dies at import. That is the
-  remaining likely cause besides the old `python3 -m` start. Both are covered on claude_v1 (entry points + the
-  perception/detection fallback, no-YOLO runs finish 77-115 s with penalties instead of a DNF).
+- **Cause (final): ultralytics, scipy and Pillow are not installed on the scoring server** (requirements.txt is not
+  installed there). The second submission already used registered entry points and still had no YOLO, so `python3 -m`
+  was not the cause; ultralytics itself works offline, so the only explanation left is that it is absent.
+  Without it object_detection dies at import (reproduced locally: `import ultralytics` fails when the user
+  site-packages are not visible).
+- Rule for all further work: zero external dependencies. Only the evaluation base set (stdlib, rclpy, numpy, cv2,
+  cv_bridge, ROS messages). YOLO moves to ONNX + `cv2.dnn`; scipy/Pillow uses are removed from the started nodes.

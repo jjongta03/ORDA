@@ -118,14 +118,16 @@ The distribution folder itself was not modified.
 
 ## claude_v1_fix (2026-12-10): scoring-server DNF "green start light, stationary > 30 s"
 
-Cause (corrected 2026-12-10): the disqualified ZIP was the team's own `hanyang_autonomy_claude_v1.zip` (renamed) and
-**did contain requirements.txt**, so a missing requirements file was not the cause. Likely causes:
-(a) `fast_main` was started with `python3 -m hanyang_autonomy.fast.fast_main` (ExecuteProcess); if that failed on the
-server there was no command publisher at all; (b) YOLO (`object_detection`) failed on the server, so perception never
-published and the main node held `SAFE_STOP perception_missing` forever. (b) was reproduced locally by not starting
-object_detection (run R0_ND: green light, speed 0 for 170 s). A late stack was not the cause: stack 20/40/60 s after
-the simulator and YOLO 30 s late all started on green and finished with the unchanged code.
-claude_v1_fix covers both: registered entry points instead of `python3 -m` (a), and the perception/detection fallback (b).
+Cause (final, 2026-12-10): **ultralytics (and scipy, Pillow) are not installed on the scoring server.**
+- The second submission (claude_v1_fix: registered entry points, no `python3 -m`) still ran without YOLO, so
+  `python3 -m` was not the cause.
+- ultralytics works offline once installed (checked: no network, empty or read-only HOME -> loads and predicts in ~2 s),
+  so the only remaining explanation is that the package is not there: `object_detection` dies at `import ultralytics`,
+  perception never publishes and the old main node held `SAFE_STOP perception_missing` (first submission: DNF).
+  requirements.txt is evidently not installed by the scoring server.
+- Earlier guesses, now withdrawn: missing requirements.txt (the first ZIP had it), `python3 -m` start failure.
+- Consequence: the submission must not depend on anything outside the evaluation environment's base set
+  (Python stdlib, rclpy, numpy, cv2, cv_bridge, ROS messages). Next step: YOLO via ONNX + `cv2.dnn`, no scipy/Pillow.
 
 Changes:
 - `requirements.txt` in the package root: ultralytics==8.4.220, scipy==1.18.1, Pillow==10.2.0 (the repository had none).
