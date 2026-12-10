@@ -103,3 +103,15 @@ not moving -> stop, reverse, retry), lost-lane search, back-up only when the avo
 - The lap-1 light: a timed rolling approach (using the measured 5.75 s red) would save ~2.7 s but drives on a stored
   timetable, so it is **not** implemented (left for the team to decide).
 - Lap 1 never tries the closed barrier; lap 2 takes the cone section.
+
+## Official-flow check (after the entry-point commit ed925d9)
+
+2026-12-10 11:41: the claude_v1 package (`git archive claude_v1`) placed in a copy of the release folder
+(`scripts/` + `orda_interfaces`, `orda_runtime`, `orda_tools` from the official distribution) and started with the
+backend `실행.bat` uses (`scripts/native_ros.sh run`: validate_submission PASS (112 files) -> clean colcon build ->
+runtime -> `orda_runtime supervise` -> `participant.launch.py`), then `ORDA_Qualifier.exe --result-dir ... --evaluation`.
+The distribution folder itself was not modified.
+
+| status | total | lap 1 / lap 2 | penalties | recoveries |
+| --- | --- | --- | --- | --- |
+| FINISHED, 5 checkpoints | **45.52 s** | 26.71 / 18.81 | 0 | 0 |
