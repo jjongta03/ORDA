@@ -18,6 +18,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
+from .entry_tune import ReturnSmoother, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
@@ -69,9 +70,27 @@ class FastLaneNode(LaneNode):
                 self.get_logger().info('fast corridor OFF')
             d = original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
             self.fallback_policy(d, speed_mps)
-            return self.person_release(d)
+            d = self.person_release(d)
+            smooth = self.return_smoother.apply(d.offset_m, speed_mps, dt)
+            if abs(smooth - d.offset_m) > 1e-3:
+                self.get_logger().info(f'fast return smoothing {smooth:+.2f} (planner {d.offset_m:+.2f}) '
+                                       f'{self.avoid.state} v={speed_mps:.1f}', throttle_duration_sec=0.3)
+                d = AvoidDecision(d.active, smooth, d.speed_limit_mps)
+            return d
 
+        # Gentle return to the base lane after a bypass (entry_tune.ReturnSmoother); 0 = off.
+        self.return_smoother = ReturnSmoother(
+            float(self.declare_parameter('fast_return_per_m', 0.12, ro).value),
+            float(self.declare_parameter('fast_return_min_rate_mps', 0.5, ro).value))
         self.avoid.update = zone_update
+        # Cone entry pursuit corrected by the simulator yaw gain (entry_tune.scaled_pursuit); 1 = original.
+        self.entry_pursuit_gain = float(self.declare_parameter('fast_entry_pursuit_gain', 2.0, ro).value)
+        if self.entry_pursuit_gain != 1.0:
+            ecfg = self.entry.cfg
+            self.entry.pursuit = lambda x, y: scaled_pursuit(x, y, self.entry_pursuit_gain,
+                                                             ecfg.wheelbase_m, ecfg.max_wheel_angle_rad)
+        self.get_logger().info(f'fast entry pursuit gain {self.entry_pursuit_gain}, return '
+                               f'{self.return_smoother.per_m} m/m')
         self.entry_far_pole_m = float(self.declare_parameter('fast_shift_entry_far_pole_m', 50.0, ro).value)
         self.person_hold_release = bool(self.declare_parameter('fast_person_hold_release', True, ro).value)
         self.person_match_m = float(self.declare_parameter('fast_person_match_m', 4.0, ro).value)
@@ -227,7 +246,18 @@ class FastLaneNode(LaneNode):
                                                        'min': self.shift_min, 'max': self.shift_max,
                                                        'slope': round(self.fit_slope, 4),
                                                        'line_x': round(self.line_x, 3),
-                                                       'avoid_reason': self.avoid.limit_reason or ''})))
+                                                       'avoid_reason': self.avoid.limit_reason or '',
+                                                       'entry': self.entry_state()})))
+
+    def entry_state(self):
+        """Cone entry phase and brake profile, for the pedestrian timing in fast_main."""
+        e = self.entry
+        if not self.entry_enabled or e.phase == 'IDLE':
+            return None
+        c = e.cfg
+        return {'phase': e.phase, 'pole_m': None if e.pole_m is None else round(float(e.pole_m), 2),
+                'v': float(c.turn_speed_mps if e.phase != 'APPROACH' else c.speed_mps),
+                'a': float(c.approach_decel_mps2), 'pass': float(c.pass_distance_m)}
 
     def update_zone_cap(self):
         if self.corridor_enabled:

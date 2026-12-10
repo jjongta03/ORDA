@@ -72,6 +72,13 @@ class FastAutonomy(HanyangAutonomy):
                                                    descriptor=ParameterDescriptor(read_only=True)).value
                     for f in fields(CrossingConfig)}
         self.pedestrians = CrossingPlanner(PedestrianConfig(**ped_values), CrossingConfig(**x_values))
+        # Pedestrian timing knows the cone-entry brake profile and the other speed caps (entry_tune).
+        self.ped_ceiling_enabled = bool(self.declare_parameter(
+            'fast_ped_speed_ceiling', True, ParameterDescriptor(read_only=True)).value)
+        self.entry_state, self.entry_state_at = None, None
+        self.plan_target, self.plan_target_at = None, None
+        if self.ped_ceiling_enabled:
+            self.pedestrians.speed_ceiling = self.ped_speed_ceiling
         self.get_logger().info(f'fast crossing method {self.pedestrians.xc.method}')
         self.ped_cap_at = None
         self.fast_status = self.create_publisher(String, FAST_STATUS_TOPIC, 1)
@@ -108,6 +115,8 @@ class FastAutonomy(HanyangAutonomy):
             shaped = self.shaper.shape(decision, now, self.cone_transition.phase,
                                        self.engine.cone_completed, max(0.0, self.speed_mps) * dt,
                                        ego_speed=self.speed_mps)
+            if shaped.mode in (Mode.LANE, Mode.CONE):
+                self.plan_target, self.plan_target_at = shaped.target_speed_mps, time.monotonic()
             cap = self.pedestrian_cap(now)
             if cap is not None and shaped.mode.value in ('LANE', 'CONE') and cap < shaped.target_speed_mps:
                 shaped = replace(shaped, target_speed_mps=cap, reason='ped:' + self.pedestrians.reason)
@@ -230,9 +239,23 @@ class FastAutonomy(HanyangAutonomy):
             self.lane_slope = float(data.get('slope', 0.0))
             self.line_x = float(data.get('line_x', self.line_x))
             self.avoid_reason = str(data.get('avoid_reason', ''))
+            self.entry_state = data.get('entry')
             self.shift_at = time.monotonic()
         except (ValueError, KeyError, TypeError):
             self.shift_allowed = False
+
+    def ped_speed_ceiling(self, distance_m):
+        """Speed the car will be held to distance_m ahead by other limiters (None = full speed)."""
+        from .entry_tune import entry_speed_ceiling
+        now = time.monotonic()
+        caps = []
+        if self.shift_at is not None and now - self.shift_at <= 0.3:
+            v = entry_speed_ceiling(self.entry_state, distance_m)
+            if v is not None:
+                caps.append(v)
+        if self.plan_target_at is not None and now - self.plan_target_at <= 0.3 and self.plan_target is not None:
+            caps.append(max(0.0, self.plan_target))
+        return min(caps) if caps else None
 
     def pedestrian_cap(self, now):
         if not self.ped_enabled or self.ped_cap_at is None:

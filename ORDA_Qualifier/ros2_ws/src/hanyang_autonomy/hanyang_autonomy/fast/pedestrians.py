@@ -154,6 +154,18 @@ class PedestrianPlanner:
         self.shift_request = 0.0
         self.shift_hold_until = 0.0
         self.shift_bounds = (0.0, 0.0)     # feasible lane shift range from fast_lane
+        # Optional callable: distance ahead [m] -> speed [m/s] another limiter will hold the car to there
+        # (cone entry brake, zone cap), or None. The timing of passing people uses it; braking does not.
+        self.speed_ceiling = None
+
+    def ceiling_at(self, distance_m):
+        if self.speed_ceiling is None:
+            return None
+        try:
+            v = self.speed_ceiling(distance_m)
+        except (TypeError, ValueError):
+            return None
+        return None if v is None or not math.isfinite(v) else max(0.5, float(v))
 
     def update(self, t, frame, ego_speed, shift=0.0, shift_allowed=False, slope=0.0):
         """t: frame sensor time [s]; frame: judgment.DetectionFrame; shift: the car's applied lateral
@@ -265,9 +277,12 @@ class PedestrianPlanner:
     def car_time(self, dist, v0):
         """Time to cover dist accelerating from v0 at full_accel up to max speed."""
         c = self.config
-        vmax = max(v0, c.full_speed_mps)
         if dist <= 0:
             return 0.0
+        cap = self.ceiling_at(dist)
+        if cap is not None and v0 >= cap:
+            return dist / cap                                    # held at (or braked to) the ceiling
+        vmax = max(v0, c.full_speed_mps) if cap is None else min(max(v0, c.full_speed_mps), cap)
         a = c.full_accel_mps2
         d_acc = max(0.0, (vmax * vmax - v0 * v0) / (2 * a))
         if dist <= d_acc:
@@ -354,7 +369,11 @@ class PedestrianPlanner:
                 if abs(x) > W and ego_speed >= c.pass_before_min_speed_mps:
                     # Pass before: where is the person (running at entry_speed_mps) when the car's rear
                     # clears their line? Compare with the room left for stopping instead.
-                    t_rear = (z + c.rear_offset_m) / ego_speed
+                    v_line = ego_speed
+                    ceiling = self.ceiling_at(z + c.rear_offset_m)
+                    if ceiling is not None and ceiling < v_line:
+                        v_line = ceiling                         # the car will be slower when it gets there
+                    t_rear = (z + c.rear_offset_m) / v_line
                     run = min(c.assumed_max_speed_mps, max(c.entry_speed_mps, c.entry_speed_factor * abs(vx)))
                     gap = abs(x) - run * t_rear - c.half_width_m
                     stop_dist = ego_speed ** 2 / (2.0 * c.commit_brake_mps2) + ego_speed * c.commit_latency_sec

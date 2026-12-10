@@ -53,7 +53,10 @@ class CrossingPlanner(PedestrianPlanner):
         xc = self.xc
         if dist <= 0:
             return 0.0
-        vmax = max(v0, xc.full_speed_mps)
+        cap = self.ceiling_at(dist)
+        if cap is not None and v0 >= cap:
+            return dist / cap
+        vmax = max(v0, xc.full_speed_mps) if cap is None else min(max(v0, xc.full_speed_mps), cap)
         a = xc.accel_mps2
         d_acc = max(0.0, (vmax * vmax - v0 * v0) / (2 * a))
         if dist <= d_acc:

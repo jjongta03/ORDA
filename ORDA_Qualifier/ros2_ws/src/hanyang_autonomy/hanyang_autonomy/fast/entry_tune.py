@@ -1,0 +1,64 @@
+"""Lap-2 cone entry and avoidance-return helpers for fast_lane / fast_main (pure logic, no ROS).
+
+- scaled_pursuit: the entry's pure pursuit (lane/cone_entry.py) maps curvature to steering with the plain
+  bicycle model, but the simulator yaws about half of that (cone_entry.EntryConfig.yaw_gain 0.5, runs
+  214149/215400). The entrance-gap steering therefore started at -22..-25 (half the planned arc), fell
+  behind, ended at full lock and swung wide towards the right entrance cone (gs runs 12-10 17:36-17:43).
+  Dividing the curvature by the yaw gain makes the commanded arc the one the car drives.
+- ReturnSmoother: after a bypass the avoidance planner moves its offset back at 0.5 m per metre (7.5 m/s at
+  15 m/s) and drops its corner correction (up to 1 m) to 0 when it resets: a near step in the lane target
+  at the zone end, followed by a left-right weave (gs run 17:43: ego -4.8 m, lane lost). Offsets moving back
+  towards the base lane are rate-limited; outward moves (a new bypass, either side) pass unchanged.
+- entry_speed_ceiling: the speed the car will be held to at a distance ahead by the cone entry (APPROACH
+  brake profile, then the turn speed), for the pedestrian timing (gs run 17:42: pass-before decided at
+  22 m/s, the entry braked to 10 m/s, PEDESTRIAN +15 s at the crosswalk before the barrier).
+Only current sensor-derived quantities are used (no positions, times or course coordinates).
+"""
+import math
+
+
+def scaled_pursuit(x, y, gain, wheelbase_m, max_wheel_angle_rad):
+    """Steering (-100 left .. +100 right) for a constant-curvature arc to (x ahead, y left), with the
+    curvature multiplied by gain (1 / simulator yaw gain)."""
+    curvature = gain * 2.0 * y / (x * x + y * y)
+    angle = math.atan(curvature * wheelbase_m)
+    return max(-100.0, min(100.0, -angle / max_wheel_angle_rad * 100.0))
+
+
+class ReturnSmoother:
+    def __init__(self, per_m=0.12, min_rate_mps=0.5):
+        self.per_m = per_m
+        self.min_rate_mps = min_rate_mps
+        self.offset = 0.0
+
+    def reset(self):
+        self.offset = 0.0
+
+    def apply(self, wanted, speed_mps, dt):
+        """Returns the offset to use; only moves towards 0 (the base lane) are rate-limited."""
+        last = self.offset
+        returning = wanted * last >= 0.0 and abs(wanted) < abs(last)
+        if self.per_m <= 0 or not returning:
+            self.offset = wanted
+            return wanted
+        step = max(self.min_rate_mps, self.per_m * max(0.0, speed_mps)) * max(0.0, dt)
+        self.offset = last + max(-step, min(step, wanted - last))
+        return self.offset
+
+
+def entry_speed_ceiling(entry, distance_m):
+    """Speed limit the cone entry will impose `distance_m` ahead, or None when it does not limit.
+    entry: dict published by fast_lane {'phase', 'pole_m', 'v', 'a', 'pass'}."""
+    if not entry:
+        return None
+    phase = entry.get('phase', 'IDLE')
+    v = float(entry.get('v', 10.0))
+    if phase in ('PASS', 'TURN_IN', 'SEARCH'):
+        return v
+    if phase != 'APPROACH':
+        return None
+    pole = entry.get('pole_m')
+    if pole is None:
+        return v
+    room = max(0.0, float(pole) - float(entry.get('pass', 7.0)) - max(0.0, distance_m))
+    return math.sqrt(v * v + 2.0 * float(entry.get('a', 15.0)) * room)

@@ -1,0 +1,86 @@
+import unittest
+
+from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit
+from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
+from hanyang_autonomy.lane.cone_entry import ConeEntry
+
+
+class PursuitTest(unittest.TestCase):
+    def test_gain_one_matches_the_original_entry_pursuit(self):
+        e = ConeEntry()
+        for x, y in ((10.0, 3.0), (6.0, 5.0), (4.0, -1.0)):
+            self.assertAlmostEqual(scaled_pursuit(x, y, 1.0, e.cfg.wheelbase_m, e.cfg.max_wheel_angle_rad),
+                                   e.pursuit(x, y), places=6)
+
+    def test_gain_two_turns_harder_towards_the_same_side(self):
+        weak = scaled_pursuit(12.0, 3.0, 1.0, 2.5, 0.55)
+        strong = scaled_pursuit(12.0, 3.0, 2.0, 2.5, 0.55)
+        self.assertLess(strong, weak)          # left = negative
+        self.assertLess(weak, 0.0)
+        self.assertGreaterEqual(scaled_pursuit(2.0, 5.0, 2.0, 2.5, 0.55), -100.0)
+
+
+class ReturnSmootherTest(unittest.TestCase):
+    def test_outward_moves_pass_and_returns_are_rate_limited(self):
+        s = ReturnSmoother(per_m=0.12, min_rate_mps=0.5)
+        self.assertAlmostEqual(s.apply(1.5, 15.0, 0.1), 1.5)          # bypass swing: unchanged
+        self.assertAlmostEqual(s.apply(0.0, 15.0, 0.1), 1.5 - 0.18)    # 0.12 m/m x 1.5 m
+        for _ in range(20):
+            s.apply(0.0, 15.0, 0.1)
+        self.assertAlmostEqual(s.offset, 0.0)
+
+    def test_swing_to_the_other_side_is_not_delayed(self):
+        s = ReturnSmoother()
+        s.apply(-0.9, 15.0, 0.1)
+        self.assertAlmostEqual(s.apply(1.9, 15.0, 0.1), 1.9)
+
+    def test_off(self):
+        s = ReturnSmoother(per_m=0.0)
+        s.apply(1.0, 15.0, 0.1)
+        self.assertAlmostEqual(s.apply(0.0, 15.0, 0.1), 0.0)
+
+
+class EntryCeilingTest(unittest.TestCase):
+    def test_profile(self):
+        self.assertIsNone(entry_speed_ceiling(None, 10.0))
+        self.assertIsNone(entry_speed_ceiling({'phase': 'IDLE'}, 10.0))
+        self.assertAlmostEqual(entry_speed_ceiling({'phase': 'PASS', 'v': 10.0}, 30.0), 10.0)
+        e = {'phase': 'APPROACH', 'pole_m': 40.0, 'v': 10.0, 'a': 15.0, 'pass': 7.0}
+        self.assertAlmostEqual(entry_speed_ceiling(e, 33.0), 10.0)
+        self.assertGreater(entry_speed_ceiling(e, 0.0), 22.2)
+        self.assertAlmostEqual(entry_speed_ceiling({'phase': 'APPROACH', 'pole_m': None, 'v': 10.0}, 5.0), 10.0)
+
+
+class PedestrianCeilingTest(unittest.TestCase):
+    def runner(self, planner, speed, z0=20.0, x0=8.0, vx=-5.0):
+        # A runner coming from the right, crossing line z0 ahead, x0 to the right.
+        from types import SimpleNamespace
+        c = planner.config
+        f = 300.0
+        t = 0.0
+        for i in range(8):
+            t = i * 0.05
+            z = z0 - speed * t
+            x = x0 + vx * t
+            y2 = 180.0 + f * 1.4 / z
+            h = f * c.person_height_m / z
+            xc = 320.0 + x / z * f
+            box = SimpleNamespace(label='person', confidence=0.9, xyxy=(xc - 5, y2 - h, xc + 5, y2))
+            frame = SimpleNamespace(valid=True, objects=[box], image_width=640, image_height=360)
+            planner.update(t, frame, speed)
+        return planner
+
+    def test_slower_car_ahead_cancels_pass_before(self):
+        free = self.runner(PedestrianPlanner(PedestrianConfig()), 22.2)
+        held = PedestrianPlanner(PedestrianConfig())
+        held.speed_ceiling = lambda d: 10.0
+        held = self.runner(held, 22.2)
+        self.assertIsNone(free.cap)            # at 22.2 m/s it passes before the runner
+        self.assertTrue(free.passing)
+        self.assertIsNotNone(held.cap)         # held to 10 m/s ahead: no pass-before, brake for the runner
+        self.assertFalse(held.passing)
+
+
+if __name__ == '__main__':
+    unittest.main()

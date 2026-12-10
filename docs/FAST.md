@@ -139,3 +139,11 @@ Tools (development only, not used while driving):
 - `fast_cone_track_speed_mps` 16 -> 19 (C19 evidence). Both changes still need v3 runs (record + cone hits).
 - Estimated floor with the lap-1 light (start accel ~2.2 s + light stop/wait/accel ~8 s + 2 laps at 22.2 m/s):
   ~41-42 s. 40 s needs the light wait itself to shrink, which the conservative rule reading excludes.
+- v3 runs on gs PC (12-10 17:34-17:43): corridor cap 19 -> 3/3 corridor lost at its end, merge at 19 m/s, CONE/RESPAWN;
+  reverted to 16 (2 runs: 46.60 clean; 69.82 with PEDESTRIAN +15).
+- PEDESTRIAN +15 (lap 2, crosswalk before the barrier): no ped cap logged for ~4 s before the hit: pass-before was
+  decided with t_rear at the current 22 m/s while the cone entry APPROACH braked the car to 10 m/s. Now the pass-before
+  and window timing use a speed ceiling (entry brake profile + current caps): `fast_ped_speed_ceiling`.
+  Rule basis: same sensor-based tracker; the ceiling is the car's own planned speed, no positions or times.
+- Entry pursuit gain 2.0 (`fast_entry_pursuit_gain`): curvature / measured yaw gain 0.5. Return smoothing 0.12 m/m
+  (`fast_return_per_m`) after bypasses. Both sensor-relative only.
