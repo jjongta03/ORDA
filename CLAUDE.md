@@ -127,7 +127,10 @@ bag(수동 주행 4개)의 속도 적분 결과 — 코스 모양 참고용:
 - ⇒ 주행 라인 최적화, 보행자 대응 등은 **반드시 센서(카메라·LiDAR·속도)로 그 순간 인식한 정보에 근거**해야 한다.
   "몇 초 후 몇 m 지점에서 꺾는다" 같은 코스 고정 스크립트는 금지.
 - 라이브러리: 평가 환경 기본 제공은 Python 표준 라이브러리, rclpy, numpy, cv2, cv_bridge, ROS2 메시지(sensor_msgs, std_msgs, geometry_msgs, orda_interfaces).
-  그 외는 패키지 안 `requirements.txt`에 이름과 버전 명시(현재 ultralytics 등 명시됨).
+  그 외는 패키지 안 `requirements.txt`에 이름과 버전 명시하라고 되어 있으나, **채점 서버는 requirements.txt를 설치하지 않았다**
+  (2026-12-10 확인: 두 번 모두 YOLO 미동작 → DNF/폴백). ⇒ **외부 의존성 0**: 기본 제공 목록 밖 라이브러리(ultralytics, torch,
+  scipy, Pillow 등)를 실행 노드에서 쓰지 않는다. YOLO는 `fast/onnx_detection.py`(ONNX + cv2.dnn, `models/fast_detector.onnx`).
+  서버의 cv2는 Ubuntu 24.04 기본(4.6.0), numpy 1.26 기준으로 확인한다: 로컬 시험은 `PYTHONNOUSERSITE=1`로 사용자 패키지를 가린다.
 - 평가 환경: Ubuntu 24.04, ROS2 Jazzy, Python 3.12.
 
 ### 1.5 차량·센서 사양 (2.6)

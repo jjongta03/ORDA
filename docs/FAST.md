@@ -107,3 +107,24 @@ Tools (development only, not used while driving):
   site-packages are not visible).
 - Rule for all further work: zero external dependencies. Only the evaluation base set (stdlib, rclpy, numpy, cv2,
   cv_bridge, ROS messages). YOLO moves to ONNX + `cv2.dnn`; scipy/Pillow uses are removed from the started nodes.
+
+## 2026-12-10 zero external dependencies: YOLO on ONNX + cv2.dnn
+- `fast/onnx_detector.py` (numpy + cv2 only) + `fast/onnx_detection.py` (node `object_detection`, executable
+  `fast_detection`): same `/autonomy/perception/detections` JSON as the ultralytics node. `fast/color_cv.py` replaces
+  `light_color.py` (Pillow + scipy) and `vehicle_color.py` (Pillow): Pillow's RGB->HSV reproduced bit-for-bit on all
+  2^24 colours (float/double steps of Convert.c), `scipy.ndimage.label` -> `cv2.connectedComponentsWithStats(4)`.
+- Model: `models/fast_detector.onnx` = team `models/best.pt` (YOLO11n, 6 classes) exported by
+  `tools_fast/export_onnx.py` at 384x640, opset 12, graph cut before `/model.23/Mul_2` (the Detect stride multiply:
+  OpenCV 4.6.0 fails a shape assertion there; the attention block runs fine). The strides 8/16/32 are applied in numpy.
+- Post-processing mirrors ultralytics 8.4.220 predict: letterbox (grey 114, 360 -> 384 rows), best class, conf 0.25,
+  class-aware NMS (offset 7680) with IoU **0.5** (`PREDICT_IOU` when iou is unset; 0.7 left 55 duplicates), max 300.
+- Check on 654 camera frames from 3 v3 runs (system Python, cv2 4.6.0, numpy 1.26, no user site-packages):
+  same number of objects on every frame, same labels / signal colours / blue flags, max box/conf difference 4e-4;
+  42 ms per frame offline, 53-60 ms in the running stack (ultralytics: ~50 ms).
+- Stack test with `PYTHONNOUSERSITE=1` (no ultralytics/torch/scipy, numpy 1.26, cv2 4.6): OX_NS1-3 dev 45.82 / 46.52 /
+  46.47 s, 0 penalties; official flow (native_ros.sh run, non-symlink build, --evaluation) V3ONNX_1-5 all FINISHED, see
+  LAPTIME_LOG. No import errors; the no-perception fallback never triggered.
+- requirements.txt removed (nothing outside the base set is used by the started nodes). The old ultralytics node is
+  still in the package for comparison (`detector:=yolo`), but is not started by default.
+- Known cosmetic issue: on ctrl-c shutdown fast_detection can exit with "terminate called without an active
+  exception" (OpenCV thread pool during interpreter exit); only after the race ends.
