@@ -229,13 +229,16 @@ lane_node:
     # left curve after the zone and lost the line (DNF x2, RESPAWN x1).
     zone_speed_mps: 15.0
     # gs 12-10 19:10: 18 m/s for small swings (< 1.5 m: blue car, last car), 15 for the yellow car's 3.4 m swing.
-    fast_zone_small_speed_mps: 18.0
+    # Off again (0): zone failures (yellow car) clustered after this went in (batch 1943: 4/9; teammate ZS 2/12).
+    fast_zone_small_speed_mps: 0.0
     fast_zone_small_offset_m: 1.5
     # Zone: vehicle-sized (>= 1.2 m wide) corridor obstacle -> bypass planned from 18 m (others 14 m); a target
     # re-associated to a < 1 m return beside the car being passed may not widen the bypass. 0 = off.
-    fast_vehicle_reach_m: 18.0
+    # Off: batch 1957 (18 m) -> 1 clean in 8: the extrapolated lane fit misplaced the blue car by ~2 m,
+    # new_obstacle_no_bypass / pass_not_confirmed stalls, VEHICLE hits, DNFs.
+    fast_vehicle_reach_m: 0.0
     fast_vehicle_width_m: 1.2
-    fast_narrow_guard_m: 1.0
+    fast_narrow_guard_m: 0.0
     # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
