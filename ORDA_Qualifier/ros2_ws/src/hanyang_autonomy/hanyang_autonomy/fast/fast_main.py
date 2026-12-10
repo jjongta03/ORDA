@@ -50,7 +50,7 @@ class FastAutonomy(HanyangAutonomy):
         self.avoid_reason = ''
         self.search = LaneSearch(self.limiter, SearchConfig(**search_values), lambda: self.speed_mps,
                                  lambda: self.line_x, self.get_logger().info,
-                                 pinned=lambda: self.avoid_reason in LaneSearch.PINNED)
+                                 pinned=self.pinned)
         self.limiter = self.search
         from .traffic_fast import FastTraffic
         self.traffic = FastTraffic(self.traffic_config,
@@ -120,6 +120,13 @@ class FastAutonomy(HanyangAutonomy):
             return shaped
 
         self.engine.decide = decide
+
+    def pinned(self):
+        # Fallback (no perception): an unconfirmed obstacle the car is wedged against also backs it up
+        # (F5_ND: nose against the yellow parked car on lap 2, held at 0 for 120 s).
+        return self.avoid_reason in LaneSearch.PINNED or (
+            getattr(self, 'fallback_active', False)
+            and self.avoid_reason in ('unclassified_obstacle', 'unclassified_clearance_wait'))
 
     def on_result(self, source, msg):
         if source == 'perception':
