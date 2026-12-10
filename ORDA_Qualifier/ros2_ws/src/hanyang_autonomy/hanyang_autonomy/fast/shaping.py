@@ -31,6 +31,12 @@ class ShapingConfig:
     # Lane lost while the avoidance planner is swinging round a parked car (camera loses the centre line on
     # the 3.4 m swing): hold the last command this long instead of glitch_hold_sec (gs v10: full stop).
     avoid_glitch_hold_sec: float = 0.0
+    # Cone exit hand-off: the lane is often not yet valid when the route switches to LANE while the merge still
+    # steers at full lock (+100); replaying that for 0.3 s turned the car further and the lane was lost for good
+    # (batch 1210-2153 base-3: stop, HOLD_LOST, RESPAWN). A replayed CONE decision is scaled by this factor and may
+    # last handoff_glitch_sec. 1.0 = original replay.
+    handoff_glitch_scale: float = 1.0
+    handoff_glitch_sec: float = 0.3
     cone_exit_speed_mps: float = 12.0
     # Inside the corridor (TRACK): at 22 m/s the corridor was lost before the exit logic engaged and
     # the car crossed the road into a building (runs 164300, 164556).
@@ -85,6 +91,16 @@ class DecisionShaper:
               and now - self.last_good_at <= max(c.glitch_hold_sec, c.avoid_glitch_hold_sec if avoiding else 0.0)):
             decision = replace(self.last_good, reason='glitch_hold:' + decision.reason)
             self.cap_reason = 'glitch_hold'
+            if self.last_good.mode == Mode.CONE and c.handoff_glitch_scale != 1.0:
+                decision = replace(decision, steering_command=self.last_good.steering_command * c.handoff_glitch_scale,
+                                   reason='handoff_hold:' + decision.reason.split(':', 1)[1])
+                self.cap_reason = 'handoff_hold'
+        elif (decision.mode == Mode.SAFE_STOP and decision.reason in GLITCH_REASONS
+              and self.last_good is not None and self.last_good.mode == Mode.CONE
+              and now - self.last_good_at <= c.handoff_glitch_sec):
+            decision = replace(self.last_good, steering_command=self.last_good.steering_command * c.handoff_glitch_scale,
+                               reason='handoff_hold:' + decision.reason)
+            self.cap_reason = 'handoff_hold'
         elif (decision.mode == Mode.SAFE_STOP and decision.reason in CONE_GLITCH_REASONS
               and self.last_good is not None and self.last_good.mode == Mode.CONE
               and now - self.last_good_at <= c.cone_glitch_hold_sec):

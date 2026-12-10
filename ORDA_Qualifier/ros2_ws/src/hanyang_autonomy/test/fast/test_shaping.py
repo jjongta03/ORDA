@@ -48,6 +48,19 @@ class ShapingTest(unittest.TestCase):
         d = shaper.shape(Decision(Mode.SAFE_STOP, reason='cone_invalid'), 0.05, 'TRACK', False, 1.0)
         self.assertEqual(d.mode, Mode.SAFE_STOP)
 
+    def test_handoff_hold_replays_cone_command_with_reduced_steering(self):
+        sh = DecisionShaper(ShapingConfig(handoff_glitch_scale=0.3, handoff_glitch_sec=0.5))
+        sh.shape(Decision(Mode.CONE, 12.0, 100.0, 'cone_selected'), 0.0, 'MERGE', False, 1.0)
+        d = sh.shape(Decision(Mode.SAFE_STOP, reason='lane_invalid'), 0.1, 'HANDOFF', False, 1.0)
+        self.assertEqual(d.mode, Mode.CONE)
+        self.assertAlmostEqual(d.steering_command, 30.0)
+        d = sh.shape(Decision(Mode.SAFE_STOP, reason='lane_invalid'), 0.45, 'HANDOFF', False, 1.0)
+        self.assertEqual(d.mode, Mode.CONE)                 # past 0.3 s, within 0.5 s
+        d = sh.shape(Decision(Mode.SAFE_STOP, reason='lane_invalid'), 0.6, 'HANDOFF', False, 1.0)
+        self.assertEqual(d.mode, Mode.SAFE_STOP)
+        d = sh.shape(Decision(Mode.SAFE_STOP, reason='perception_stop_required'), 0.05, 'HANDOFF', False, 1.0)
+        self.assertEqual(d.mode, Mode.SAFE_STOP)
+
     def test_cone_exit_and_post_cone_caps(self):
         d = self.shape(Decision(Mode.CONE, 22.2, -50.0, 'cone_selected'), 0.0, phase='MERGE')
         self.assertAlmostEqual(d.target_speed_mps, 12.0)
