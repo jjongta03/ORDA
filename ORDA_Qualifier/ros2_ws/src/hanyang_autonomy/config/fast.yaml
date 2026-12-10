@@ -7,8 +7,9 @@ hanyang_autonomy:
     xw_method: hybrid
     xw_runner_slow_factor: 1.0
     xw_window_margin_sec: 0.2
-    # Crossing cap >= speed that still stops 3 m before the person's line (no early full stops, gs v10).
-    ped_crossing_stop_curve: true
+    # Off: batch 1210-1928 (3 runs each): on -> 55.98 / 46.19 / DNF and 51.45 / 55.80 / 46.45 (the car reached
+    # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
+    ped_crossing_stop_curve: false
     fast_glitch_hold_sec: 0.3
     # Off: v11 run 1 replayed a -98 steering for 0.6 s after the lane was lost on the yellow-car swing ->
     # swerved into it, obstacle_immediately_ahead, RESPAWN. 0 = the normal 0.3 s glitch hold.
