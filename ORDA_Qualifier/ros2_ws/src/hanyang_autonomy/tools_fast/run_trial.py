@@ -29,8 +29,10 @@ def port_open():
 
 
 def ros(cmd, log):
+    # FAST_WS_SETUP: another install (e.g. a clean non-symlink build of a release copy) instead of ~/orda_ws.
+    setup = os.environ.get('FAST_WS_SETUP', '~/orda_ws/install/setup.bash')
     return subprocess.Popen(['bash', '-c', 'source /opt/ros/jazzy/setup.bash; '
-                             'source ~/orda_ws/install/setup.bash; exec "$@"', 'x', *cmd],
+                             f'source {setup}; exec "$@"', 'x', *cmd],
                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                             env={**os.environ, 'ROS_DOMAIN_ID': '42',
                                  'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp', 'PYTHONUNBUFFERED': '1'})
@@ -79,6 +81,11 @@ def main():
     p.add_argument('--shots', type=float, default=0.0, help='screenshot period [s], 0 = only at end')
     p.add_argument('--set', action='append', default=[],
                    help='node.param=value override applied to config/fast.yaml (written to the run dir)')
+    p.add_argument('--sim-first', type=float, default=None,
+                   help='start the simulator first and the stack this many seconds later (startup tests)')
+    p.add_argument('--detect-delay', type=float, default=None,
+                   help='launch without object_detection and start it this many seconds after the stack')
+    p.add_argument('--no-detect', action='store_true', help='never start object_detection')
     p.add_argument('largs', nargs='*')
     a = p.parse_args()
     import fcntl
@@ -124,21 +131,44 @@ def main():
         rec = ros(['python3', str(HERE / 'fast_recorder.py'), str(run_dir / 'rec.jsonl')],
                   open(run_dir / 'recorder.log', 'w'))
         procs.append(rec)
-        stack = ros(['ros2', 'launch', 'hanyang_autonomy', a.launch, *a.largs], open(run_dir / 'stack.log', 'w'))
-        procs.append(stack)
-        time.sleep(a.warmup)  # YOLO model load before the car can move
+        largs = list(a.largs)
+        if a.no_detect or a.detect_delay is not None:
+            largs.append('detection:=false')
         args = [str(SIM_DIR / 'ORDA_Qualifier.exe'), '--result-dir', res_win]
         if not a.no_eval:
             args.append('--evaluation')
-        sim = subprocess.Popen(args, cwd=str(SIM_DIR), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               start_new_session=True)
+
+        def start_sim():
+            proc = subprocess.Popen(args, cwd=str(SIM_DIR), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    start_new_session=True)
+            print(f'[{run_dir.name}] simulator started {time.time() - t0:.1f} s, results -> {res_win}', flush=True)
+            return proc
+
+        if a.sim_first is not None:
+            sim = start_sim()
+            time.sleep(a.sim_first)
+        stack = ros(['ros2', 'launch', 'hanyang_autonomy', a.launch, *largs], open(run_dir / 'stack.log', 'w'))
+        procs.append(stack)
+        print(f'[{run_dir.name}] stack started {time.time() - t0:.1f} s', flush=True)
+        t_stack = time.time()
+        detect = None
+        if a.sim_first is None:
+            time.sleep(a.warmup)  # YOLO model load before the car can move
+            sim = start_sim()
         t_sim = time.time()
-        print(f'[{run_dir.name}] simulator started, results -> {res_win}', flush=True)
         next_shot = t_sim + (a.shots if a.shots > 0 else 1e9)
         while time.time() - t_sim < a.timeout:
             if time.time() > next_shot:
                 screenshot(f'{res_win}\\shot_{time.time() - t_sim:05.0f}.jpg')
                 next_shot += a.shots
+            if (a.detect_delay is not None and detect is None and not a.no_detect
+                    and time.time() - t_stack >= a.detect_delay):
+                params = run_dir / 'params.yaml' if a.set else HERE.parent / 'config' / 'fast.yaml'
+                detect = ros(['ros2', 'run', 'hanyang_autonomy', 'object_detection', '--ros-args',
+                              '-r', '__node:=object_detection', '--params-file', str(params)],
+                             open(run_dir / 'detect.log', 'w'))
+                procs.append(detect)
+                print(f'[{run_dir.name}] object_detection started {time.time() - t0:.1f} s', flush=True)
             if any(not f.name.startswith('shot_') for f in res_dir.iterdir()):
                 time.sleep(2.0)
                 print('result file appeared', flush=True)
@@ -165,7 +195,7 @@ def main():
         if player_log.exists():          # read-only copy of the simulator's own log
             shutil.copy(player_log, run_dir / 'Player.log')
     (run_dir / 'meta.txt').write_text(
-        f'launch={a.launch}\nset={a.set}\nargs={a.largs}\neval={not a.no_eval}\nwall={time.time() - t0:.1f}\n'
+        f'launch={a.launch}\nset={a.set}\nargs={a.largs}\nsim_first={a.sim_first}\ndetect_delay={a.detect_delay}\nno_detect={a.no_detect}\neval={not a.no_eval}\nwall={time.time() - t0:.1f}\n'
         f'commit={subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()}\n')
     print(run_dir)
 
