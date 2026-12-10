@@ -64,3 +64,15 @@ def entry_speed_ceiling(entry, distance_m):
         return v
     room = max(0.0, float(pole) - float(entry.get('pass', 7.0)) - max(0.0, distance_m))
     return math.sqrt(v * v + 2.0 * float(entry.get('a', 15.0)) * room)
+
+
+def sight_speed_cap(centers, end_speed_mps, decel_mps2, margin_m, max_speed_mps, fallback_mps):
+    """Cone corridor speed from how far it is seen: brake to end_speed by the farthest visible gate
+    centre (less margin_m). Long visible corridor -> up to max_speed; its end (or a bend that hides the
+    far gates) near -> down to end_speed, so the exit pair is met slowly (corridor-cap 19 runs lost the
+    corridor end and merged at 19 m/s). No gates -> fallback_mps. centers: ((x ahead, y left), ...)."""
+    ahead = [x for x, _ in (centers or ()) if x > 0.0]
+    if not ahead:
+        return fallback_mps
+    room = max(0.0, max(ahead) - margin_m)
+    return min(max_speed_mps, math.sqrt(end_speed_mps ** 2 + 2.0 * decel_mps2 * room))

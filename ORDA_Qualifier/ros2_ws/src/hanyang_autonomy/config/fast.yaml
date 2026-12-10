@@ -15,7 +15,15 @@ hanyang_autonomy:
     fast_cone_glitch_hold_sec: 0.0
     # Corridor (TRACK) cap stays 16. 19 on v3 (gs PC, 12-10 17:34-17:38, 3/3 runs): corridor lost at its end
     # (37-41 m), the exit pair (TAIL, 12 m/s) never engaged, road merge at 19 m/s -> lane lost -> CONE +3, RESPAWN +10.
-    fast_cone_track_speed_mps: 16.0
+    fast_cone_track_speed_mps: 19.0
+    # ...but only while the corridor is seen far enough to brake to 12 m/s by its last visible gate
+    # (fast/entry_tune.sight_speed_cap): long straight view -> 19, end/bend near -> 12 (16 without gates).
+    fast_cone_sight_decel_mps2: 8.0
+    fast_cone_sight_end_mps: 12.0
+    fast_cone_sight_margin_m: 4.0
+    fast_cone_sight_fallback_mps: 16.0
+    # After the cone exit the lane target starts at the car's position and converges at fast_return_per_m.
+    fast_cone_handoff_smooth: true
     # Pedestrian pass-before / window timing uses the speed other limiters will hold the car to ahead
     # (cone-entry brake profile from fast_lane, current speed caps). gs run 17:42: pass-before at 22 m/s,
     # the entry braked to 10 m/s, PEDESTRIAN +15 s at the crosswalk before the barrier.
@@ -209,7 +217,9 @@ lane_node:
     avoid_speed_limit_mps: 22.2
     avoid_curve_lat_accel_mps2: 0.0
     # fast: 15 m/s through the parked-car zone (22.2 hit the red car / left the road, run 170717).
-    zone_speed_mps: 15.0
+    # gs 12-10 18:10: 15 -> 17 (teammate Z18: zone -0.9 s, 8/9 clean). With detection_max 16 below.
+    zone_speed_mps: 17.0
+    avoid_detection_max_m: 16.0
     # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
@@ -240,8 +250,10 @@ lane_node:
     # 2026-12-05 team request: enter with as little braking as possible. 12 m/s entered cleanly
     # before (224529); the LiDAR-checked steering below now guards the cones. Brake late and hard.
     # fast: 10 m/s (12 m/s hit an entrance cone in 2 of 4 runs, 173644/173800; 10: 0 of 13).
-    entry_speed_mps: 10.0
-    entry_turn_speed_mps: 10.0
+    # gs 12-10 18:10: 10 -> 12 with the yaw-corrected entrance pursuit (fast_entry_pursuit_gain 2.0); the old
+    # 12 m/s failures (3/8 clean) turned in at half the planned curvature.
+    entry_speed_mps: 12.0
+    entry_turn_speed_mps: 12.0
     entry_approach_decel_mps2: 15.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
     # the entrance (0.7 towards the left cone put the car ~1 m from the left row inside).

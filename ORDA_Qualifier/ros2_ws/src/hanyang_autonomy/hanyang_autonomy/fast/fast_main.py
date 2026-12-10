@@ -76,6 +76,13 @@ class FastAutonomy(HanyangAutonomy):
         self.ped_ceiling_enabled = bool(self.declare_parameter(
             'fast_ped_speed_ceiling', True, ParameterDescriptor(read_only=True)).value)
         self.entry_state, self.entry_state_at = None, None
+        # Corridor speed from the visible corridor length (entry_tune.sight_speed_cap); decel 0 = off,
+        # then the flat fast_cone_track_speed_mps applies alone.
+        ro = ParameterDescriptor(read_only=True)
+        self.sight_decel = float(self.declare_parameter('fast_cone_sight_decel_mps2', 0.0, ro).value)
+        self.sight_end = float(self.declare_parameter('fast_cone_sight_end_mps', 12.0, ro).value)
+        self.sight_margin = float(self.declare_parameter('fast_cone_sight_margin_m', 4.0, ro).value)
+        self.sight_fallback = float(self.declare_parameter('fast_cone_sight_fallback_mps', 16.0, ro).value)
         self.plan_target, self.plan_target_at = None, None
         if self.ped_ceiling_enabled:
             self.pedestrians.speed_ceiling = self.ped_speed_ceiling
@@ -115,6 +122,16 @@ class FastAutonomy(HanyangAutonomy):
             shaped = self.shaper.shape(decision, now, self.cone_transition.phase,
                                        self.engine.cone_completed, max(0.0, self.speed_mps) * dt,
                                        ego_speed=self.speed_mps)
+            if (self.sight_decel > 0 and shaped.mode == Mode.CONE and self.cone_transition.phase == 'TRACK'
+                    and not shaped.reason.startswith('glitch')):
+                from .entry_tune import sight_speed_cap
+                m = self.cone_controller.measurement
+                centers = m.centers if m is not None and m.valid else ()
+                sight = sight_speed_cap(centers, self.sight_end, self.sight_decel, self.sight_margin,
+                                        self.shaping.cone_track_speed_mps, self.sight_fallback)
+                if sight < shaped.target_speed_mps:
+                    shaped = replace(shaped, target_speed_mps=sight)
+                    self.shaper.cap_reason = 'cone_sight'
             if shaped.mode in (Mode.LANE, Mode.CONE):
                 self.plan_target, self.plan_target_at = shaped.target_speed_mps, time.monotonic()
             cap = self.pedestrian_cap(now)

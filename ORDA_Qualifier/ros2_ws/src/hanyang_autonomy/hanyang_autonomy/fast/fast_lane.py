@@ -71,6 +71,13 @@ class FastLaneNode(LaneNode):
             d = original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
             self.fallback_policy(d, speed_mps)
             d = self.person_release(d)
+            if self.cone_handoff_pending and fit is not None and fit.valid:
+                # Back on the road after the cones: start the lane target where the car really is and
+                # converge at the return rate (gs run 18:06: 1.2 m left of the lane at 15 m/s -> weave).
+                start = max(-3.0, min(3.0, -fit.x_at(0.0) - self.avoid.base_offset_m))
+                self.return_smoother.offset = start
+                self.cone_handoff_pending = False
+                self.get_logger().info(f'fast cone hand-off: lane target from {start:+.2f} m')
             smooth = self.return_smoother.apply(d.offset_m, speed_mps, dt,
                                                 episode_over=self.avoid.state == 'NORMAL' and not self.confirm.zone)
             if abs(smooth - d.offset_m) > 1e-3:
@@ -84,6 +91,9 @@ class FastLaneNode(LaneNode):
             float(self.declare_parameter('fast_return_per_m', 0.12, ro).value),
             float(self.declare_parameter('fast_return_min_rate_mps', 0.5, ro).value))
         self.avoid.update = zone_update
+        self.cone_handoff_smooth = bool(self.declare_parameter('fast_cone_handoff_smooth', True, ro).value)
+        self.cone_handoff_pending = False
+        self.last_route_mode = None
         # Cone entry pursuit corrected by the simulator yaw gain (entry_tune.scaled_pursuit); 1 = original.
         self.entry_pursuit_gain = float(self.declare_parameter('fast_entry_pursuit_gain', 2.0, ro).value)
         if self.entry_pursuit_gain != 1.0:
@@ -183,6 +193,16 @@ class FastLaneNode(LaneNode):
             a.cfg = dc_replace(self.avoid_cfg_normal, all_obstacles=True)
             self.fb_stop_since = None
             self.get_logger().warning('fast fallback: held 2 s by an unconfirmed obstacle -> bypass it')
+
+    def on_status(self, msg):
+        super().on_status(msg)
+        try:
+            mode = json.loads(msg.data).get('route_mode')
+        except Exception:
+            return
+        if self.cone_handoff_smooth and self.last_route_mode == 'CONE' and mode == 'LANE':
+            self.cone_handoff_pending = True
+        self.last_route_mode = mode
 
     def on_people(self, msg):
         try:

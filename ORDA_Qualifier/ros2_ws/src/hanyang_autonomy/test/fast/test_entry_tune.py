@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -58,6 +58,16 @@ class EntryCeilingTest(unittest.TestCase):
         self.assertAlmostEqual(entry_speed_ceiling(e, 33.0), 10.0)
         self.assertGreater(entry_speed_ceiling(e, 0.0), 22.2)
         self.assertAlmostEqual(entry_speed_ceiling({'phase': 'APPROACH', 'pole_m': None, 'v': 10.0}, 5.0), 10.0)
+
+
+class SightCapTest(unittest.TestCase):
+    def test_far_view_fast_near_end_slow_none_fallback(self):
+        far = ((3.0, 0.0), (10.0, 0.5), (25.0, 1.0))
+        near = ((2.0, 0.0), (5.0, 0.3))
+        self.assertAlmostEqual(sight_speed_cap(far, 12.0, 8.0, 4.0, 19.0, 16.0), 19.0)
+        self.assertAlmostEqual(sight_speed_cap(near, 12.0, 8.0, 4.0, 19.0, 16.0), (144 + 16) ** 0.5)
+        self.assertAlmostEqual(sight_speed_cap(((3.0, 0.0),), 12.0, 8.0, 4.0, 19.0, 16.0), 12.0)
+        self.assertAlmostEqual(sight_speed_cap((), 12.0, 8.0, 4.0, 19.0, 16.0), 16.0)
 
 
 class PedestrianCeilingTest(unittest.TestCase):
