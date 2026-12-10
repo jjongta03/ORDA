@@ -10,8 +10,9 @@ hanyang_autonomy:
     # Crossing cap >= speed that still stops 3 m before the person's line (no early full stops, gs v10).
     ped_crossing_stop_curve: true
     fast_glitch_hold_sec: 0.3
-    # While bypassing a parked car: hold up to 0.6 s on a lost lane (yellow-car swing, gs v10 full stop).
-    fast_avoid_glitch_hold_sec: 0.6
+    # Off: v11 run 1 replayed a -98 steering for 0.6 s after the lane was lost on the yellow-car swing ->
+    # swerved into it, obstacle_immediately_ahead, RESPAWN. 0 = the normal 0.3 s glitch hold.
+    fast_avoid_glitch_hold_sec: 0.0
     # Cone module lost the corridor for a frame (cone_invalid): replay the last CONE command <= 0.3 s
     # (HY/PR runs: 8 of 20 dipped 16 -> 11.6 m/s at ~604 m). 0 = off. Not yet measured on the simulator.
     # Off again: gs v3 run 17:57 lost the corridor end at 16 m/s, merged, lane lost -> RESPAWN. The original
