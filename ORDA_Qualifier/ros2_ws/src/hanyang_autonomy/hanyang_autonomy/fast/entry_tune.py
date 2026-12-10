@@ -88,3 +88,18 @@ def curve_overshoot_correction(kappa, lookahead_m, k_e, k_psi, need_per_curvatur
     if gain <= 0 or excess <= 0:
         return 0.0
     return max(-max_abs, min(max_abs, -gain * excess * kappa))
+
+
+def merge_lead_scale(angle_rad, speed_mps, steering, capture_deg=25.0, latency_sec=0.15, slew_per_sec=200.0,
+                     wheelbase_m=2.5, max_wheel_angle_rad=0.55, yaw_gain=0.5):
+    """Factor (0.2..1) for the cone-exit capture steering: start unwinding before the car is aligned.
+    Unwinding |steering| at slew_per_sec takes |steering|/slew s, during which the car still turns about half
+    as much as at the current lock, plus latency_sec at the full rate: at 12 m/s and full lock ~30 deg past
+    the road direction (gs v9: +100 held in MERGE, lane lost, stop / building). Inside capture_deg + that lead
+    the steering scales down linearly; angle_rad is the measured heading error to the road tangent."""
+    yaw_rate = abs(max(0.0, speed_mps) * math.tan(abs(steering) / 100.0 * max_wheel_angle_rad) / wheelbase_m) * yaw_gain
+    lead = math.degrees(yaw_rate * (latency_sec + 0.5 * abs(steering) / slew_per_sec))
+    a = abs(math.degrees(angle_rad))
+    if lead <= 1e-6 or a >= capture_deg + lead or a <= capture_deg:
+        return 1.0          # below capture_deg the original uses its own pursuit branch: left unchanged
+    return max(0.2, min(1.0, (a - capture_deg) / lead))

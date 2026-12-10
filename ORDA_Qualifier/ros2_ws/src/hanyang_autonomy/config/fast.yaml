@@ -26,6 +26,9 @@ hanyang_autonomy:
     # (cone-entry brake profile from fast_lane, current speed caps). gs run 17:42: pass-before at 22 m/s,
     # the entry braked to 10 m/s, PEDESTRIAN +15 s at the crosswalk before the barrier.
     fast_ped_speed_ceiling: true
+    # Cone exit merge: unwind the full-lock capture before alignment (steering slew 200/s + latency 0.15 s
+    # would carry the car ~30 deg past the road at 12 m/s). 0 = off.
+    fast_merge_lead_latency_sec: 0.15
     fast_cone_exit_speed_mps: 12.0
     fast_post_cone_m: 15.0
     fast_post_cone_speed_mps: 14.0

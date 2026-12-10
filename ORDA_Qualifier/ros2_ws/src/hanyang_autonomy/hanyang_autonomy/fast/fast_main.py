@@ -79,6 +79,10 @@ class FastAutonomy(HanyangAutonomy):
         # Corridor speed from the visible corridor length (entry_tune.sight_speed_cap); decel 0 = off,
         # then the flat fast_cone_track_speed_mps applies alone.
         ro = ParameterDescriptor(read_only=True)
+        # Cone exit: unwind the merge capture steering early (entry_tune.merge_lead_scale); 0 = off.
+        self.merge_lead_latency = float(self.declare_parameter('fast_merge_lead_latency_sec', 0.15, ro).value)
+        if self.merge_lead_latency > 0:
+            self.install_merge_lead()
         self.trace_sec = float(self.declare_parameter('fast_trace_sec', 0.2, ro).value)
         self.trace_at = 0.0
         self.sight_decel = float(self.declare_parameter('fast_cone_sight_decel_mps2', 0.0, ro).value)
@@ -263,6 +267,29 @@ class FastAutonomy(HanyangAutonomy):
             self.shift_at = time.monotonic()
         except (ValueError, KeyError, TypeError):
             self.shift_allowed = False
+
+    def install_merge_lead(self):
+        import math
+        from .. import cone_transition as ct
+        from ..road_detection import road_target as rt
+        from .entry_tune import merge_lead_scale
+        original = ct.merge_steering
+        node = self
+
+        def merge_steering(road, heading, config):
+            steering = original(road, heading, config)
+            if steering is None:
+                return None
+            _, (tx, ty) = rt(road, heading)
+            scale = merge_lead_scale(math.atan2(ty, tx), node.speed_mps, getattr(node.limiter, 'steering', steering),
+                                     latency_sec=node.merge_lead_latency)
+            if scale < 1.0:
+                node.get_logger().info(f'fast merge lead: steering {steering:+.0f} x {scale:.2f} '
+                                       f'(heading err {math.degrees(math.atan2(ty, tx)):+.0f} deg, v={node.speed_mps:.1f})',
+                                       throttle_duration_sec=0.2)
+            return steering * scale
+
+        ct.merge_steering = merge_steering
 
     def trace(self, now, shaped):
         """5 Hz driving trace for the lap-time breakdown (log only)."""

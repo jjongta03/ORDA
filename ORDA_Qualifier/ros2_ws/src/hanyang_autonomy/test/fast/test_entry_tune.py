@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -68,6 +68,18 @@ class CurveMatchTest(unittest.TestCase):
         self.assertLessEqual(fast, 25.0)
         self.assertEqual(curve_overshoot_correction(-0.0625, 6.5, 20.0, 30.0, need), 0.0)   # slow: no change
         self.assertEqual(curve_overshoot_correction(-0.0625, 9.55, 20.0, 30.0, need, gain=0.0), 0.0)
+
+
+class MergeLeadTest(unittest.TestCase):
+    def test_full_lock_unwinds_before_alignment(self):
+        import math
+        self.assertEqual(merge_lead_scale(math.radians(80), 12.0, 100.0), 1.0)     # far from aligned
+        mid = merge_lead_scale(math.radians(40), 12.0, 100.0)
+        self.assertLess(mid, 1.0)
+        self.assertGreaterEqual(mid, 0.2)
+        self.assertEqual(merge_lead_scale(math.radians(40), 12.0, 10.0), 1.0)      # little lock: no lead
+        self.assertEqual(merge_lead_scale(math.radians(40), 0.0, 100.0), 1.0)      # standing
+        self.assertEqual(merge_lead_scale(math.radians(20), 12.0, 100.0), 1.0)     # pursuit branch untouched
 
 
 class SightCapTest(unittest.TestCase):
