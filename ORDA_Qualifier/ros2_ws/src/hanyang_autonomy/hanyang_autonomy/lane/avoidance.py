@@ -51,6 +51,10 @@ class AvoidConfig:
     # the push accumulates correction_rate x error per scan, up to correction_max_m.
     correction_rate: float = 0.3
     correction_max_m: float = 1.0
+    # Opt-in for the fast profile: planned offset zero is not measured alignment.
+    return_confirm_sec: float = 0.0
+    return_lateral_m: float = 0.35
+    return_heading_rad: float = 0.12
 
 
 class AvoidancePlanner:
@@ -79,6 +83,7 @@ class AvoidancePlanner:
         self.limit_reason = None
         self.corridor_obstacle = None
         self.side = 0            # -1 passing on its left, +1 on its right
+        self.return_aligned_sec = 0.0
 
     def brake_limit(self, z):
         """Speed from which the car can still stop standoff_m before an obstacle at z."""
@@ -131,6 +136,8 @@ class AvoidancePlanner:
         decision = self._plan(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max,
                               vehicle_confirmed=vehicle_confirmed, passed_confirmed=passed_confirmed,
                               vehicle_check=vehicle_check)
+        if decision.speed_limit_mps == 0.0:
+            self.return_aligned_sec = 0.0
         self.emergency = None
         if self.ego is None:
             return decision
@@ -372,7 +379,20 @@ class AvoidancePlanner:
             step = max(c.offset_rate_mps, c.lateral_per_m * v) * dt
             self.offset += max(-step, min(step, self.target - self.offset))
             if self.state == 'RETURN' and abs(self.offset) < 0.01:
-                self.reset()
+                if c.return_confirm_sec <= 0:
+                    self.reset()
+                else:
+                    aligned = (abs(self.ego - self.base_offset_m) <= c.return_lateral_m
+                               and abs(fit.heading_at(0.0)) <= c.return_heading_rad
+                               and abs(self.correction) <= c.return_lateral_m
+                               and 0 < dt <= 0.2)
+                    self.return_aligned_sec = self.return_aligned_sec + dt if aligned else 0.0
+                    if self.return_aligned_sec >= c.return_confirm_sec:
+                        self.reset()
+                    else:
+                        self.limit_reason = 'return_alignment_wait'
+            else:
+                self.return_aligned_sec = 0.0
         # Keep moving beside the target; stop only once the planned distance is used up unconfirmed.
         if self.state == 'PASSING' and self.remaining <= 0 and (not passed_confirmed or not base_clear):
             self.limit_reason = 'pass_not_confirmed'

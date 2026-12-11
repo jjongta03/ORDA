@@ -1,0 +1,14 @@
+{
+    "version": "1.0.0",
+    "status": "FINISHED",
+    "totalSeconds": 45.5718994140625,
+    "penaltySeconds": 0.0,
+    "completedLaps": 2,
+    "checkpoints": 5,
+    "recoveries": 0,
+    "lapSeconds": [
+        27.47008514404297,
+        18.10181427001953
+    ],
+    "penalties": []
+}

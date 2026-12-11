@@ -1,0 +1,40 @@
+{
+  "evidence_class": "Synthetic inputs to preserved candidate04 logic; not exact incident replay",
+  "pass_before": {
+    "input": {
+      "z": 14.0,
+      "x": 5.3,
+      "vx": -5.0,
+      "n": 8,
+      "speed": 22.2,
+      "shift_allowed": false
+    },
+    "cap": null,
+    "committed": true,
+    "predicted_side_gap_m": -0.1326576576576578,
+    "independent_window_safe": false,
+    "passing": [
+      "pass_before z=14.0 x=+5.3 gap=-0.1 room=-10.9"
+    ],
+    "counterfactual_positive_gap_cap": 0.0
+  },
+  "late_brake": {
+    "cap": 0.0,
+    "reported_reason": "crossing z=11.3 x=+3.4 vx=-3.3 clear=1.27",
+    "existing_model_stop_m": 20.868000000000002,
+    "available_front_reach_m": 10.3,
+    "ideal_20mps2_no_latency_stop_m": 12.321
+  },
+  "track_warmup": {
+    "input_points": 3,
+    "cap": null,
+    "note": "Outside the corridor and below four-point moving classification"
+  },
+  "measured_speed_resume": {
+    "first_command_mps": 3.000040964271323,
+    "next_command_mps": 21.44156837463379,
+    "dt_s": 0.05,
+    "measured_mps": 21.19156837463379
+  },
+  "assertions_passed": 6
+}

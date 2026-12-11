@@ -11,14 +11,18 @@ shifted path. {applied, allowed} is published as JSON on /autonomy/fast/lane_shi
 """
 import json
 import time
+from dataclasses import replace
 
 import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
 from std_msgs.msg import Float32, String
+from orda_interfaces.msg import OrdaDriveCommand
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
 from .zone_corridor import CorridorConfig, ZoneCorridor
+from .entry_path import OutsideEntry
+from .zone_speed import ZoneCruise
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
 APPLIED_TOPIC = '/autonomy/fast/lane_shift_applied'
@@ -35,8 +39,16 @@ class FastLaneNode(LaneNode):
         # 18 m/s, the 3.7 m swing around the yellow car needs 15 (16.5 hit it once, run 204359).
         # Off (0): ZS1-12 -0.43 s in the zone but 2/12 lost the lane at the yellow swing (respawns).
         self.zone_speed_cfg = self.zone_speed
+        self.avoid.cfg = replace(self.avoid.cfg, return_confirm_sec=float(
+            self.declare_parameter('fast_return_confirm_sec', 0.25, ro).value))
+        self.return_zone = False
+        self.lane_alignment = None
         self.zone_small_speed = float(self.declare_parameter('fast_zone_small_speed_mps', 0.0, ro).value)
         self.zone_small_offset = float(self.declare_parameter('fast_zone_small_offset_m', 1.5, ro).value)
+        self.zone_settled_speed=float(self.declare_parameter('fast_zone_settled_speed_mps',16.0,ro).value)
+        self.zone_cruise = ZoneCruise(self.zone_speed_cfg,
+            min(self.zone_small_speed, self.avoid.cfg.speed_limit_mps),self.zone_small_offset,self.zone_settled_speed)
+        self.zone_cruise_observed = False
         # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
         self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
         cdef = CorridorConfig()
@@ -68,6 +80,13 @@ class FastLaneNode(LaneNode):
                 self.corridor_active = False
                 self.get_logger().info('fast corridor OFF')
             d = original_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min, range_max, **kw)
+            # Traffic-light detection may disarm the zone before the physical
+            # return is finished. Keep its existing cap until measured alignment.
+            self.return_zone = ((self.return_zone or self.confirm.zone) and d.active)
+            if (self.return_zone and (not self.confirm.zone or self.avoid.state=='RETURN')
+                    and self.zone_speed_cfg > 0):
+                d.speed_limit_mps = (self.zone_speed_cfg if d.speed_limit_mps is None
+                                     else min(d.speed_limit_mps, self.zone_speed_cfg))
             self.fallback_policy(d, speed_mps)
             return self.person_release(d)
 
@@ -94,6 +113,14 @@ class FastLaneNode(LaneNode):
         self.shift_applied = 0.0
         self.shift_tick = None
         self.base_offset = self.avoid.base_offset_m
+        self.outside_entry = bool(self.declare_parameter('fast_outside_entry', False, ro).value)
+        if self.outside_entry:
+            # Same road/vehicle margins as the existing avoidance planner. This
+            # is an entry-only lateral target, not a change to the normal lane.
+            room = self.avoid.cfg.vehicle_half_width_m+self.avoid.cfg.margin_m+0.2
+            outside = min(2.0, max(0.0, self.avoid.cfg.road_max_m-room-self.base_offset))
+            self.entry = OutsideEntry(self.entry.cfg, outside_m=outside)
+            self.create_subscription(OrdaDriveCommand,'/orda/vehicle/command',self.on_entry_command,1)
         # Shift range inside the road bounds used by the avoidance planner (run 193056: a -3.6 m shift
         # from the -2.0 m lane left the road six times).
         c = self.avoid.cfg
@@ -111,9 +138,27 @@ class FastLaneNode(LaneNode):
         def shifted_compute(fit, speed_mps, extra_offset_m=0.0):
             self.fit_slope = float(fit.b)     # car yaw against the lane (dX/dZ of the centre line)
             self.line_x = float(fit.x_at(6.0))   # last seen centre line, for the lost-lane search
-            return compute(fit, speed_mps, extra_offset_m + self.shift_applied)
+            self.lane_alignment = dict(stamp_ns=self.last_stamp_ns, valid=bool(fit.valid),
+                confidence=float(fit.confidence),
+                lateral_m=float(-fit.x_at(0.0)-self.avoid.base_offset_m),
+                heading_rad=float(fit.heading_at(0.0)))
+            ctrl=compute(fit, speed_mps, extra_offset_m + self.shift_applied)
+            a=self.avoid
+            self.zone_cruise_observed=True
+            self.zone_speed=self.zone_cruise.update(self.last_stamp_ns,
+                active=(self.confirm.zone and not self.corridor_enabled and self.entry.phase=='IDLE'),
+                state=a.state,offset=a.offset,target=a.target,correction=a.correction,
+                lateral_m=self.lane_alignment['lateral_m'],heading_rad=fit.heading_at(0.),
+                steering=ctrl.steering_command,confidence=fit.confidence,limit_reason=a.limit_reason)
+            if self.corridor_enabled:
+                self.zone_speed=0.0
+            return ctrl
 
         self.pipeline.controller.compute = shifted_compute
+
+    def on_entry_command(self,msg):
+        if self.entry.phase!='IDLE':
+            self.entry.observe_command(msg.steering_command)
 
     def on_detections(self, msg):
         self.detections_at = time.monotonic()
@@ -222,31 +267,41 @@ class FastLaneNode(LaneNode):
             # Avoidance started while shifted: hand it the plain lane (its offsets are relative).
             self.shift_applied = 0.0
             self.avoid.base_offset_m = self.base_offset
+    def publish_shift(self):
         self.shift_pub.publish(String(data=json.dumps({'applied': round(self.shift_applied, 3),
-                                                       'allowed': bool(allowed),
+                                                       'allowed': bool(self.shift_allowed()),
                                                        'min': self.shift_min, 'max': self.shift_max,
                                                        'slope': round(self.fit_slope, 4),
                                                        'line_x': round(self.line_x, 3),
-                                                       'avoid_reason': self.avoid.limit_reason or ''})))
+                                                       'avoid_reason': self.avoid.limit_reason or '',
+                                                       'alignment': self.lane_alignment})))
 
     def update_zone_cap(self):
+        self.zone_speed = self.zone_speed_cfg
         if self.corridor_enabled:
             self.zone_speed = 0.0       # the corridor planner sets its own speed
             return
-        if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
-            return
-        swing = max(abs(self.avoid.offset), abs(self.avoid.target))
-        self.zone_speed = self.zone_small_speed if swing < self.zone_small_offset else self.zone_speed_cfg
 
     def on_image(self, msg):
+        previous_stamp = self.last_stamp_ns
+        self.lane_alignment = None
+        self.zone_cruise_observed=False
         try:
             self.update_zone_cap()
             self.update_shift()
+            if self.outside_entry and self.entry.phase == 'APPROACH':
+                # Obstacle/emergency checks must follow the shifted corridor.
+                # update_shift restores the normal base outside this phase.
+                self.avoid.base_offset_m += self.entry.offset_m
         except Exception as error:     # never break lane driving over the shift
             self.get_logger().warning(f'fast shift failed: {error}', throttle_duration_sec=1.0)
             self.shift_applied = 0.0
             self.avoid.base_offset_m = self.base_offset
         super().on_image(msg)
+        if not self.zone_cruise_observed:
+            self.zone_cruise.reset()
+        if self.last_stamp_ns != previous_stamp:
+            self.publish_shift()
 
 
 def main(args=None):

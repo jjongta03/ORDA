@@ -31,9 +31,12 @@ class OnnxObjectDetection(Node):
             path = share / path
         if not path.is_file():
             raise FileNotFoundError(f'Expected the ONNX detector at {path}')
-        self.threads = int(self.declare_parameter('torch_threads', 2).value)   # same budget as the YOLO node
+        # Keep the legacy parameter for existing launch files; the ONNX budget
+        # is independent so CPU tuning does not alter the optional YOLO node.
+        legacy_threads = int(self.declare_parameter('torch_threads', 2).value)
+        self.threads = int(self.declare_parameter('onnx_threads', legacy_threads).value)
         if self.threads < 1:
-            raise ValueError('torch_threads must be positive')
+            raise ValueError('onnx_threads must be positive')
         hw = list(self.declare_parameter('onnx_input_hw', [384, 640]).value)
         self.max_frame_age = float(self.declare_parameter('max_frame_age_sec', 0.4).value)
         if not 0 < self.max_frame_age < 0.5:

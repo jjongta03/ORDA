@@ -198,6 +198,10 @@ lane_node:
     avoid_curve_lat_accel_mps2: 0.0
     # fast: 15 m/s through the parked-car zone (22.2 hit the red car / left the road, run 170717).
     zone_speed_mps: 15.0
+    # Small bypass only: raise cruise after measured heading/steering settle.
+    # Large swings, RETURN, weak observations and obstacle holds stay at 15.
+    fast_zone_small_speed_mps: 18.0
+    fast_zone_settled_speed_mps: 16.0
     # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
@@ -208,7 +212,11 @@ lane_node:
     # Lap 2+: when the barrier on the left is open (barrier_open), turn left into the cone area;
     # the cone module takes over once its corridor is in view. Distances are initial estimates.
     entry_enabled: true
-    # From the inner lane (-2 m), shift to the cone entrance at -2.5 m.
+    # Outside approach and a curve normal to the observed entrance gate.
+    # Entry speeds below are tuned for this curve; track/exit speeds and the
+    # braking envelope are unchanged.
+    fast_outside_entry: true
+    # Legacy entry offset; OutsideEntry uses its bounded rightward approach.
     entry_shift_offset_m: -0.5
     # Allow LiDAR gap steering slightly earlier as the open pole approaches.
     entry_near_height_ratio: 0.40
@@ -220,9 +228,11 @@ lane_node:
     # the mouth (030204, team report): 8 m/s turns tighter and enters centred (224307).
     # 2026-12-05 team request: enter with as little braking as possible. 12 m/s entered cleanly
     # before (224529); the LiDAR-checked steering below now guards the cones. Brake late and hard.
-    # fast: 10 m/s (12 m/s hit an entrance cone in 2 of 4 runs, 173644/173800; 10: 0 of 13).
-    entry_speed_mps: 10.0
-    entry_turn_speed_mps: 10.0
+    # Legacy path: 10 m/s (12 hit an entrance cone in 2 of 4 runs).
+    # OutsideEntry curve: entry and turn 14 m/s (50.4 km/h). The acceleration,
+    # braking, track, exit and handoff settings remain unchanged.
+    entry_speed_mps: 14.0
+    entry_turn_speed_mps: 14.0
     entry_approach_decel_mps2: 15.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
     # the entrance (0.7 towards the left cone put the car ~1 m from the left row inside).
@@ -237,5 +247,8 @@ object_detection:
     # Keep this budget after Ultralytics' first-predict thread reset. Process only the
     # newest pending frame; never extend the existing main/perception watchdogs.
     torch_threads: 2
+    # Same FP32 graph, resolution and thresholds. Independent of the YOLO budget.
+    # 8 vs 2: 46.0 vs 71.7 ms offline on the 14-CPU development machine.
+    onnx_threads: 8
     imgsz: 640
     max_frame_age_sec: 0.4

@@ -1,0 +1,2242 @@
+{
+  "definitions": {
+    "time": "Elapsed WSL monotonic time from first main LANE after the start signal. ROS sensor stamps and official penalty times are retained separately.",
+    "event_pairing": "Official PEDESTRIAN events paired in time order with abrupt reported-speed resets (>8 m/s to <0.1 m/s in <0.1 s). Consistent sensor-minus-official offset supports that pairing; this is not a documented common clock origin.",
+    "ages": "Local TCP arrival/callback/inference/command timings, not absolute Unity exposure latency.",
+    "limits": "No raw camera, raw scan, full detection objects, pedestrian track IDs, committed flags or full fast status were stored. Which exact track or internal branch caused a nonbinding cap cannot be proved from these records."
+  },
+  "runs": [
+    {
+      "name": "vehicle_candidate_01",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 44.70037078857422,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          26.68231964111328,
+          18.018051147460938
+        ],
+        "penalties": []
+      },
+      "trace_manifest": [
+        {
+          "file": "390_default_server_endpoint.jsonl",
+          "bytes": 3300960,
+          "sha256": "73a31e7f9e0d5f763c668006fb5949cf351b097373b62af3ea6adc8a93431495"
+        },
+        {
+          "file": "410_pipeline_raw_probe.py.jsonl",
+          "bytes": 1129559,
+          "sha256": "5650af75a2204d86bee6c09c7f7dc7c39cc3ecbf949d17e5b3674f154c5ed3cd"
+        },
+        {
+          "file": "450_fast_main.jsonl",
+          "bytes": 6364058,
+          "sha256": "1b79237cbb0156ed22125bad80b89cf3308bda6192caf6c6eca75cfbc90bb811"
+        },
+        {
+          "file": "451_fast_detection.jsonl",
+          "bytes": 1854162,
+          "sha256": "d59e3e2987ac0a6454aac255243aec2c2281c603ebca956e47fbee23ae1819c2"
+        },
+        {
+          "file": "452_perception_judge.jsonl",
+          "bytes": 1086209,
+          "sha256": "6e86cd9844e5a5b39d71dc6facde28bfdf76ec610ad6e83516115176489800a4"
+        },
+        {
+          "file": "453_fast_lane.jsonl",
+          "bytes": 9281766,
+          "sha256": "c91102db257152c1dba6831e27100f4957ad788dc9a15e68b583cfebdff38261"
+        },
+        {
+          "file": "454_cone_observer.jsonl",
+          "bytes": 428377,
+          "sha256": "795a0fefdb6ca443a948f3c783268ad2745b7893344d5ef025410bebb7359f6d"
+        },
+        {
+          "file": "455_road_observer.jsonl",
+          "bytes": 1165931,
+          "sha256": "2da76728533ab8757946dfef467f8e05481ede596f968528c596673763c8c396"
+        }
+      ],
+      "cone_start_s": 37.351323753,
+      "lane_handoff_s": 40.450561408,
+      "pedestrian_penalties": 0,
+      "whole_race_dnn_ms": {
+        "n": 1301,
+        "min": 38.441657,
+        "median": 51.402834,
+        "p95": 64.766349,
+        "max": 149.205821
+      }
+    },
+    {
+      "name": "best04_repeat_01",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.033538818359375,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.179868698120117,
+          17.853668212890625
+        ],
+        "penalties": []
+      },
+      "trace_manifest": [
+        {
+          "file": "419_default_server_endpoint.jsonl",
+          "bytes": 2477392,
+          "sha256": "a51c44b8f7c87fa99d5ecea7709c931926ee8c675f2997d11c8a2e4fa189d64a"
+        },
+        {
+          "file": "436_pipeline_raw_probe.py.jsonl",
+          "bytes": 829000,
+          "sha256": "e18c46b80b4acaef3f75b8202d8172a96a25321097d15b9ea62944cb5838a5c1"
+        },
+        {
+          "file": "479_fast_main.jsonl",
+          "bytes": 5056235,
+          "sha256": "6e61257311b977030fdc387f8762433444069fffdb91c642d697acb847b5792e"
+        },
+        {
+          "file": "480_fast_detection.jsonl",
+          "bytes": 1382176,
+          "sha256": "addb05c7965bbce65237e0550fc4cdbaa6bb45663a1af41485861602c8c5a0e7"
+        },
+        {
+          "file": "481_perception_judge.jsonl",
+          "bytes": 811101,
+          "sha256": "d8e58e20debdd544af68ad7a96d7bac46e5b6509caa47df93b582663884b10c2"
+        },
+        {
+          "file": "482_fast_lane.jsonl",
+          "bytes": 6603493,
+          "sha256": "f541691fe4669225c7195569193ac6565eeb92d635be76d19ec6ddd8308194c7"
+        },
+        {
+          "file": "483_cone_observer.jsonl",
+          "bytes": 320106,
+          "sha256": "88e2b02a0def8e24c7b1204d0b304ef6794ac1db36a9f9c4f730d417834a64a8"
+        },
+        {
+          "file": "484_road_observer.jsonl",
+          "bytes": 1001364,
+          "sha256": "a1bd408055eb9af053dc8cc1d979007eda1fc76b2427c0618677acd5695d0eb8"
+        }
+      ],
+      "cone_start_s": 39.75282292,
+      "lane_handoff_s": 42.95095988,
+      "pedestrian_penalties": 0,
+      "whole_race_dnn_ms": {
+        "n": 973,
+        "min": 38.672442,
+        "median": 53.188461,
+        "p95": 67.944813,
+        "max": 127.003437
+      }
+    },
+    {
+      "name": "best04_repeat_02",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 46.695289611816406,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.740198135375977,
+          18.955093383789062
+        ],
+        "penalties": []
+      },
+      "trace_manifest": [
+        {
+          "file": "431_default_server_endpoint.jsonl",
+          "bytes": 2561443,
+          "sha256": "04d86c17d441f1b5ab950c238188acf1344e08647fc4a1cb765861dc982e2e71"
+        },
+        {
+          "file": "448_pipeline_raw_probe.py.jsonl",
+          "bytes": 860727,
+          "sha256": "d7adfa156cb582f9f5b1b3f1fea62b0b624258a59767f6971f10380bf4c5b30c"
+        },
+        {
+          "file": "488_fast_main.jsonl",
+          "bytes": 4983049,
+          "sha256": "2d5afae740f81db0f5b7f91835aea182aecb21d7e932dbdd89120e7aa7543447"
+        },
+        {
+          "file": "489_fast_detection.jsonl",
+          "bytes": 1424287,
+          "sha256": "e0468f23720428d864bf6aa216615193fbdd5908b346a18ca479068a18b93ea0"
+        },
+        {
+          "file": "490_perception_judge.jsonl",
+          "bytes": 837060,
+          "sha256": "875f70ec2a6937431f38f4383ee8798834c4b51e3dff865d915612444c4cee59"
+        },
+        {
+          "file": "491_fast_lane.jsonl",
+          "bytes": 6673292,
+          "sha256": "a3ee3a98dfd8e2f51d29f0d429baed1a447e113e3bae28e7f6ecd693c6bef2c8"
+        },
+        {
+          "file": "492_cone_observer.jsonl",
+          "bytes": 330155,
+          "sha256": "6455c74ee1198bd8bb3ea2eca66e22aec3500d2bf15d282b01c2a425d9abe3d6"
+        },
+        {
+          "file": "495_road_observer.jsonl",
+          "bytes": 925222,
+          "sha256": "d64407a4cbc22d4844c9ace27d84df664de253c643e8998e83cb6746e8a1c532"
+        }
+      ],
+      "cone_start_s": 40.849942778,
+      "lane_handoff_s": 44.002626129,
+      "pedestrian_penalties": 0,
+      "whole_race_dnn_ms": {
+        "n": 1004,
+        "min": 40.201427,
+        "median": 52.611435,
+        "p95": 66.302631,
+        "max": 106.851935
+      }
+    },
+    {
+      "name": "best04_repeat_03",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 85.54664611816406,
+        "penaltySeconds": 30.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 2,
+        "lapSeconds": [
+          29.996002197265625,
+          55.5506477355957
+        ],
+        "penalties": [
+          {
+            "timeSeconds": 44.27998352050781,
+            "seconds": 15.0,
+            "reason": "PEDESTRIAN +15s"
+          },
+          {
+            "timeSeconds": 56.919979095458984,
+            "seconds": 15.0,
+            "reason": "PEDESTRIAN +15s"
+          }
+        ]
+      },
+      "trace_manifest": [
+        {
+          "file": "428_default_server_endpoint.jsonl",
+          "bytes": 2984121,
+          "sha256": "87d69c227217b25e7c0e73fdad87aee221fc4fba5a223ad184c09c6c44830dfc"
+        },
+        {
+          "file": "445_pipeline_raw_probe.py.jsonl",
+          "bytes": 1001695,
+          "sha256": "20c7d8999edd5beca7e12e9a6aa50a98ea5ca5992d62459c61afd6e4d924949c"
+        },
+        {
+          "file": "488_fast_main.jsonl",
+          "bytes": 5806573,
+          "sha256": "0b46264139692f937832889c503f5fe974d39f68dd4da01a2b9e564472fb00e1"
+        },
+        {
+          "file": "489_fast_detection.jsonl",
+          "bytes": 1656868,
+          "sha256": "b8b6833d48530980cb474503c4844a85ca76687bfd05738b54174d5872e795c9"
+        },
+        {
+          "file": "490_perception_judge.jsonl",
+          "bytes": 969261,
+          "sha256": "4ee28de9a3f52a26d25af4f89e2b10f85ec8f5b62150d66806f9166a39c3fdbe"
+        },
+        {
+          "file": "491_fast_lane.jsonl",
+          "bytes": 8035445,
+          "sha256": "d09d265c05592528a9aeee9d02fd2242dd7771ef5505303cb5cdfa97f941a767"
+        },
+        {
+          "file": "492_cone_observer.jsonl",
+          "bytes": 384893,
+          "sha256": "0cdbcf796d0daa237bfa335ec2ec61bb202ffbd69654bb238556574013f78f1b"
+        },
+        {
+          "file": "493_road_observer.jsonl",
+          "bytes": 1075735,
+          "sha256": "c7bc702ae6c721094a9a8418be16d70c6f0ee6dba8f526d001f9f8a1ab9f0cd5"
+        }
+      ],
+      "cone_start_s": 46.749742515,
+      "lane_handoff_s": 50.200711033,
+      "incidents": [
+        {
+          "number": 1,
+          "official_penalty": {
+            "timeSeconds": 44.27998352050781,
+            "seconds": 15.0,
+            "reason": "PEDESTRIAN +15s"
+          },
+          "abrupt_reset_elapsed_s": 40.599871819,
+          "reset_sensor_stamp_s": 48.286563006,
+          "sensor_minus_official_s": 4.006579485492189,
+          "location": "open-barrier APPROACH before cone entry",
+          "reported_speed_before_reset_mps": 15.400007247924805,
+          "reported_speed_after_reset_mps": 0.0,
+          "first_zero_command_before_reset_s": 0.500889597,
+          "last_full_speed_command_before_reset_s": 0.549822395,
+          "command_max_gap_ms": 52.746731,
+          "detection_receipt_gap_ms": {
+            "n": 33,
+            "min": 45.048415,
+            "median": 54.338586,
+            "p95": 71.557841,
+            "max": 110.924484
+          },
+          "inference_ms": {
+            "n": 34,
+            "min": 45.026908,
+            "median": 52.657754999999995,
+            "p95": 71.036416,
+            "max": 87.534926
+          },
+          "detector_expired_counter": 0,
+          "status_reasons": {
+            "lane_selected": 30,
+            "ped:crossing z=11.3 x=+3.4 vx=-3.3 clear=1.29": 1,
+            "ped:crossing z=10.5 x=+3.2 vx=-3.6 clear=1.23": 1,
+            "ped:crossing z=8.9 x=+2.7 vx=-5.1 clear=0.86": 1,
+            "ped:crossing z=8.2 x=+2.5 vx=-5.2 clear=0.81": 1,
+            "ped:crossing z=6.9 x=+2.1 vx=-5.6 clear=0.67": 1,
+            "ped:crossing z=6.6 x=+2.0 vx=-5.8 clear=0.63": 1,
+            "ped:crossing z=5.9 x=+1.8 vx=-5.7 clear=0.61": 1,
+            "ped:crossing z=4.2 x=+1.2 vx=-5.6 clear=0.53": 2,
+            "ped:crossing z=3.0 x=+0.9 vx=-5.4 clear=0.48": 1,
+            "ped:crossing z=2.5 x=+0.7 vx=-5.4 clear=0.44": 1
+          },
+          "samples": [
+            {
+              "relative_to_reset_s": -2.0,
+              "elapsed_s": 38.599871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 6.229546815057406,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 36.086986,
+              "camera_tcp_to_command_ms": 145.85845
+            },
+            {
+              "relative_to_reset_s": -1.9000000000000001,
+              "elapsed_s": 38.699871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -0.2828328982575723,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 70.115158,
+              "camera_tcp_to_command_ms": 133.743612
+            },
+            {
+              "relative_to_reset_s": -1.8,
+              "elapsed_s": 38.799871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 1.065712310287333,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 10.628726,
+              "camera_tcp_to_command_ms": 101.693826
+            },
+            {
+              "relative_to_reset_s": -1.7000000000000002,
+              "elapsed_s": 38.899871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 14.46455219497049,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 42.510533,
+              "camera_tcp_to_command_ms": 129.61974
+            },
+            {
+              "relative_to_reset_s": -1.6,
+              "elapsed_s": 38.999871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 15.627768000946881,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 29.150894,
+              "camera_tcp_to_command_ms": 115.644352
+            },
+            {
+              "relative_to_reset_s": -1.5,
+              "elapsed_s": 39.099871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 18.262792924260843,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 25.194752,
+              "camera_tcp_to_command_ms": 106.216732
+            },
+            {
+              "relative_to_reset_s": -1.4000000000000001,
+              "elapsed_s": 39.199871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 13.77230615224655,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 68.998731,
+              "camera_tcp_to_command_ms": 154.151337
+            },
+            {
+              "relative_to_reset_s": -1.3,
+              "elapsed_s": 39.299871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -11.487542276516896,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 24.909865,
+              "camera_tcp_to_command_ms": 94.599302
+            },
+            {
+              "relative_to_reset_s": -1.2000000000000002,
+              "elapsed_s": 39.399871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -15.893539492113383,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 16.421658,
+              "camera_tcp_to_command_ms": 100.61596
+            },
+            {
+              "relative_to_reset_s": -1.1,
+              "elapsed_s": 39.499871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -15.940254687261312,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 68.708015,
+              "camera_tcp_to_command_ms": 152.902317
+            },
+            {
+              "relative_to_reset_s": -1.0,
+              "elapsed_s": 39.599871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -13.992933654014161,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 45.246375,
+              "camera_tcp_to_command_ms": 103.248526
+            },
+            {
+              "relative_to_reset_s": -0.9,
+              "elapsed_s": 39.699871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -5.003554662765543,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 5.160377,
+              "camera_tcp_to_command_ms": 86.855335
+            },
+            {
+              "relative_to_reset_s": -0.8,
+              "elapsed_s": 39.799871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -0.8144395861774401,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 1.523408,
+              "camera_tcp_to_command_ms": 73.376054
+            },
+            {
+              "relative_to_reset_s": -0.7000000000000001,
+              "elapsed_s": 39.899871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 0.5709759613295643,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 1.935626,
+              "camera_tcp_to_command_ms": 99.119901
+            },
+            {
+              "relative_to_reset_s": -0.6000000000000001,
+              "elapsed_s": 39.999871819,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -0.01786327218954975,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 2.44495,
+              "camera_tcp_to_command_ms": 56.611831
+            },
+            {
+              "relative_to_reset_s": -0.5,
+              "elapsed_s": 40.099871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=11.3 x=+3.4 vx=-3.3 clear=1.29",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 31.751611,
+              "camera_tcp_to_command_ms": 109.010416
+            },
+            {
+              "relative_to_reset_s": -0.4,
+              "elapsed_s": 40.199871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=8.9 x=+2.7 vx=-5.1 clear=0.86",
+              "reported_speed_mps": 21.400001525878906,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 18.254557,
+              "camera_tcp_to_command_ms": 104.582815
+            },
+            {
+              "relative_to_reset_s": -0.30000000000000004,
+              "elapsed_s": 40.299871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=8.2 x=+2.5 vx=-5.2 clear=0.81",
+              "reported_speed_mps": 20.200002670288086,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 16.302145,
+              "camera_tcp_to_command_ms": 129.432525
+            },
+            {
+              "relative_to_reset_s": -0.2,
+              "elapsed_s": 40.399871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=6.6 x=+2.0 vx=-5.8 clear=0.63",
+              "reported_speed_mps": 18.20000457763672,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 8.304196,
+              "camera_tcp_to_command_ms": 111.239565
+            },
+            {
+              "relative_to_reset_s": -0.1,
+              "elapsed_s": 40.499871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=4.2 x=+1.2 vx=-5.6 clear=0.53",
+              "reported_speed_mps": 16.20000648498535,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 12.169346,
+              "camera_tcp_to_command_ms": 66.820695
+            },
+            {
+              "relative_to_reset_s": 0.0,
+              "elapsed_s": 40.599871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=2.5 x=+0.7 vx=-5.4 clear=0.44",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 42.697284,
+              "camera_tcp_to_command_ms": 111.246435
+            },
+            {
+              "relative_to_reset_s": 0.1,
+              "elapsed_s": 40.699871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=2.5 x=+0.3 vx=-5.3 clear=0.37",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 32.532523,
+              "camera_tcp_to_command_ms": 129.312728
+            },
+            {
+              "relative_to_reset_s": 0.2,
+              "elapsed_s": 40.799871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=2.5 x=-0.4 vx=-5.3 clear=0.25",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 23.409477,
+              "camera_tcp_to_command_ms": 93.344289
+            },
+            {
+              "relative_to_reset_s": 0.30000000000000004,
+              "elapsed_s": 40.899871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=2.5 x=-0.7 vx=-5.3 clear=0.18",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 31.248098,
+              "camera_tcp_to_command_ms": 112.255914
+            },
+            {
+              "relative_to_reset_s": 0.4,
+              "elapsed_s": 40.999871819,
+              "mode": "LANE",
+              "reason": "ped:crossing z=2.5 x=-0.9 vx=-5.3 clear=0.15",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 31.442874,
+              "camera_tcp_to_command_ms": 136.524715
+            },
+            {
+              "relative_to_reset_s": 0.5,
+              "elapsed_s": 41.099871819,
+              "mode": "LANE",
+              "reason": "ped:in_path z=2.7 x=+0.1",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "APPROACH",
+              "detection_receipt_age_ms": 25.078943,
+              "camera_tcp_to_command_ms": 96.045944
+            }
+          ],
+          "logs": [
+            {
+              "t": 407268532796,
+              "elapsed_s": 40.099361679,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=11.3 x=+3.4 vx=-3.3 clear=1.29",
+              "clock_match_ms": 1.39155
+            },
+            {
+              "t": 407318624407,
+              "elapsed_s": 40.14945329,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=10.5 x=+3.2 vx=-3.6 clear=1.23",
+              "clock_match_ms": 1.02066
+            },
+            {
+              "t": 407368850779,
+              "elapsed_s": 40.199679662,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=8.9 x=+2.7 vx=-5.1 clear=0.86",
+              "clock_match_ms": 1.318728
+            },
+            {
+              "t": 407418848089,
+              "elapsed_s": 40.249676972,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=8.2 x=+2.5 vx=-5.2 clear=0.81",
+              "clock_match_ms": 0.929435
+            },
+            {
+              "t": 407428347959,
+              "elapsed_s": 40.259176842,
+              "node": "lane_node",
+              "text": "fast person release unclassified_obstacle limit=0.0",
+              "clock_match_ms": 0.372161
+            },
+            {
+              "t": 407470210012,
+              "elapsed_s": 40.301038895,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=6.9 x=+2.1 vx=-5.6 clear=0.67",
+              "clock_match_ms": 1.781278
+            },
+            {
+              "t": 407518913406,
+              "elapsed_s": 40.349742289,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=6.6 x=+2.0 vx=-5.8 clear=0.63",
+              "clock_match_ms": 0.885907
+            },
+            {
+              "t": 407569385538,
+              "elapsed_s": 40.400214421,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=5.9 x=+1.8 vx=-5.7 clear=0.61",
+              "clock_match_ms": 1.673298
+            },
+            {
+              "t": 407618293816,
+              "elapsed_s": 40.449122699,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=4.2 x=+1.2 vx=-5.6 clear=0.53",
+              "clock_match_ms": 0.825947
+            },
+            {
+              "t": 407718974049,
+              "elapsed_s": 40.549802932,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=3.0 x=+0.9 vx=-5.4 clear=0.48",
+              "clock_match_ms": 1.021684
+            },
+            {
+              "t": 407749161695,
+              "elapsed_s": 40.579990578,
+              "node": "lane_node",
+              "text": "fast person release unclassified_obstacle limit=0.0",
+              "clock_match_ms": 0.333562
+            },
+            {
+              "t": 407769042936,
+              "elapsed_s": 40.599871819,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=+0.7 vx=-5.4 clear=0.44",
+              "clock_match_ms": 0.93178
+            },
+            {
+              "t": 407819179696,
+              "elapsed_s": 40.650008579,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=+0.5 vx=-5.3 clear=0.42",
+              "clock_match_ms": 2.107905
+            },
+            {
+              "t": 407868996593,
+              "elapsed_s": 40.699825476,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=+0.3 vx=-5.3 clear=0.37",
+              "clock_match_ms": 2.471424
+            },
+            {
+              "t": 407919532524,
+              "elapsed_s": 40.750361407,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=-0.0 vx=-5.3 clear=0.31",
+              "clock_match_ms": 3.133363
+            },
+            {
+              "t": 407968550566,
+              "elapsed_s": 40.799379449,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=-0.4 vx=-5.3 clear=0.25",
+              "clock_match_ms": 0.991012
+            },
+            {
+              "t": 408019296785,
+              "elapsed_s": 40.850125668,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=-0.6 vx=-5.3 clear=0.21",
+              "clock_match_ms": 1.559294
+            },
+            {
+              "t": 408063030638,
+              "elapsed_s": 40.893859521,
+              "node": "lane_node",
+              "text": "fast person release unclassified_obstacle limit=0.0",
+              "clock_match_ms": 0.333985
+            },
+            {
+              "t": 408068647867,
+              "elapsed_s": 40.89947675,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=-0.7 vx=-5.3 clear=0.18",
+              "clock_match_ms": 1.248072
+            },
+            {
+              "t": 408119568469,
+              "elapsed_s": 40.950397352,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=2.5 x=-0.9 vx=-5.3 clear=0.15",
+              "clock_match_ms": 2.089737
+            }
+          ],
+          "first_zero_reported_speed_mps": 22.200000762939453,
+          "first_zero_same_control_cycle_as_reset": false,
+          "stopping_distance_before_reset_using_existing_config_m": 10.985342224122846,
+          "first_binding_pedestrian_command": {
+            "elapsed_s": 40.098982222,
+            "before_reset_s": 0.500889597,
+            "target_mps": 0.0,
+            "reported_speed_mps": 22.200000762939453,
+            "reason": "ped:crossing z=11.3 x=+3.4 vx=-3.3 clear=1.29",
+            "stopping_distance_using_existing_config_m": 20.8680012817383,
+            "next_increase_after_s": 2.701461749,
+            "next_increase_target_mps": 1.2533763100000783
+          }
+        },
+        {
+          "number": 2,
+          "official_penalty": {
+            "timeSeconds": 56.919979095458984,
+            "seconds": 15.0,
+            "reason": "PEDESTRIAN +15s"
+          },
+          "abrupt_reset_elapsed_s": 53.799430785,
+          "reset_sensor_stamp_s": 60.918038406,
+          "sensor_minus_official_s": 3.9980593105410165,
+          "location": "after cone-to-lane handoff",
+          "reported_speed_before_reset_mps": 22.200000762939453,
+          "reported_speed_after_reset_mps": 0.0,
+          "first_zero_command_before_reset_s": 0.000288921,
+          "last_full_speed_command_before_reset_s": 0.05016759,
+          "command_max_gap_ms": 52.209352,
+          "detection_receipt_gap_ms": {
+            "n": 36,
+            "min": 43.702165,
+            "median": 51.1187855,
+            "p95": 65.648392,
+            "max": 79.440695
+          },
+          "inference_ms": {
+            "n": 37,
+            "min": 44.466193,
+            "median": 50.101609,
+            "p95": 60.546809,
+            "max": 76.213916
+          },
+          "detector_expired_counter": 0,
+          "status_reasons": {
+            "lane_selected": 39,
+            "ped:crossing z=19.8 x=+7.7 vx=-6.8 clear=1.39": 1,
+            "ped:crossing z=4.7 x=+1.3 vx=-6.3 clear=0.47": 1
+          },
+          "samples": [
+            {
+              "relative_to_reset_s": -2.0,
+              "elapsed_s": 51.799430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 15.83967113494873,
+              "target_mps": 16.491551044999767,
+              "steering": 6.856830599918448,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 8.010999,
+              "camera_tcp_to_command_ms": 84.955391
+            },
+            {
+              "relative_to_reset_s": -1.9000000000000001,
+              "elapsed_s": 51.899430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 16.591550827026367,
+              "target_mps": 17.240629679999927,
+              "steering": 3.8623885978076,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 46.928486,
+              "camera_tcp_to_command_ms": 146.91536
+            },
+            {
+              "relative_to_reset_s": -1.8,
+              "elapsed_s": 51.999430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 17.191553115844727,
+              "target_mps": 17.740909334999856,
+              "steering": 2.0367907675839865,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 2.066467,
+              "camera_tcp_to_command_ms": 85.281654
+            },
+            {
+              "relative_to_reset_s": -1.7000000000000002,
+              "elapsed_s": 52.099430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 17.191553115844727,
+              "target_mps": 17.99857271000002,
+              "steering": 1.6969640441418492,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 53.73057,
+              "camera_tcp_to_command_ms": 136.945757
+            },
+            {
+              "relative_to_reset_s": -1.6,
+              "elapsed_s": 52.199430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 17.99155616760254,
+              "target_mps": 18.74102360499984,
+              "steering": 0.020940985330016315,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 41.832186,
+              "camera_tcp_to_command_ms": 117.135554
+            },
+            {
+              "relative_to_reset_s": -1.5,
+              "elapsed_s": 52.299430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 18.191556930541992,
+              "target_mps": 18.99180017499981,
+              "steering": -0.1827346335203,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 31.222193,
+              "camera_tcp_to_command_ms": 102.047908
+            },
+            {
+              "relative_to_reset_s": -1.4000000000000001,
+              "elapsed_s": 52.399430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 19.191560745239258,
+              "target_mps": 19.740508874999932,
+              "steering": -0.02648163749187366,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 4.481299,
+              "camera_tcp_to_command_ms": 78.626001
+            },
+            {
+              "relative_to_reset_s": -1.3,
+              "elapsed_s": 52.499430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 19.69156265258789,
+              "target_mps": 20.239920054999857,
+              "steering": -0.01035505246693788,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 56.138955,
+              "camera_tcp_to_command_ms": 118.054685
+            },
+            {
+              "relative_to_reset_s": -1.2000000000000002,
+              "elapsed_s": 52.599430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 19.69156265258789,
+              "target_mps": 20.49156383499985,
+              "steering": -0.10023537879588688,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 40.835841,
+              "camera_tcp_to_command_ms": 101.791546
+            },
+            {
+              "relative_to_reset_s": -1.1,
+              "elapsed_s": 52.699430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 20.491565704345703,
+              "target_mps": 21.240698779999946,
+              "steering": -0.002581338204795114,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 42.796793,
+              "camera_tcp_to_command_ms": 118.001774
+            },
+            {
+              "relative_to_reset_s": -1.0,
+              "elapsed_s": 52.799430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 20.691566467285156,
+              "target_mps": 21.49036109000002,
+              "steering": -0.07417994001739271,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 45.232883,
+              "camera_tcp_to_command_ms": 101.402631
+            },
+            {
+              "relative_to_reset_s": -0.9,
+              "elapsed_s": 52.899430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 21.19156837463379,
+              "target_mps": 21.441430754633757,
+              "steering": -0.18209340492154158,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 38.442462,
+              "camera_tcp_to_command_ms": 101.469654
+            },
+            {
+              "relative_to_reset_s": -0.8,
+              "elapsed_s": 52.999430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 20.191570281982422,
+              "target_mps": 21.941384794633905,
+              "steering": -0.2016468928727564,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 37.496169,
+              "camera_tcp_to_command_ms": 97.068048
+            },
+            {
+              "relative_to_reset_s": -0.7000000000000001,
+              "elapsed_s": 53.099430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 20.691572189331055,
+              "target_mps": 22.2,
+              "steering": 0.0008019330527253002,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 35.318522,
+              "camera_tcp_to_command_ms": 101.476786
+            },
+            {
+              "relative_to_reset_s": -0.6000000000000001,
+              "elapsed_s": 53.199430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 21.191574096679688,
+              "target_mps": 22.2,
+              "steering": -0.1640422960518905,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 31.802358,
+              "camera_tcp_to_command_ms": 100.422201
+            },
+            {
+              "relative_to_reset_s": -0.5,
+              "elapsed_s": 53.299430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 21.69157600402832,
+              "target_mps": 22.2,
+              "steering": 0.0028165469887046282,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 37.307592,
+              "camera_tcp_to_command_ms": 90.813249
+            },
+            {
+              "relative_to_reset_s": -0.4,
+              "elapsed_s": 53.399430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -0.05967278256687132,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 23.097207,
+              "camera_tcp_to_command_ms": 84.954103
+            },
+            {
+              "relative_to_reset_s": -0.30000000000000004,
+              "elapsed_s": 53.499430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -0.012778594556239892,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 16.239102,
+              "camera_tcp_to_command_ms": 100.792958
+            },
+            {
+              "relative_to_reset_s": -0.2,
+              "elapsed_s": 53.599430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": 0.01004550896839032,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 12.413849,
+              "camera_tcp_to_command_ms": 96.605117
+            },
+            {
+              "relative_to_reset_s": -0.1,
+              "elapsed_s": 53.699430785,
+              "mode": "LANE",
+              "reason": "lane_selected",
+              "reported_speed_mps": 22.200000762939453,
+              "target_mps": 22.2,
+              "steering": -0.007470911088280673,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 63.461841,
+              "camera_tcp_to_command_ms": 117.25235
+            },
+            {
+              "relative_to_reset_s": 0.0,
+              "elapsed_s": 53.799430785,
+              "mode": "LANE",
+              "reason": "ped:crossing z=4.7 x=+1.3 vx=-6.3 clear=0.47",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 19.892373,
+              "camera_tcp_to_command_ms": 84.566027
+            },
+            {
+              "relative_to_reset_s": 0.1,
+              "elapsed_s": 53.899430785,
+              "mode": "LANE",
+              "reason": "ped:crossing z=4.7 x=+1.1 vx=-6.3 clear=0.44",
+              "reported_speed_mps": 0.09999996423721313,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 4.795672,
+              "camera_tcp_to_command_ms": 73.991528
+            },
+            {
+              "relative_to_reset_s": 0.2,
+              "elapsed_s": 53.999430785,
+              "mode": "LANE",
+              "reason": "ped:in_path z=2.7 x=+1.0",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 1.177849,
+              "camera_tcp_to_command_ms": 73.788635
+            },
+            {
+              "relative_to_reset_s": 0.30000000000000004,
+              "elapsed_s": 54.099430785,
+              "mode": "LANE",
+              "reason": "ped:in_path z=2.7 x=+1.0",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 12.04778,
+              "camera_tcp_to_command_ms": 68.341741
+            },
+            {
+              "relative_to_reset_s": 0.4,
+              "elapsed_s": 54.199430785,
+              "mode": "LANE",
+              "reason": "ped:in_path z=2.7 x=+1.0",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 9.176974,
+              "camera_tcp_to_command_ms": 101.593845
+            },
+            {
+              "relative_to_reset_s": 0.5,
+              "elapsed_s": 54.299430785,
+              "mode": "LANE",
+              "reason": "ped:in_path z=2.7 x=+1.0",
+              "reported_speed_mps": 0.0,
+              "target_mps": 0.0,
+              "steering": 0.0,
+              "entry_phase": "IDLE",
+              "detection_receipt_age_ms": 17.761975,
+              "camera_tcp_to_command_ms": 107.327189
+            }
+          ],
+          "logs": [
+            {
+              "t": 419968835763,
+              "elapsed_s": 52.799664646,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=19.8 x=+7.7 vx=-6.8 clear=1.39",
+              "clock_match_ms": 1.181291
+            },
+            {
+              "t": 420018817644,
+              "elapsed_s": 52.849646527,
+              "node": "hanyang_autonomy",
+              "text": "LANE: lane_selected",
+              "clock_match_ms": 0.958601
+            },
+            {
+              "t": 420968601902,
+              "elapsed_s": 53.799430785,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=4.7 x=+1.3 vx=-6.3 clear=0.47",
+              "clock_match_ms": 1.060927
+            },
+            {
+              "t": 421018873195,
+              "elapsed_s": 53.849702078,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:crossing z=4.7 x=+1.1 vx=-6.3 clear=0.44",
+              "clock_match_ms": 1.098898
+            },
+            {
+              "t": 421047140399,
+              "elapsed_s": 53.877969282,
+              "node": "lane_node",
+              "text": "fast person release unclassified_obstacle limit=0.0",
+              "clock_match_ms": 0.294938
+            },
+            {
+              "t": 421118693040,
+              "elapsed_s": 53.949521923,
+              "node": "hanyang_autonomy",
+              "text": "LANE: ped:in_path z=2.7 x=+1.0",
+              "clock_match_ms": 1.23728
+            }
+          ],
+          "first_zero_reported_speed_mps": 0.0,
+          "first_zero_same_control_cycle_as_reset": true,
+          "stopping_distance_before_reset_using_existing_config_m": 20.8680012817383,
+          "first_binding_pedestrian_command": {
+            "elapsed_s": 52.799289655,
+            "before_reset_s": 1.00014113,
+            "target_mps": 3.000040964271323,
+            "reported_speed_mps": 20.991567611694336,
+            "reason": "ped:crossing z=19.8 x=+7.7 vx=-6.8 clear=1.39",
+            "stopping_distance_using_existing_config_m": 18.886510548883354,
+            "next_increase_after_s": 0.049811326,
+            "next_increase_target_mps": 21.441430754633757
+          }
+        }
+      ],
+      "all_relevant_logs": [
+        {
+          "t": 349828702554,
+          "elapsed_s": -17.340468563,
+          "node": "hanyang_autonomy",
+          "text": "SAFE_STOP: camera_missing",
+          "clock_match_ms": 1.788006
+        },
+        {
+          "t": 361768981951,
+          "elapsed_s": -5.400189166,
+          "node": "hanyang_autonomy",
+          "text": "SAFE_STOP: perception_missing",
+          "clock_match_ms": 1.131008
+        },
+        {
+          "t": 367169171117,
+          "elapsed_s": 0.0,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 0.886728
+        },
+        {
+          "t": 376221596724,
+          "elapsed_s": 9.052425607,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=25.7 x=+4.8 vx=-5.8 clear=1.11",
+          "clock_match_ms": 6.090795
+        },
+        {
+          "t": 376368760859,
+          "elapsed_s": 9.199589742,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.266957
+        },
+        {
+          "t": 376475992448,
+          "elapsed_s": 9.306821331,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=19.5 x=+3.1 vx=-5.7 clear=0.84",
+          "clock_match_ms": 1.66541
+        },
+        {
+          "t": 376570013678,
+          "elapsed_s": 9.400842561,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.179965
+        },
+        {
+          "t": 376618737968,
+          "elapsed_s": 9.449566851,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=14.2 x=+3.7 vx=-5.7 clear=0.96",
+          "clock_match_ms": 1.160259
+        },
+        {
+          "t": 376681698298,
+          "elapsed_s": 9.512527181,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=11.2",
+          "clock_match_ms": 0.339894
+        },
+        {
+          "t": 376719046098,
+          "elapsed_s": 9.549874981,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=13.5 x=+3.5 vx=-5.8 clear=0.91",
+          "clock_match_ms": 0.977503
+        },
+        {
+          "t": 376768960105,
+          "elapsed_s": 9.599788988,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=12.8 x=+3.3 vx=-5.9 clear=0.84",
+          "clock_match_ms": 1.107507
+        },
+        {
+          "t": 376819344569,
+          "elapsed_s": 9.650173452,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=11.1 x=+2.7 vx=-6.0 clear=0.73",
+          "clock_match_ms": 1.161863
+        },
+        {
+          "t": 376868932786,
+          "elapsed_s": 9.699761669,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=10.5 x=+2.5 vx=-5.8 clear=0.72",
+          "clock_match_ms": 1.230342
+        },
+        {
+          "t": 376918699746,
+          "elapsed_s": 9.749528629,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=9.9 x=+2.3 vx=-5.7 clear=0.70",
+          "clock_match_ms": 1.133483
+        },
+        {
+          "t": 376969522456,
+          "elapsed_s": 9.800351339,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=8.4 x=-0.4 vx=-6.0 clear=0.21",
+          "clock_match_ms": 1.065614
+        },
+        {
+          "t": 377019409317,
+          "elapsed_s": 9.8502382,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=7.9 x=-0.6 vx=-6.0 clear=0.18",
+          "clock_match_ms": 0.945073
+        },
+        {
+          "t": 377057223484,
+          "elapsed_s": 9.888052367,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.263337
+        },
+        {
+          "t": 377068874689,
+          "elapsed_s": 9.899703572,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=7.1 x=-1.0 vx=-6.1 clear=0.11",
+          "clock_match_ms": 0.947188
+        },
+        {
+          "t": 377119568262,
+          "elapsed_s": 9.950397145,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=6.2 x=-1.5 vx=-6.1 clear=0.04",
+          "clock_match_ms": 1.188579
+        },
+        {
+          "t": 377218566278,
+          "elapsed_s": 10.049395161,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=5.9 x=-1.7 vx=-6.2 clear=0.00",
+          "clock_match_ms": 3.174875
+        },
+        {
+          "t": 377269151924,
+          "elapsed_s": 10.099980807,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=5.1 x=+0.1 vx=-5.7 clear=0.31",
+          "clock_match_ms": 0.99561
+        },
+        {
+          "t": 377319655599,
+          "elapsed_s": 10.150484482,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.6 x=-0.3 vx=-5.9 clear=0.23",
+          "clock_match_ms": 0.606909
+        },
+        {
+          "t": 377368832315,
+          "elapsed_s": 10.199661198,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.2 x=-0.8 vx=-6.1 clear=0.15",
+          "clock_match_ms": 0.907572
+        },
+        {
+          "t": 377370681827,
+          "elapsed_s": 10.20151071,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.293479
+        },
+        {
+          "t": 377418774029,
+          "elapsed_s": 10.249602912,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.0 x=-1.0 vx=-6.1 clear=0.12",
+          "clock_match_ms": 0.979825
+        },
+        {
+          "t": 377468928372,
+          "elapsed_s": 10.299757255,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=3.6 x=-1.4 vx=-6.2 clear=0.05",
+          "clock_match_ms": 0.71805
+        },
+        {
+          "t": 377518874144,
+          "elapsed_s": 10.349703027,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=3.4 x=-1.6 vx=-6.3 clear=0.01",
+          "clock_match_ms": 1.017063
+        },
+        {
+          "t": 377569300398,
+          "elapsed_s": 10.400129281,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 0.700489
+        },
+        {
+          "t": 388869979011,
+          "elapsed_s": 21.700807894,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=37.6 x=+7.1 vx=-4.7 clear=1.86",
+          "clock_match_ms": 0.975913
+        },
+        {
+          "t": 388921792071,
+          "elapsed_s": 21.752620954,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=37.1 x=+6.9 vx=-5.1 clear=1.69",
+          "clock_match_ms": 1.541041
+        },
+        {
+          "t": 388969210187,
+          "elapsed_s": 21.80003907,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.418377
+        },
+        {
+          "t": 389069455550,
+          "elapsed_s": 21.900284433,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=34.4 x=+2.6 vx=-5.6 clear=0.76",
+          "clock_match_ms": 1.08456
+        },
+        {
+          "t": 389119771627,
+          "elapsed_s": 21.95060051,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.342474
+        },
+        {
+          "t": 389369168918,
+          "elapsed_s": 22.199997801,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=29.9 x=+4.2 vx=-3.6 clear=1.47",
+          "clock_match_ms": 1.429752
+        },
+        {
+          "t": 389418911920,
+          "elapsed_s": 22.249740803,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=29.2 x=+3.8 vx=-4.7 clear=1.18",
+          "clock_match_ms": 2.35964
+        },
+        {
+          "t": 389519250812,
+          "elapsed_s": 22.350079695,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.966797
+        },
+        {
+          "t": 389651602899,
+          "elapsed_s": 22.482431782,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=18.3",
+          "clock_match_ms": 0.345074
+        },
+        {
+          "t": 389819128759,
+          "elapsed_s": 22.649957642,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=20.8 x=+1.3 vx=-10.9 clear=0.37",
+          "clock_match_ms": 0.627144
+        },
+        {
+          "t": 389868535971,
+          "elapsed_s": 22.699364854,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.109971
+        },
+        {
+          "t": 389919640602,
+          "elapsed_s": 22.750469485,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=17.5 x=+2.5 vx=-6.4 clear=0.65",
+          "clock_match_ms": 1.193023
+        },
+        {
+          "t": 389952955576,
+          "elapsed_s": 22.783784459,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=13.5",
+          "clock_match_ms": 0.388504
+        },
+        {
+          "t": 390018975749,
+          "elapsed_s": 22.849804632,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=16.6 x=+2.3 vx=-5.8 clear=0.70",
+          "clock_match_ms": 1.182224
+        },
+        {
+          "t": 390069618412,
+          "elapsed_s": 22.900447295,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=15.8 x=+2.2 vx=-5.5 clear=0.71",
+          "clock_match_ms": 1.443925
+        },
+        {
+          "t": 390118556271,
+          "elapsed_s": 22.949385154,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=14.5 x=+1.8 vx=-5.3 clear=0.66",
+          "clock_match_ms": 1.012315
+        },
+        {
+          "t": 390168728929,
+          "elapsed_s": 22.999557812,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=13.9 x=+1.7 vx=-5.1 clear=0.66",
+          "clock_match_ms": 0.60634
+        },
+        {
+          "t": 390218568000,
+          "elapsed_s": 23.049396883,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=12.5 x=+1.4 vx=-4.5 clear=0.68",
+          "clock_match_ms": 1.159955
+        },
+        {
+          "t": 390269201899,
+          "elapsed_s": 23.100030782,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=11.4 x=+1.0 vx=-5.0 clear=0.53",
+          "clock_match_ms": 2.344881
+        },
+        {
+          "t": 390277123804,
+          "elapsed_s": 23.107952687,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=8.1",
+          "clock_match_ms": 0.234298
+        },
+        {
+          "t": 390319199607,
+          "elapsed_s": 23.15002849,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=10.8 x=+0.8 vx=-5.1 clear=0.49",
+          "clock_match_ms": 1.429726
+        },
+        {
+          "t": 390368873833,
+          "elapsed_s": 23.199702716,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.195907
+        },
+        {
+          "t": 390606073722,
+          "elapsed_s": 23.436902605,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.301163
+        },
+        {
+          "t": 390669112738,
+          "elapsed_s": 23.499941621,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=6.3 x=-0.6 vx=-4.4 clear=0.25",
+          "clock_match_ms": 1.231729
+        },
+        {
+          "t": 390719127808,
+          "elapsed_s": 23.549956691,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=5.3 x=-0.9 vx=-4.4 clear=0.19",
+          "clock_match_ms": 0.749036
+        },
+        {
+          "t": 390769364098,
+          "elapsed_s": 23.600192981,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.9 x=-1.0 vx=-4.4 clear=0.15",
+          "clock_match_ms": 1.721854
+        },
+        {
+          "t": 390818681470,
+          "elapsed_s": 23.649510353,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.1 x=-1.3 vx=-4.4 clear=0.08",
+          "clock_match_ms": 1.174043
+        },
+        {
+          "t": 390868630142,
+          "elapsed_s": 23.699459025,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=3.5 x=-1.6 vx=-4.4 clear=0.01",
+          "clock_match_ms": 1.373087
+        },
+        {
+          "t": 390971863077,
+          "elapsed_s": 23.80269196,
+          "node": "lane_node",
+          "text": "fast person release unclassified_clearance_wait limit=0.0",
+          "clock_match_ms": 0.298641
+        },
+        {
+          "t": 390970890379,
+          "elapsed_s": 23.801719262,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.752415
+        },
+        {
+          "t": 397018796032,
+          "elapsed_s": 29.849624915,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.273813
+        },
+        {
+          "t": 403715721795,
+          "elapsed_s": 36.546550678,
+          "node": "lane_node",
+          "text": "cone entry IDLE -> APPROACH v=22.2 done=False",
+          "clock_match_ms": 0.292508
+        },
+        {
+          "t": 407268532796,
+          "elapsed_s": 40.099361679,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=11.3 x=+3.4 vx=-3.3 clear=1.29",
+          "clock_match_ms": 1.39155
+        },
+        {
+          "t": 407318624407,
+          "elapsed_s": 40.14945329,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=10.5 x=+3.2 vx=-3.6 clear=1.23",
+          "clock_match_ms": 1.02066
+        },
+        {
+          "t": 407368850779,
+          "elapsed_s": 40.199679662,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=8.9 x=+2.7 vx=-5.1 clear=0.86",
+          "clock_match_ms": 1.318728
+        },
+        {
+          "t": 407418848089,
+          "elapsed_s": 40.249676972,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=8.2 x=+2.5 vx=-5.2 clear=0.81",
+          "clock_match_ms": 0.929435
+        },
+        {
+          "t": 407428347959,
+          "elapsed_s": 40.259176842,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.372161
+        },
+        {
+          "t": 407470210012,
+          "elapsed_s": 40.301038895,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=6.9 x=+2.1 vx=-5.6 clear=0.67",
+          "clock_match_ms": 1.781278
+        },
+        {
+          "t": 407518913406,
+          "elapsed_s": 40.349742289,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=6.6 x=+2.0 vx=-5.8 clear=0.63",
+          "clock_match_ms": 0.885907
+        },
+        {
+          "t": 407569385538,
+          "elapsed_s": 40.400214421,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=5.9 x=+1.8 vx=-5.7 clear=0.61",
+          "clock_match_ms": 1.673298
+        },
+        {
+          "t": 407618293816,
+          "elapsed_s": 40.449122699,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.2 x=+1.2 vx=-5.6 clear=0.53",
+          "clock_match_ms": 0.825947
+        },
+        {
+          "t": 407718974049,
+          "elapsed_s": 40.549802932,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=3.0 x=+0.9 vx=-5.4 clear=0.48",
+          "clock_match_ms": 1.021684
+        },
+        {
+          "t": 407749161695,
+          "elapsed_s": 40.579990578,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.333562
+        },
+        {
+          "t": 407769042936,
+          "elapsed_s": 40.599871819,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=+0.7 vx=-5.4 clear=0.44",
+          "clock_match_ms": 0.93178
+        },
+        {
+          "t": 407819179696,
+          "elapsed_s": 40.650008579,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=+0.5 vx=-5.3 clear=0.42",
+          "clock_match_ms": 2.107905
+        },
+        {
+          "t": 407868996593,
+          "elapsed_s": 40.699825476,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=+0.3 vx=-5.3 clear=0.37",
+          "clock_match_ms": 2.471424
+        },
+        {
+          "t": 407919532524,
+          "elapsed_s": 40.750361407,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=-0.0 vx=-5.3 clear=0.31",
+          "clock_match_ms": 3.133363
+        },
+        {
+          "t": 407968550566,
+          "elapsed_s": 40.799379449,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=-0.4 vx=-5.3 clear=0.25",
+          "clock_match_ms": 0.991012
+        },
+        {
+          "t": 408019296785,
+          "elapsed_s": 40.850125668,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=-0.6 vx=-5.3 clear=0.21",
+          "clock_match_ms": 1.559294
+        },
+        {
+          "t": 408063030638,
+          "elapsed_s": 40.893859521,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.333985
+        },
+        {
+          "t": 408068647867,
+          "elapsed_s": 40.89947675,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=-0.7 vx=-5.3 clear=0.18",
+          "clock_match_ms": 1.248072
+        },
+        {
+          "t": 408119568469,
+          "elapsed_s": 40.950397352,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=-0.9 vx=-5.3 clear=0.15",
+          "clock_match_ms": 2.089737
+        },
+        {
+          "t": 408170716846,
+          "elapsed_s": 41.001545729,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=2.5 x=-1.3 vx=-5.3 clear=0.08",
+          "clock_match_ms": 1.435657
+        },
+        {
+          "t": 408220866751,
+          "elapsed_s": 41.051695634,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.7 x=+0.1",
+          "clock_match_ms": 1.512675
+        },
+        {
+          "t": 408318492643,
+          "elapsed_s": 41.149321526,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.7 x=+0.0",
+          "clock_match_ms": 1.140705
+        },
+        {
+          "t": 408390072305,
+          "elapsed_s": 41.220901188,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.311608
+        },
+        {
+          "t": 408419012472,
+          "elapsed_s": 41.249841355,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.7 x=-0.0",
+          "clock_match_ms": 0.729468
+        },
+        {
+          "t": 408619153643,
+          "elapsed_s": 41.449982526,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.7 x=+0.2",
+          "clock_match_ms": 0.846963
+        },
+        {
+          "t": 408704446751,
+          "elapsed_s": 41.535275634,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.390515
+        },
+        {
+          "t": 408969639715,
+          "elapsed_s": 41.800468598,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.7 x=+0.3",
+          "clock_match_ms": 1.394018
+        },
+        {
+          "t": 409018924536,
+          "elapsed_s": 41.849753419,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.5 x=-0.1",
+          "clock_match_ms": 1.401738
+        },
+        {
+          "t": 409030280807,
+          "elapsed_s": 41.86110969,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.444973
+        },
+        {
+          "t": 409381974184,
+          "elapsed_s": 42.212803067,
+          "node": "lane_node",
+          "text": "fast person release unclassified_clearance_wait limit=0.0",
+          "clock_match_ms": 0.339823
+        },
+        {
+          "t": 409469710661,
+          "elapsed_s": 42.300539544,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.9 x=-1.1",
+          "clock_match_ms": 1.180992
+        },
+        {
+          "t": 409618908348,
+          "elapsed_s": 42.449737231,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.5 x=-1.6",
+          "clock_match_ms": 0.976427
+        },
+        {
+          "t": 409769103897,
+          "elapsed_s": 42.59993278,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 0.998577
+        },
+        {
+          "t": 412109110413,
+          "elapsed_s": 44.939939296,
+          "node": "lane_node",
+          "text": "cone entry APPROACH -> PASS v=10.9 done=False",
+          "clock_match_ms": 0.217007
+        },
+        {
+          "t": 412610367675,
+          "elapsed_s": 45.441196558,
+          "node": "lane_node",
+          "text": "cone entry TURN_IN steer=-23 (minimum-entry-time) v=13.0",
+          "clock_match_ms": 0.848054
+        },
+        {
+          "t": 412610367675,
+          "elapsed_s": 45.441196558,
+          "node": "lane_node",
+          "text": "cone entry PASS -> TURN_IN v=13.0 done=False",
+          "clock_match_ms": 0.154023
+        },
+        {
+          "t": 412925022199,
+          "elapsed_s": 45.755851082,
+          "node": "lane_node",
+          "text": "cone entry TURN_IN steer=-71 (arc+minimum-curvature) v=14.0",
+          "clock_match_ms": 0.296881
+        },
+        {
+          "t": 413240758317,
+          "elapsed_s": 46.0715872,
+          "node": "lane_node",
+          "text": "cone entry TURN_IN steer=-88 (arc+minimum-curvature) v=14.0",
+          "clock_match_ms": 2.59457
+        },
+        {
+          "t": 413547274685,
+          "elapsed_s": 46.378103568,
+          "node": "lane_node",
+          "text": "cone entry TURN_IN steer=-70 (outside-in-out fallback +lidar -84->-70 clr=0.86) v=14.0",
+          "clock_match_ms": 0.750053
+        },
+        {
+          "t": 413892021532,
+          "elapsed_s": 46.722850415,
+          "node": "lane_node",
+          "text": "cone entry TURN_IN steer=+7 (cones both sides) v=14.0",
+          "clock_match_ms": 0.54952
+        },
+        {
+          "t": 414069478022,
+          "elapsed_s": 46.900306905,
+          "node": "lane_node",
+          "text": "cone entry TURN_IN -> IDLE v=14.4 done=True",
+          "clock_match_ms": 0.246987
+        },
+        {
+          "t": 417369882150,
+          "elapsed_s": 50.200711033,
+          "node": "hanyang_autonomy",
+          "text": "cone exit: centre line found in MERGE, lane driving",
+          "clock_match_ms": 0.63926
+        },
+        {
+          "t": 417369882150,
+          "elapsed_s": 50.200711033,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 0.724133
+        },
+        {
+          "t": 419968835763,
+          "elapsed_s": 52.799664646,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=19.8 x=+7.7 vx=-6.8 clear=1.39",
+          "clock_match_ms": 1.181291
+        },
+        {
+          "t": 420018817644,
+          "elapsed_s": 52.849646527,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 0.958601
+        },
+        {
+          "t": 420968601902,
+          "elapsed_s": 53.799430785,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.7 x=+1.3 vx=-6.3 clear=0.47",
+          "clock_match_ms": 1.060927
+        },
+        {
+          "t": 421018873195,
+          "elapsed_s": 53.849702078,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:crossing z=4.7 x=+1.1 vx=-6.3 clear=0.44",
+          "clock_match_ms": 1.098898
+        },
+        {
+          "t": 421047140399,
+          "elapsed_s": 53.877969282,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.294938
+        },
+        {
+          "t": 421118693040,
+          "elapsed_s": 53.949521923,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.7 x=+1.0",
+          "clock_match_ms": 1.23728
+        },
+        {
+          "t": 421437267364,
+          "elapsed_s": 54.268096247,
+          "node": "lane_node",
+          "text": "fast person release unclassified_obstacle limit=0.0",
+          "clock_match_ms": 0.342127
+        },
+        {
+          "t": 421520711242,
+          "elapsed_s": 54.351540125,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.9 x=-1.0",
+          "clock_match_ms": 3.482188
+        },
+        {
+          "t": 421743086525,
+          "elapsed_s": 54.573915408,
+          "node": "lane_node",
+          "text": "fast person release unclassified_clearance_wait limit=0.0",
+          "clock_match_ms": 0.286832
+        },
+        {
+          "t": 421869389659,
+          "elapsed_s": 54.700218542,
+          "node": "hanyang_autonomy",
+          "text": "LANE: ped:in_path z=2.5 x=-1.3",
+          "clock_match_ms": 0.838797
+        },
+        {
+          "t": 421969453248,
+          "elapsed_s": 54.800282131,
+          "node": "hanyang_autonomy",
+          "text": "LANE: lane_selected",
+          "clock_match_ms": 1.766525
+        },
+        {
+          "t": 426724927532,
+          "elapsed_s": 59.555756415,
+          "node": "hanyang_autonomy",
+          "text": "SAFE_STOP: camera_timeout",
+          "clock_match_ms": 1.208977
+        }
+      ],
+      "clock_notes": {
+        "first_lane_wall_ns": 1796998458434528809,
+        "first_lane_monotonic_ns": 367169171117,
+        "sensor_minus_official_offsets_s": [
+          4.006579485492189,
+          3.9980593105410165
+        ]
+      }
+    },
+    {
+      "name": "best04_repeat_04",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.83842468261719,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          26.87088394165039,
+          18.967540740966797
+        ],
+        "penalties": []
+      },
+      "trace_manifest": [
+        {
+          "file": "426_default_server_endpoint.jsonl",
+          "bytes": 2503801,
+          "sha256": "495509b75112547a980cae4b98b7b7a00649f464051158bc7cd5bd498d31bc9d"
+        },
+        {
+          "file": "443_pipeline_raw_probe.py.jsonl",
+          "bytes": 840019,
+          "sha256": "6304c155f9f137e9e2f4ba6ee30ff141bce547499746e021d08236e2423036f4"
+        },
+        {
+          "file": "486_fast_main.jsonl",
+          "bytes": 4908969,
+          "sha256": "bec5a2b4c9869ec0688e23468c38661c0689367455c5dcb73083d51435e71183"
+        },
+        {
+          "file": "487_fast_detection.jsonl",
+          "bytes": 1411843,
+          "sha256": "7f1d89b60efb393870be087a5bfe98f04ad2a80dfac72902cb32a85ac48606a9"
+        },
+        {
+          "file": "488_perception_judge.jsonl",
+          "bytes": 828267,
+          "sha256": "448694d760d9d7ef3e0a528a27c793d634fcf5d8aee4cbb7d3f3364866d99148"
+        },
+        {
+          "file": "489_fast_lane.jsonl",
+          "bytes": 6694958,
+          "sha256": "b5e864445c7d236efca309836c57feb16c5e6d022fe75139f22bb176e870397e"
+        },
+        {
+          "file": "490_cone_observer.jsonl",
+          "bytes": 324548,
+          "sha256": "11c1d3e3c142040a1d35b145b7922438d9b7eac51fa100f5c0a85ccd43b34c5c"
+        },
+        {
+          "file": "491_road_observer.jsonl",
+          "bytes": 914018,
+          "sha256": "5189c31f919fd055881070c9d4afb07a197848736503c9f0adba11e3afc60bd3"
+        }
+      ],
+      "cone_start_s": 39.000416259,
+      "lane_handoff_s": 42.102209527,
+      "pedestrian_penalties": 0,
+      "whole_race_dnn_ms": {
+        "n": 995,
+        "min": 37.067009,
+        "median": 52.091528,
+        "p95": 66.687197,
+        "max": 120.332172
+      }
+    },
+    {
+      "name": "best04_repeat_05",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.5718994140625,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.47008514404297,
+          18.10181427001953
+        ],
+        "penalties": []
+      },
+      "trace_manifest": [
+        {
+          "file": "421_default_server_endpoint.jsonl",
+          "bytes": 2491949,
+          "sha256": "852517f339027f29d25511e94131b4742c37a5c61812e61d45210adf84bf9439"
+        },
+        {
+          "file": "438_pipeline_raw_probe.py.jsonl",
+          "bytes": 829103,
+          "sha256": "31ff86c65d9bb85375ebdf612e0e72c5428e0dc6fca83fee1fcb3bdbb6d89b70"
+        },
+        {
+          "file": "478_fast_main.jsonl",
+          "bytes": 4827414,
+          "sha256": "b9c0a3b2f0ee871b8eea31dc57e44aa3bd448b8fb7f3c32eb404c6406a576987"
+        },
+        {
+          "file": "479_fast_detection.jsonl",
+          "bytes": 1383691,
+          "sha256": "4a7c6cbbd431afb65f36e6366aacc37fe249d60dcbc4e33e6e848ca776c0e31d"
+        },
+        {
+          "file": "480_perception_judge.jsonl",
+          "bytes": 817022,
+          "sha256": "e94cb09f05d277a30ed37158a27575abf412e64b46ca44f3334140aba02f59a6"
+        },
+        {
+          "file": "481_fast_lane.jsonl",
+          "bytes": 6447625,
+          "sha256": "d6a7a911adb4f45742d03c8dbce86b61aca59072522385dba7208e6f472dbd2c"
+        },
+        {
+          "file": "482_cone_observer.jsonl",
+          "bytes": 322032,
+          "sha256": "e91e6794f1d3bd1e9c51388f8f0246e31d38a3d2336a919f6bb5a413370e01fb"
+        },
+        {
+          "file": "484_road_observer.jsonl",
+          "bytes": 891348,
+          "sha256": "11ea9ab926eea91eaf2fec1a61299ab87209d344e7acf63c995ce74cd08fbf24"
+        }
+      ],
+      "cone_start_s": 39.299726165,
+      "lane_handoff_s": 42.705073536,
+      "pedestrian_penalties": 0,
+      "whole_race_dnn_ms": {
+        "n": 981,
+        "min": 39.090606,
+        "median": 51.898088,
+        "p95": 65.943481,
+        "max": 130.605917
+      }
+    },
+    {
+      "name": "best04_repeat_06",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.23442077636719,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.362533569335938,
+          17.87188720703125
+        ],
+        "penalties": []
+      },
+      "trace_manifest": [
+        {
+          "file": "429_default_server_endpoint.jsonl",
+          "bytes": 2490294,
+          "sha256": "dafe9b2298cd233e5970733bdaddcd663a91c38b9df033d65b728b13d5962872"
+        },
+        {
+          "file": "446_pipeline_raw_probe.py.jsonl",
+          "bytes": 865549,
+          "sha256": "c5a53899e10c7ac3e5797aa1ef53a1162d10965bfea90c7b7987fb6999ec66d8"
+        },
+        {
+          "file": "499_fast_main.jsonl",
+          "bytes": 4850015,
+          "sha256": "49eb5c848d7ce0f78d6b9b1affa6cfe3dc6f414fc37050c2febdc100106c81b1"
+        },
+        {
+          "file": "500_fast_detection.jsonl",
+          "bytes": 1401198,
+          "sha256": "592264fbcab29025ee0a24633e4baf0f964ff248b5b26af1a441f72beb8cd456"
+        },
+        {
+          "file": "501_perception_judge.jsonl",
+          "bytes": 823018,
+          "sha256": "f28f512a788316aa1e241fb6e1938fac69253308bfb4caed66616e619a730b30"
+        },
+        {
+          "file": "502_fast_lane.jsonl",
+          "bytes": 6507782,
+          "sha256": "7c358b1cc36a4b5d8e446fbaf0e586b987ac8034d8506677389d1be0100dbe1d"
+        },
+        {
+          "file": "503_cone_observer.jsonl",
+          "bytes": 322059,
+          "sha256": "6896f905af1051cb38053ee4a32d852cde2aeb62d3575e0e5addb8e51a2c3e47"
+        },
+        {
+          "file": "504_road_observer.jsonl",
+          "bytes": 894585,
+          "sha256": "c2d93f9d7411b3b3167fdec3cb88eb7e42e1756cc1f2e9dbf453f93ffc8c7321"
+        }
+      ],
+      "cone_start_s": 39.402930796,
+      "lane_handoff_s": 42.551162642,
+      "pedestrian_penalties": 0,
+      "whole_race_dnn_ms": {
+        "n": 989,
+        "min": 36.820144,
+        "median": 52.322897,
+        "p95": 65.413333,
+        "max": 102.112491
+      }
+    }
+  ]
+}

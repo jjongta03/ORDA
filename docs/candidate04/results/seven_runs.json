@@ -1,0 +1,328 @@
+{
+  "definitions": {
+    "official_time": "totalSeconds verbatim, already including penalties; never add penaltySeconds again",
+    "calculated_time": "totalSeconds minus penaltySeconds, for reference; not a separately measured ground-truth lap time",
+    "means": "FINISHED two-lap attempts only; penalties included; DNF/missing counts remain explicit",
+    "selected_reference": "The original 44.700 s run was selected as the best historical result, rather than a random repeat. Six new repeats are summarized separately too.",
+    "run_policy": "Same preserved candidate04 install, official updated map and evaluation start; 65 s profiling maximum, early stop only after official two-lap FINISHED",
+    "dnf": "Unfinished at closure under that measurement protocol; not proof of an official race time limit"
+  },
+  "requested_total_attempts": 7,
+  "recorded_attempts": 7,
+  "all_seven": {
+    "attempts": 7,
+    "finished_2laps": 7,
+    "clean_finished_2laps": 6,
+    "dnf": 0,
+    "missing_or_infrastructure_results": 0,
+    "total_recoveries": 2,
+    "total_penalty_seconds": 30.0,
+    "penalties_by_reason": {
+      "PEDESTRIAN +15s": 2
+    },
+    "mean_finished_seconds": 51.23151288713728,
+    "median_finished_seconds": 45.5718994140625,
+    "best_finished_seconds": 44.70037078857422,
+    "worst_finished_seconds": 85.54664611816406,
+    "finished_range_seconds": 40.846275329589844,
+    "sample_standard_deviation_seconds": 15.145175957858395,
+    "mean_clean_finished_seconds": 45.51232401529948,
+    "runtime_error_lines": 0
+  },
+  "repeats_only": {
+    "attempts": 6,
+    "finished_2laps": 6,
+    "clean_finished_2laps": 5,
+    "dnf": 0,
+    "missing_or_infrastructure_results": 0,
+    "total_recoveries": 2,
+    "total_penalty_seconds": 30.0,
+    "penalties_by_reason": {
+      "PEDESTRIAN +15s": 2
+    },
+    "mean_finished_seconds": 52.32003657023112,
+    "median_finished_seconds": 45.705162048339844,
+    "best_finished_seconds": 45.033538818359375,
+    "worst_finished_seconds": 85.54664611816406,
+    "finished_range_seconds": 40.51310729980469,
+    "sample_standard_deviation_seconds": 16.287989494123526,
+    "mean_clean_finished_seconds": 45.67471466064453,
+    "runtime_error_lines": 0
+  },
+  "groups": {
+    "original_record": {
+      "attempts": 1,
+      "finished_2laps": 1,
+      "clean_finished_2laps": 1,
+      "dnf": 0,
+      "missing_or_infrastructure_results": 0,
+      "total_recoveries": 0,
+      "total_penalty_seconds": 0.0,
+      "penalties_by_reason": {},
+      "mean_finished_seconds": 44.70037078857422,
+      "median_finished_seconds": 44.70037078857422,
+      "best_finished_seconds": 44.70037078857422,
+      "worst_finished_seconds": 44.70037078857422,
+      "finished_range_seconds": 0.0,
+      "sample_standard_deviation_seconds": null,
+      "mean_clean_finished_seconds": 44.70037078857422,
+      "runtime_error_lines": 0
+    },
+    "previous_three": {
+      "attempts": 3,
+      "finished_2laps": 3,
+      "clean_finished_2laps": 2,
+      "dnf": 0,
+      "missing_or_infrastructure_results": 0,
+      "total_recoveries": 2,
+      "total_penalty_seconds": 30.0,
+      "penalties_by_reason": {
+        "PEDESTRIAN +15s": 2
+      },
+      "mean_finished_seconds": 59.09182484944662,
+      "median_finished_seconds": 46.695289611816406,
+      "best_finished_seconds": 45.033538818359375,
+      "worst_finished_seconds": 85.54664611816406,
+      "finished_range_seconds": 40.51310729980469,
+      "sample_standard_deviation_seconds": 22.925608611217445,
+      "mean_clean_finished_seconds": 45.86441421508789,
+      "runtime_error_lines": 0
+    },
+    "additional_three": {
+      "attempts": 3,
+      "finished_2laps": 3,
+      "clean_finished_2laps": 3,
+      "dnf": 0,
+      "missing_or_infrastructure_results": 0,
+      "total_recoveries": 0,
+      "total_penalty_seconds": 0.0,
+      "penalties_by_reason": {},
+      "mean_finished_seconds": 45.548248291015625,
+      "median_finished_seconds": 45.5718994140625,
+      "best_finished_seconds": 45.23442077636719,
+      "worst_finished_seconds": 45.83842468261719,
+      "finished_range_seconds": 0.60400390625,
+      "sample_standard_deviation_seconds": 0.3026957406494986,
+      "mean_clean_finished_seconds": 45.548248291015625,
+      "runtime_error_lines": 0
+    }
+  },
+  "runs": [
+    {
+      "order": 1,
+      "name": "vehicle_candidate_01",
+      "group": "original_record",
+      "label": "최초 최고 기록",
+      "runtime": "preserved candidate04 source/install; see source_manifest.json",
+      "profiling_outcome": "measured",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 44.70037078857422,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          26.68231964111328,
+          18.018051147460938
+        ],
+        "penalties": []
+      },
+      "official_file": "official/vehicle_candidate_01.json",
+      "official_total_seconds": 44.70037078857422,
+      "calculated_total_minus_penalty_seconds": 44.70037078857422,
+      "penalties_by_reason": {},
+      "runtime_errors_before_shutdown": [],
+      "original_official_filename": "race-8adb1d5283ba49bfb31304af5a0071bd.json",
+      "official_file_sha256": "82062c74fcaab5f76fe52994a0eea431e5c614b0afda5cae1c5d4c70ca425cc4"
+    },
+    {
+      "order": 2,
+      "name": "best04_repeat_01",
+      "group": "previous_three",
+      "label": "반복 1회차",
+      "runtime": "preserved candidate04 source/install; see source_manifest.json",
+      "profiling_outcome": "measured",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.033538818359375,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.179868698120117,
+          17.853668212890625
+        ],
+        "penalties": []
+      },
+      "official_file": "official/best04_repeat_01.json",
+      "official_total_seconds": 45.033538818359375,
+      "calculated_total_minus_penalty_seconds": 45.033538818359375,
+      "penalties_by_reason": {},
+      "runtime_errors_before_shutdown": [],
+      "original_official_filename": "race-21e0a2ffd77d4c62b2184e8c2503ee8d.json",
+      "official_file_sha256": "beff92958ddc83e7dd6f8f25af40d1ea367d469c669f60e757337dedb711bb8d"
+    },
+    {
+      "order": 3,
+      "name": "best04_repeat_02",
+      "group": "previous_three",
+      "label": "반복 2회차",
+      "runtime": "preserved candidate04 source/install; see source_manifest.json",
+      "profiling_outcome": "measured",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 46.695289611816406,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.740198135375977,
+          18.955093383789062
+        ],
+        "penalties": []
+      },
+      "official_file": "official/best04_repeat_02.json",
+      "official_total_seconds": 46.695289611816406,
+      "calculated_total_minus_penalty_seconds": 46.695289611816406,
+      "penalties_by_reason": {},
+      "runtime_errors_before_shutdown": [],
+      "original_official_filename": "race-eb000654486c4c348c42cfd811b509d3.json",
+      "official_file_sha256": "03f16c6b88831bfd359d78aba90fe7151d40afddfab7d879f0b61ad40e70b9a5"
+    },
+    {
+      "order": 4,
+      "name": "best04_repeat_03",
+      "group": "previous_three",
+      "label": "반복 3회차",
+      "runtime": "preserved candidate04 source/install; see source_manifest.json",
+      "profiling_outcome": "measured",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 85.54664611816406,
+        "penaltySeconds": 30.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 2,
+        "lapSeconds": [
+          29.996002197265625,
+          55.5506477355957
+        ],
+        "penalties": [
+          {
+            "timeSeconds": 44.27998352050781,
+            "seconds": 15.0,
+            "reason": "PEDESTRIAN +15s"
+          },
+          {
+            "timeSeconds": 56.919979095458984,
+            "seconds": 15.0,
+            "reason": "PEDESTRIAN +15s"
+          }
+        ]
+      },
+      "official_file": "official/best04_repeat_03.json",
+      "official_total_seconds": 85.54664611816406,
+      "calculated_total_minus_penalty_seconds": 55.54664611816406,
+      "penalties_by_reason": {
+        "PEDESTRIAN +15s": 2
+      },
+      "runtime_errors_before_shutdown": [],
+      "original_official_filename": "race-90ca7d336e384da6af2f2cf601bde532.json",
+      "official_file_sha256": "436d8a3455f5e1f7308783ad0bb944fcfa618f8cf84592856628c389682b237e"
+    },
+    {
+      "order": 5,
+      "name": "best04_repeat_04",
+      "group": "additional_three",
+      "label": "반복 4회차",
+      "runtime": "preserved candidate04 source/install; see source_manifest.json",
+      "profiling_outcome": "measured",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.83842468261719,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          26.87088394165039,
+          18.967540740966797
+        ],
+        "penalties": []
+      },
+      "official_file": "official/best04_repeat_04.json",
+      "official_total_seconds": 45.83842468261719,
+      "calculated_total_minus_penalty_seconds": 45.83842468261719,
+      "penalties_by_reason": {},
+      "runtime_errors_before_shutdown": [],
+      "original_official_filename": "race-639ad6c7ebbd45bfa49624bf85e817b7.json",
+      "official_file_sha256": "f94648ddd5c7985d80581f8edd7dfbf76221e3824da6ae828d9f325715925077"
+    },
+    {
+      "order": 6,
+      "name": "best04_repeat_05",
+      "group": "additional_three",
+      "label": "반복 5회차",
+      "runtime": "preserved candidate04 source/install; see source_manifest.json",
+      "profiling_outcome": "measured",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.5718994140625,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.47008514404297,
+          18.10181427001953
+        ],
+        "penalties": []
+      },
+      "official_file": "official/best04_repeat_05.json",
+      "official_total_seconds": 45.5718994140625,
+      "calculated_total_minus_penalty_seconds": 45.5718994140625,
+      "penalties_by_reason": {},
+      "runtime_errors_before_shutdown": [],
+      "original_official_filename": "race-f02a01c207a94ff1bc74d00ed1e89570.json",
+      "official_file_sha256": "935a181c9de37334675d52fac9d554d47f72f6f4ce0bd6159b95f67ae34c301b"
+    },
+    {
+      "order": 7,
+      "name": "best04_repeat_06",
+      "group": "additional_three",
+      "label": "반복 6회차",
+      "runtime": "preserved candidate04 source/install; see source_manifest.json",
+      "profiling_outcome": "measured",
+      "official": {
+        "version": "1.0.0",
+        "status": "FINISHED",
+        "totalSeconds": 45.23442077636719,
+        "penaltySeconds": 0.0,
+        "completedLaps": 2,
+        "checkpoints": 5,
+        "recoveries": 0,
+        "lapSeconds": [
+          27.362533569335938,
+          17.87188720703125
+        ],
+        "penalties": []
+      },
+      "official_file": "official/best04_repeat_06.json",
+      "official_total_seconds": 45.23442077636719,
+      "calculated_total_minus_penalty_seconds": 45.23442077636719,
+      "penalties_by_reason": {},
+      "runtime_errors_before_shutdown": [],
+      "original_official_filename": "race-7c932f5999694f818b9590aa23f8bb02.json",
+      "official_file_sha256": "c8fe61c0b56463fa89c5482d629da677ee11d4b3dcc049dd5c8a6025ff5a1c12"
+    }
+  ]
+}

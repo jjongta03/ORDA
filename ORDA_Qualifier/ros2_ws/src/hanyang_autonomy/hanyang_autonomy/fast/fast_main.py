@@ -15,6 +15,7 @@ from ..decision import Mode
 from ..main_node import HanyangAutonomy
 from ..road_detection import road_target
 from ..judgment import decode_detections
+from .cone_exit import FastConeTransition, install_exit_sample
 from .pedestrians import PedestrianConfig, PedestrianPlanner
 from .shaping import (DecisionShaper, FastLimiter, LaneSearch, ResumeLimiter, SearchConfig, ShapingConfig,
                       StuckConfig, StuckGuard)
@@ -48,9 +49,11 @@ class FastAutonomy(HanyangAutonomy):
                          for f in fields(SearchConfig)}
         self.line_x = -1.0     # the centre line is on the left of the -2 m lane until seen otherwise
         self.avoid_reason = ''
+        self.lane_alignment = None
+        self.lane_alignment_at = None
         self.search = LaneSearch(self.limiter, SearchConfig(**search_values), lambda: self.speed_mps,
                                  lambda: self.line_x, self.get_logger().info,
-                                 pinned=self.pinned)
+                                 pinned=self.pinned, alignment=self.recovery_alignment)
         self.limiter = self.search
         from .traffic_fast import FastTraffic
         self.traffic = FastTraffic(self.traffic_config,
@@ -66,6 +69,8 @@ class FastAutonomy(HanyangAutonomy):
         self.cone_lost_merge_m = self.declare_parameter('fast_cone_lost_merge_min_m', 20.0).value
         self.cone_lost_merge_sec = self.declare_parameter('fast_cone_lost_merge_sec', 0.15).value
         self.cone_missing_since = None
+        self.cone_transition = FastConeTransition(self.config, self.cone_lost_merge_m)
+        self.cone_exit_source = 'cone'
         from .crossing import CrossingConfig, CrossingPlanner
         x_defaults = CrossingConfig()
         x_values = {f.name: self.declare_parameter('xw_' + f.name, getattr(x_defaults, f.name),
@@ -128,6 +133,14 @@ class FastAutonomy(HanyangAutonomy):
             getattr(self, 'fallback_active', False)
             and self.avoid_reason in ('unclassified_obstacle', 'unclassified_clearance_wait'))
 
+    def recovery_alignment(self, now):
+        e, sample = self.lane_alignment, self.engine.samples['lane']
+        if (not e or self.lane_alignment_at is None or sample is None
+                or not 0 <= now-self.lane_alignment_at <= self.search.config.reacquire_max_age_sec
+                or not sample.value.valid or e.get('stamp_ns') != sample.value.stamp_ns):
+            return None
+        return e
+
     def on_result(self, source, msg):
         if source == 'perception':
             self.perception_real_at = time.monotonic()
@@ -167,13 +180,18 @@ class FastAutonomy(HanyangAutonomy):
             f'traffic={getattr(traffic, "phase", None)} light={getattr(p.value, "traffic_signal", None) if p else None}')
 
     def update_cone_control(self, now):
+        if not self.cone_transition.active or self.cone_transition.phase == 'TRACK':
+            self.cone_exit_source = 'cone'
         super().update_cone_control(now)
+        self.commit_road_exit(now)
         route = self.cone_transition
         if self.engine.route_mode != Mode.CONE or not route.active or route.phase != 'TRACK':
             self.cone_missing_since = None
             return
         if self.cone_driving is not None and self.cone_driving.valid:
             self.cone_missing_since = None
+            return
+        if self.sensor_problem(now):
             return
         if self.cone_missing_since is None:
             self.cone_missing_since = now
@@ -185,6 +203,34 @@ class FastAutonomy(HanyangAutonomy):
             route.gate_clear_distance = 3.0
             self.get_logger().info(f'fast: corridor lost after {route.distance:.1f} m, road merge')
             self.fast_status.publish(String(data=json.dumps({'phase': 'cone_lost_merge', 'reason': ''})))
+            # Publish the newly computed road control in this same tick. step()
+            # already advanced at `now` above, so this does not integrate twice.
+            result = route.step(now, self.sensor_stamp_ns, self.speed_mps, self.scan)
+            if result is not None:
+                self.cone_driving, self.route_result_at = result, now
+                self.engine.update('cone', result, now, self.sensor_stamp_ns)
+                self.commit_road_exit(now)
+
+    def commit_road_exit(self, now):
+        route, result = self.cone_transition, self.cone_driving
+        if (route.phase != 'MERGE' or self.cone_exit_source == 'road'
+                or self.route_result_at != now or result is None
+                or not route.road_fresh(now, self.sensor_stamp_ns)
+                or result.stamp_ns != route.road.stamp_ns):
+            return
+        if install_exit_sample(self.engine, result, now, self.sensor_stamp_ns, route.road_at):
+            self.cone_exit_source = 'road'
+
+    def lane_handoff(self, now, route):
+        if not super().lane_handoff(now, route):
+            return False
+        lane = self.engine.samples['lane']
+        # The base method has checked consecutive fresh, confident lane frames.
+        # Accept its genuine lane stamp even if the last road frame is newer.
+        if install_exit_sample(self.engine, self.cone_driving, now,
+                               self.sensor_stamp_ns, lane.received_at):
+            self.cone_exit_source = 'lane'
+        return True
 
     def on_image(self, msg):
         super().on_image(msg)
@@ -230,6 +276,8 @@ class FastAutonomy(HanyangAutonomy):
             self.lane_slope = float(data.get('slope', 0.0))
             self.line_x = float(data.get('line_x', self.line_x))
             self.avoid_reason = str(data.get('avoid_reason', ''))
+            self.lane_alignment = data.get('alignment')
+            self.lane_alignment_at = time.monotonic()
             self.shift_at = time.monotonic()
         except (ValueError, KeyError, TypeError):
             self.shift_allowed = False

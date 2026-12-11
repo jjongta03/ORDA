@@ -1,0 +1,2 @@
+# Preserve the candidate04 snapshot's original bytes, including its mixed LF/CRLF.
+ORDA_Qualifier/ros2_ws/src/hanyang_autonomy/** -text

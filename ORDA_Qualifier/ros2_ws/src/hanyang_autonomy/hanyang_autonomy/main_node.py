@@ -4,6 +4,7 @@ import math
 import time
 
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rcl_interfaces.msg import ParameterDescriptor, ParameterType
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
@@ -99,7 +100,11 @@ class HanyangAutonomy(Node):
                                  self.on_detections, qos_profile_sensor_data)
         self.publisher = self.create_publisher(OrdaDriveCommand, '/orda/vehicle/command', 1)
         self.status_publisher = self.create_publisher(String, STATUS_TOPIC, 1)
-        self.create_timer(1.0 / self.config.control_rate_hz, self.tick)
+        # Wall/ROS time can step backwards during WSL clock synchronization.
+        # Keep command cadence monotonic; message headers still copy sensors.
+        self.control_clock = Clock(clock_type=ClockType.STEADY_TIME)
+        self.control_timer = self.create_timer(
+            1.0 / self.config.control_rate_hz, self.tick, clock=self.control_clock)
         self.get_logger().info(f'Main ready; initial route={self.engine.route_mode.value}')
 
     def remember_stamp(self, source, stamp):

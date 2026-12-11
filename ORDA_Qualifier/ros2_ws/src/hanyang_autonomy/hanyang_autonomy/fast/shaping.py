@@ -269,6 +269,11 @@ class SearchConfig:
     # Pinned against a parked car (runs 204359, 213533: avoidance limit 0 'obstacle_immediately_ahead',
     # main LANE with target 0 for good): back up straight so the planner can go round it again.
     blocked_wait_sec: float = 2.0
+    reacquire_sec: float = 0.3
+    reacquire_frames: int = 3
+    reacquire_lateral_m: float = 0.5
+    reacquire_heading_rad: float = 0.15
+    reacquire_max_age_sec: float = 0.2
 
 
 class LaneSearch:
@@ -282,7 +287,7 @@ class LaneSearch:
     # run 232353 backed up again and again there) are left alone.
     PINNED = ('obstacle_immediately_ahead', 'new_obstacle_no_bypass', 'both_bypass_sides_blocked')
 
-    def __init__(self, base, config, measured_speed, line_side, log=None, pinned=None):
+    def __init__(self, base, config, measured_speed, line_side, log=None, pinned=None, alignment=None):
         self.pinned = pinned
         self.base = base
         self.config = config
@@ -293,6 +298,43 @@ class LaneSearch:
         self.phase = None
         self.phase_at = None
         self.events = 0
+        self.alignment = alignment
+        self.reacquire_since = None
+        self.reacquire_stamp = None
+        self.reacquire_count = 0
+        self.reacquire_at = None
+
+    def reset_reacquire(self):
+        self.reacquire_since = self.reacquire_stamp = self.reacquire_at = None
+        self.reacquire_count = 0
+
+    def reacquired(self, now):
+        """Distinct, fresh observations must stay physically aligned; timer ticks do not count."""
+        import math
+        c = self.config
+        e = self.alignment(now) if self.alignment else None
+        good = (e and e.get('valid') and e.get('confidence', 0.0) >= 0.5
+                and math.isfinite(self.measured_speed())
+                and self.measured_speed() > c.stopped_mps
+                and math.isfinite(e.get('lateral_m', float('nan')))
+                and math.isfinite(e.get('heading_rad', float('nan')))
+                and abs(e['lateral_m']) <= c.reacquire_lateral_m
+                and abs(e['heading_rad']) <= c.reacquire_heading_rad)
+        if not good or (self.reacquire_at is not None
+                        and now-self.reacquire_at > c.reacquire_max_age_sec):
+            self.reset_reacquire()
+        if not good:
+            return False
+        stamp = e.get('stamp_ns')
+        if stamp is None:
+            return False
+        if self.reacquire_stamp is not None and stamp <= self.reacquire_stamp:
+            return False
+        self.reacquire_stamp, self.reacquire_at = stamp, now
+        self.reacquire_since = now if self.reacquire_since is None else self.reacquire_since
+        self.reacquire_count += 1
+        return (self.reacquire_count >= c.reacquire_frames
+                and now-self.reacquire_since >= c.reacquire_sec)
 
     @property
     def steering(self):
@@ -304,8 +346,30 @@ class LaneSearch:
 
     def apply(self, decision, now):
         c = self.config
-        speed, steering = self.base.apply(decision, now)
+        recovering = self.alignment is not None and self.phase in ('creep', 'back', 'verify', 'align_back')
+        limited = (replace(decision, target_speed_mps=min(decision.target_speed_mps, c.creep_mps))
+                   if recovering and decision.mode == Mode.LANE and decision.target_speed_mps > 0
+                   else decision)
+        # Feed the verification target through the original limiter too, so
+        # releasing verification cannot bypass its existing acceleration ramp.
+        speed, steering = self.base.apply(limited, now)
+        if (recovering
+                and getattr(self.base, 'phase', None) is not None):
+            # The inner stuck guard owns its stop/reverse/retry sequence.
+            self.phase = 'verify'
+            self.reset_reacquire()
+            return speed, steering
         lost = (c.enabled and decision.mode == Mode.SAFE_STOP and decision.reason in self.REASONS)
+        if self.phase == 'align_back':
+            if lost or (decision.mode == Mode.LANE and decision.reason == 'lane_selected'
+                        and decision.target_speed_mps > 0):
+                if now-self.phase_at < c.back_sec:
+                    return c.back_mps, 0.0
+                self.phase, self.phase_at = 'verify', now
+            else:
+                self.phase = 'verify'
+                self.reset_reacquire()
+                return speed, steering
         blocked = (c.enabled and c.blocked_wait_sec > 0 and decision.mode == Mode.LANE
                    and decision.reason == 'lane_selected' and decision.target_speed_mps <= 0.0
                    and (self.pinned is None or self.pinned()))
@@ -327,10 +391,41 @@ class LaneSearch:
                 return c.back_mps, 0.0
             return speed, steering
         if not lost:
+            if (self.alignment is not None and self.phase in ('creep', 'back', 'verify')
+                    and decision.mode not in (Mode.CONE, Mode.FINISHED, Mode.WAIT)
+                    and (decision.mode != Mode.LANE or decision.reason != 'lane_selected'
+                         or decision.target_speed_mps <= 0)):
+                # A signal/pedestrian/sensor stop must win, without erasing the
+                # pending verification and allowing an unchecked restart later.
+                self.phase = 'verify'
+                self.reset_reacquire()
+                return min(speed, c.creep_mps) if speed > 0 else speed, steering
+            if (self.alignment is not None and self.phase in ('creep', 'back', 'verify')
+                    and decision.mode == Mode.LANE and decision.reason == 'lane_selected'
+                    and decision.target_speed_mps > 0):
+                if not self.reacquired(now):
+                    if self.phase != 'verify':
+                        self.phase, self.phase_at = 'verify', now
+                        if self.log:
+                            self.log('fast: lane reacquired, checking alignment and stability')
+                    elif now-self.phase_at >= c.creep_sec:
+                        self.phase, self.phase_at = 'align_back', now
+                        self.reset_reacquire()
+                        self.events += 1
+                        if self.log:
+                            self.log('fast: lane alignment/progress not stable, backing up to retry')
+                        return c.back_mps, 0.0
+                    # Use the lane controller to align, at the already configured
+                    # search creep speed. No one-frame jump to normal lane speed.
+                    return min(max(0.0, speed), c.creep_mps), steering
             if self.phase is not None and self.log:
                 self.log(f'fast: lane search ended ({decision.mode.name} {decision.reason})')
             self.lost_since, self.phase = None, None
+            self.reset_reacquire()
             return speed, steering
+        self.reset_reacquire()
+        if self.phase == 'verify':
+            self.phase, self.phase_at = 'creep', now
         if self.phase is None:
             if abs(self.measured_speed()) > c.stopped_mps:
                 self.lost_since = None

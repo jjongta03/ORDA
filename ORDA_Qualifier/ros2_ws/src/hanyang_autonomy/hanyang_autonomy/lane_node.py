@@ -227,8 +227,10 @@ class LaneNode(Node):
                 scan = self.scan
                 scan_ns = (scan.header.stamp.sec * 1_000_000_000 + scan.header.stamp.nanosec) if scan else None
                 if scan_ns is None or not -100_000_000 <= stamp_ns - scan_ns <= 500_000_000:
+                    self.avoid.return_aligned_sec = 0.0
                     decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
                 elif not fit.valid or fit.confidence < self.avoid.cfg.min_confidence:
+                    self.avoid.return_aligned_sec = 0.0
                     decision = AvoidDecision(self.avoid.state != 'NORMAL', self.avoid.offset, 0.0)
                     self.get_logger().info(
                         f'avoid lane_lost {self.avoid.state} valid={fit.valid} conf={fit.confidence:.2f} '
@@ -290,6 +292,8 @@ class LaneNode(Node):
                 if checked != steer:
                     self.entry.steer_source += f' +lidar {steer:+.0f}->{checked:+.0f} clr={clearance:.2f}'
                 steer = checked
+        if steer is not None and hasattr(self.entry, 'on_applied_steering'):
+            self.entry.on_applied_steering(steer)
         if steer is not None:
             self.get_logger().info(f'cone entry {self.entry.phase} steer={steer:+.0f} '
                                    f'({self.entry.steer_source}) v={self.speed_mps:.1f}',

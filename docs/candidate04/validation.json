@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-11",
+  "environment": "Ubuntu 24.04 WSL; ROS 2 Jazzy; Python 3.12; source under this branch, preserved candidate04 installed model assets",
+  "tests": {
+    "fast": {
+      "run": 119,
+      "skipped": 2,
+      "passed": 117,
+      "failed": 0,
+      "skip_reason": "Pillow/scipy not installed; optional color parity checks",
+      "original_log_sha256": "590b71eb2098602fd83756e588af81a6f209656c286e75afcbf8b2028d1ce498"
+    },
+    "legacy-entry": {
+      "run": 17,
+      "skipped": 0,
+      "passed": 17,
+      "failed": 0,
+      "skip_reason": null,
+      "original_log_sha256": "383d9fe91e65086a2dbd386e0e3929ad8a63b672713d70770a9f3c9ae17b9b15"
+    },
+    "avoidance": {
+      "run": 30,
+      "skipped": 0,
+      "passed": 30,
+      "failed": 0,
+      "skip_reason": null,
+      "original_log_sha256": "eabba6d5b5626e31c54ed1b3d259111283c875ecbef5eeef6d1857cb1fff61a2"
+    }
+  },
+  "total_run": 166,
+  "total_passed": 164,
+  "total_skipped": 2,
+  "synthetic_code_checks": 6,
+  "production_hashes_match": 63,
+  "all_snapshot_file_hashes_match": 136,
+  "current_working_code_unchanged": true,
+  "selected_runtime_unchanged": true,
+  "simulator_started_for_this_analysis": false,
+  "initial_environment_issue": "First test attempt sourced an older package share with no ONNX model: two FileNotFoundErrors. Sourcing the preserved candidate04 install resolved that setup issue; final tests used branch source via PYTHONPATH. No algorithm changes."
+}
