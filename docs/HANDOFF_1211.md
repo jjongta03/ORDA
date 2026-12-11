@@ -104,3 +104,10 @@
 - 16에서 격자(entry_shift_offset_m -1.0/0.0, fast_entry_pursuit_gain 2.5): 0.1 s 넘는 차이 없음.
 - 코리도·출구: fast_cone_sight_end_mps 14(콘 +3, DNF), fast_cone_sight_decel_mps2 10(이득 없음), fast_post_cone_speed_mps 20(콘 +3) → 모두 기각.
 - 다음 개선 후보: 진입 LiDAR 조향 보정의 뒤집힘(-100 → +15) 방지가 되면 16 재시험 가치 있음(2랩 동일 수준이라 이득은 작음).
+
+### 제출본 claude_v1-44.99s (12-11 23:31)
+- claude_v1 = `882574b` (laptime_fast ff), 태그 `claude_v1-44.99s`. ZIP: `오르다 자율주행\hanyang_autonomy_44.99s.zip` (submit.sh PASS, 129 files, 20.1 MB). 제출은 사람이.
+- 공식 흐름(v3 새 복사본, `PYTHONNOUSERSITE=1`, `--evaluation`) 10회: DNF / 45.04 / 44.68 / 44.98 / 45.79 / 44.98 / 45.15 / 44.80 / 44.78 / 44.75
+  → 9/10 무페널티, 평균 44.99, 최고 44.68 (직전 제출본 서버 45.72).
+- DNF 1회: 1랩 정지차량 구역에서 회피 오프셋이 +4.03까지 흔들리고, 구역 종료 직후 차선 상실 → SAFE_STOP → 도로 밖 구조물에 끼어 조향 +50으로 계속 밀기.
+  이번 변경(2랩 라바콘 진입)과 무관한 1랩 경로라 이전 제출본도 같은 위험(약 60회 중 처음). 다음 과제: 이 상황의 복구(끼임 감지 → 후진 등)와 원인 분석.
