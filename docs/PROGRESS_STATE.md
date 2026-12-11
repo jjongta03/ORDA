@@ -12,8 +12,10 @@
 
 ## 현재
 - 단계: **3 라바콘 진입** (1단계 21:05 종료, 2단계 21:45 종료 — HANDOFF_1211 8장)
-- 최고 설정/기록: laptime_fast 기본값(03065ff 주행) + 출발 게이트 3 s. B0 44.97 / 44.73 / 45.15 (평균 44.95)
+- 최고 설정/기록: laptime_fast 최신(출발 게이트 + 진입 16). 10회 평균 44.77, 최고 44.64, 10/10 무페널티
 - 3단계 계획: entry_speed_mps / entry_turn_speed_mps 12 → 13 → 14 → 15 → 16, 속도마다 entry_shift_offset_m, fast_entry_pursuit_gain 격자.
   구간: run_report 'cone approach' / 'cone turn-in' / 'corridor' / 'exit->22'. 콘 충돌 0, 리스폰 0.
-- 마지막 시험: -
+- 진입 속도 사다리(5회씩, 모두 무페널티): 12 기준 ti+co 4.09 / 2랩 ~18.2, 13: 3.90 / 18.17, 14: 3.83 / 17.95 (최종 평균 44.71), 15: 3.67 / 18.19(중앙 18.10)
+- **채택: entry_speed_mps / entry_turn_speed_mps 16** (E16+E16b 10/10 무페널티, 평균 44.77, 2랩 17.91)
+- 마지막 시험: E18 (entry 18/18)
 - 다음: 3단계 끝나면 공식 흐름 5회 → claude_v1 merge + 태그 + ZIP

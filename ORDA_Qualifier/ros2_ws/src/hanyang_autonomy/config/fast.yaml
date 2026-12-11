@@ -311,8 +311,10 @@ lane_node:
     # fast: 10 m/s (12 m/s hit an entrance cone in 2 of 4 runs, 173644/173800; 10: 0 of 13).
     # gs 12-10 18:10: 10 -> 12 with the yaw-corrected entrance pursuit (fast_entry_pursuit_gain 2.0); the old
     # 12 m/s failures (3/8 clean) turned in at half the planned curvature.
-    entry_speed_mps: 12.0
-    entry_turn_speed_mps: 12.0
+    # 2026-12-11 ladder (5 runs each, all clean): 13 / 14 / 15 / 16 -> turn-in+corridor 3.90 / 3.83 / 3.67 / ~3.6 s
+    # (12: 4.09). 16: E16+E16b 10/10 clean, no cone hit, lap 2 mean 17.91 (12: ~18.2), total mean 44.77.
+    entry_speed_mps: 16.0
+    entry_turn_speed_mps: 16.0
     entry_approach_decel_mps2: 15.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
     # the entrance (0.7 towards the left cone put the car ~1 m from the left row inside).
