@@ -191,6 +191,7 @@ class FastLaneNode(LaneNode):
 
         self.fit_slope = 0.0
         self.line_x = 0.0
+        self.fit_a = None
 
         # Off by default (fast_curve_match_gain 0): remove the excess bend steering at speed.
         self.curve_match_gain = float(self.declare_parameter('fast_curve_match_gain', 0.0, ro).value)
@@ -200,6 +201,7 @@ class FastLaneNode(LaneNode):
         def shifted_compute(fit, speed_mps, extra_offset_m=0.0):
             self.fit_slope = float(fit.b)     # car yaw against the lane (dX/dZ of the centre line)
             self.line_x = float(fit.x_at(6.0))   # last seen centre line, for the lost-lane search
+            self.fit_a = float(fit.a) if fit.valid else None   # centre line at the car (measured ego position)
             out = compute(fit, speed_mps, extra_offset_m + self.shift_applied)
             if out is not None and self.curve_match_gain > 0:
                 cc = self.pipeline.controller.cfg
@@ -422,6 +424,9 @@ class FastLaneNode(LaneNode):
                                                        'min': self.shift_min, 'max': self.shift_max,
                                                        'slope': round(self.fit_slope, 4),
                                                        'line_x': round(self.line_x, 3),
+                                                       # measured car position right of the configured lane
+                                                       'ego_x': (None if self.fit_a is None
+                                                                 else round(-self.fit_a - self.base_offset, 3)),
                                                        'avoid_reason': self.avoid.limit_reason or '',
                                                        'entry': self.entry_state(),
                                                        'avoiding': self.avoid.state != 'NORMAL'})))

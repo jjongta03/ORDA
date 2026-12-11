@@ -107,6 +107,9 @@ class FastAutonomy(HanyangAutonomy):
         # left to the pedestrian planner (CW runs: the hold cut 22 -> 9.5 m/s behind runners already clear).
         self.people_pub = self.create_publisher(String, '/autonomy/fast/people', 1)
         self.shift_applied, self.shift_allowed, self.shift_at = 0.0, False, None
+        self.ego_x = None
+        self.ped_measured_lateral = bool(self.declare_parameter(
+            'fast_ped_measured_lateral', False, ParameterDescriptor(read_only=True)).value)
         self.lane_slope = 0.0
         # Shift only on a steady lane: not in/after the cone transition, not while turning hard.
         self.shift_after_cone_m = self.declare_parameter('fast_shift_after_cone_m', 40.0).value
@@ -249,11 +252,21 @@ class FastAutonomy(HanyangAutonomy):
         steady = (self.engine.route_mode == Mode.LANE and not self.cone_transition.active
                   and (post_cone is None or post_cone > self.shift_after_cone_m)
                   and abs(self.limiter.steering) < self.shift_max_steering)
+        # Measured lateral (fast_ped_measured_lateral): the car's position from the lane fit instead of the
+        # requested shift, which the car follows ~0.6 s late (runs 1211 B0: tracked runners slowed to -3 m/s).
+        lateral = self.shift_applied
+        if self.ped_measured_lateral and self.ego_x is not None:
+            lateral = self.ego_x
         self.pedestrians.update(frame.stamp_ns / 1e9, frame, self.speed_mps,
-                                shift=self.shift_applied if fresh else 0.0,
+                                shift=lateral if fresh else 0.0,
                                 shift_allowed=fresh and self.shift_allowed and steady,
                                 slope=self.lane_slope if fresh else 0.0)
         self.ped_cap_at = now
+        why = self.pedestrians.reason
+        if why.startswith(('dodge', 'lane1 full', 'ttc')) and why != getattr(self, 'ped_logged', ''):
+            self.ped_logged = why
+            self.get_logger().info(f'fast ped {why} shift={lateral:+.2f} req={self.pedestrians.shift_request:+.1f} '
+                                   f'people={[(round(z, 1), round(x, 1), round(vx, 1)) for z, x, vx, n in self.pedestrians.people[:4]]}')
         from std_msgs.msg import Float32
         self.shift_pub.publish(Float32(data=float(self.pedestrians.shift_request)))
         self.people_pub.publish(String(data=json.dumps(
@@ -268,6 +281,8 @@ class FastAutonomy(HanyangAutonomy):
             self.pedestrians.shift_bounds = (float(data.get('min', 0.0)), float(data.get('max', 0.0)))
             self.lane_slope = float(data.get('slope', 0.0))
             self.line_x = float(data.get('line_x', self.line_x))
+            ego = data.get('ego_x')
+            self.ego_x = None if ego is None else float(ego)
             self.avoid_reason = str(data.get('avoid_reason', ''))
             self.entry_state = data.get('entry')
             self.avoiding = bool(data.get('avoiding', False))

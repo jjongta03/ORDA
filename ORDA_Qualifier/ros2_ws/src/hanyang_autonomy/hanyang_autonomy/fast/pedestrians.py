@@ -81,6 +81,10 @@ class PedestrianConfig:
     # when the car arrives within ttc_brake_sec -> full brake, whatever else the plan says.
     ttc_brake_sec: float = 0.0
     ttc_margin_m: float = 0.4
+    # Brake only for a person predicted in the band at the car FRONT's arrival (not at the rear): a runner
+    # appearing 9 m ahead who reaches the band only after the front passed was braked for, the car stopped in
+    # front of them, PEDESTRIAN +15 s (run 1211 D1_1, CW2); passing cleared them by the rear.
+    ttc_front_only: bool = False
     # Window check for "full speed" options: the person must be out of the car band (half_width +
     # window_gap_m) window_margin_sec before the front bumper reaches their line, or enter it only
     # window_margin_sec after the rear bumper passed it.
@@ -359,7 +363,8 @@ class PedestrianPlanner:
                 t_r = (z + c.rear_offset_m) / ego_speed + 0.2
                 xa, xr = x + vx * t_a, x + vx * t_r
                 band_t = c.half_width_m + c.ttc_margin_m
-                if moving and t_a <= c.ttc_brake_sec and min(xa, xr) <= band_t and max(xa, xr) >= -band_t:
+                lo_x, hi_x = (xa, xa) if c.ttc_front_only else (min(xa, xr), max(xa, xr))
+                if moving and t_a <= c.ttc_brake_sec and lo_x <= band_t and hi_x >= -band_t:
                     if cap is None or 0.0 < cap:
                         cap, reason = 0.0, f'ttc z={z:.1f} x={x:+.1f} vx={vx:+.1f} t={t_a:.2f}'
                     continue

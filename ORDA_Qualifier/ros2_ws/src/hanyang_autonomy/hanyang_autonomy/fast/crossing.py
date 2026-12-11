@@ -39,6 +39,23 @@ class CrossingConfig:
     lane2_min_m: float = 2.4           # lane 2 only if the shift range reaches this far
     m1_approach_mps: float = 15.0
     m2_wait_sec: float = 1.0
+    # dodge (2026-12-11): full speed; shift only as far as needed to pass behind the people's predicted
+    # positions while the car is on their line, starting at the latest point the shift can still be made.
+    dodge_gap_m: float = 0.5           # car side (half width 0.9) to person body
+    dodge_body_m: float = 0.3          # person radius
+    dodge_time_margin_sec: float = 0.15
+    dodge_fast_factor: float = 1.15    # person speed range: measured |vx| x [slow, fast]
+    dodge_slow_factor: float = 0.85
+    dodge_slow_min_mps: float = 4.0
+    dodge_slow_max_mps: float = 5.0    # back edge never faster than this (close-range |vx| reads -10..-12)
+    dodge_latency_sec: float = 0.6     # the car follows the requested shift ~0.6 s late (lane fit, run 1211 B0)
+    dodge_rate_m_per_m: float = 0.15   # fast_lane shift rate (lateral metres per metre travelled)
+    dodge_lead_m: float = 8.0          # start this far before the latest point
+    dodge_step_m: float = 0.1
+    dodge_return_gap_m: float = 0.3    # back to lane 1 only with this extra gap (no weaving)
+    dodge_brake_step_mps: float = 1.0  # no shift clears: smallest speed cut that does (0 = hybrid brake)
+    dodge_brake_min_mps: float = 8.0
+    dodge_front_extra_m: float = 1.0   # passing in front of a runner's whole predicted path: extra gap
 
 
 class CrossingPlanner(PedestrianPlanner):
@@ -119,6 +136,8 @@ class CrossingPlanner(PedestrianPlanner):
             return super().choose(t, ego_speed, shift, shift_allowed)
         if xc.method == 'hybrid':
             return self.choose_hybrid(t, ego_speed, shift, shift_allowed)
+        if xc.method == 'dodge':
+            return self.choose_dodge(t, ego_speed, shift, shift_allowed)
         v = max(0.0, ego_speed)
         l2 = self.shift_bounds[1] if shift_allowed and self.shift_bounds[1] >= xc.lane2_min_m else None
         cur = self.shift_request if (l2 is not None and self.shift_request > 0) else 0.0
@@ -186,6 +205,136 @@ class CrossingPlanner(PedestrianPlanner):
             self.cap, self.reason = keep[3], keep[4]
         else:
             self.cap, self.reason = None, f'lane2 full ({keep[4][:20]})'
+        self.option = self.reason
+
+
+    # ---- dodge --------------------------------------------------------------------------------
+    def dodge_intervals(self, people, v, hold=None):
+        """Lane-relative lateral intervals the people may occupy while the car is on their line:
+        [(reach, lo, hi, side)], side = +1 pass right of them, -1 left, 0 either."""
+        c, xc = self.config, self.xc
+        out = []
+        movers = sorted(vx for z, x, vx, n in people if n >= xc.min_points and abs(vx) >= xc.moving_mps)
+        group_vx = movers[len(movers) // 2] if movers else None
+        for z, x, vx, n in people:
+            reach = z - c.front_offset_m
+            if n < xc.min_points and group_vx is not None and reach > 12.0:
+                vx, n = group_vx, xc.min_points     # a new track among runners (split track): runs with them
+            if z + c.rear_offset_m < 0 or z > xc.horizon_m or abs(x) > xc.max_lateral_m:
+                continue
+            if hold is None:
+                ta, tb = self.car_time(reach, v), self.car_time(z + c.rear_offset_m, v)
+            else:                                     # braked to `hold` (20 m/s^2: within ~0.1-0.3 s)
+                ta, tb = max(0.0, reach) / hold, (z + c.rear_offset_m) / hold
+            t1 = max(0.0, ta - xc.dodge_time_margin_sec)
+            t2 = tb + xc.dodge_time_margin_sec
+            body = xc.dodge_body_m
+            if n >= xc.min_points and abs(vx) >= xc.moving_mps:
+                fast = min(xc.runner_max_mps, max(xc.runner_min_mps, xc.dodge_fast_factor * abs(vx)))
+                slow = min(xc.dodge_slow_max_mps, max(xc.dodge_slow_min_mps, xc.dodge_slow_factor * abs(vx)))
+                if vx < 0:
+                    lo, hi, side = x - fast * t2, x - slow * t1, 1
+                else:
+                    lo, hi, side = x + slow * t1, x + fast * t2, -1
+            else:
+                lo, hi, side = x, x, 0
+            out.append((reach, lo - body, hi + body, side))
+        return out
+
+    def dodge_feasible(self, o, shift, v, intervals, extra=0.0):
+        c, xc = self.config, self.xc
+        half = c.half_width_m + xc.dodge_gap_m + extra
+        for reach, lo, hi, side in intervals:
+            move = xc.dodge_rate_m_per_m * max(0.0, reach - xc.dodge_latency_sec * v)
+            s_line = shift + max(-move, min(move, o - shift))
+            if s_line + half < lo or s_line - half > hi:
+                front = side > 0 and s_line - half <= hi or side < 0 and s_line + half >= lo
+                if front and not (s_line + half + xc.dodge_front_extra_m < lo
+                                  or s_line - half - xc.dodge_front_extra_m > hi):
+                    return False                      # in front of a runner only with a wide gap
+                continue
+            return False
+        return True
+
+    def dodge_search(self, shift, v, iv, lo_b, hi_b):
+        xc = self.xc
+        k = 0
+        while True:
+            o = k * xc.dodge_step_m
+            if o > max(abs(lo_b), abs(hi_b)) + 1e-6:
+                return []
+            cands = [sgn * o for sgn in (1.0, -1.0)
+                     if lo_b - 1e-6 <= sgn * o <= hi_b + 1e-6 and self.dodge_feasible(sgn * o, shift, v, iv)]
+            if cands:
+                return cands
+            k += 1
+
+    def choose_dodge(self, t, ego_speed, shift, shift_allowed):
+        """Full speed; the smallest lane shift whose car band stays clear of every person's predicted
+        interval while the car is on their line. Latest start: the shift is requested only when the
+        remaining distance is just enough for it. No feasible shift -> the hybrid plan (brakes)."""
+        c, xc = self.config, self.xc
+        v = max(0.0, ego_speed)
+        people = self.people_for(t, v, shift, shift)          # x relative to the car now
+        lane_people = [(z, x + shift, vx, n) for z, x, vx, n in people]
+        iv = self.dodge_intervals(lane_people, v)
+        cur = self.shift_request if shift_allowed else 0.0
+        lo_b, hi_b = (self.shift_bounds if shift_allowed else (0.0, 0.0))
+        extra = xc.dodge_return_gap_m if cur != 0.0 else 0.0
+        band1 = c.half_width_m + xc.dodge_gap_m + xc.dodge_body_m
+        in_lane1 = cur != 0.0 and any(z - c.front_offset_m > 0 and abs(x) <= band1 for z, x, vx, n in lane_people
+                                      if z <= xc.horizon_m)
+        brake = None
+        if (not in_lane1 and self.dodge_feasible(0.0, shift, v, iv, extra)
+                and (cur == 0.0 or self.dodge_feasible(0.0, shift, v, iv))):
+            target = 0.0
+        elif in_lane1 and lo_b - 1e-6 <= cur <= hi_b + 1e-6 and self.dodge_feasible(cur, shift, v, iv):
+            target = cur                              # someone still in lane 1 ahead: stay out
+            self.reason = f'dodge hold {cur:+.1f}'
+        else:
+            cands = self.dodge_search(shift, v, iv, lo_b, hi_b)
+            brake = None
+            if not cands and xc.dodge_brake_step_mps > 0:
+                # Smallest speed cut that, with the reachable shift, clears everyone (no full stop).
+                hold = v - xc.dodge_brake_step_mps
+                while hold >= xc.dodge_brake_min_mps and not cands:
+                    ivh = self.dodge_intervals(lane_people, v, hold)
+                    cands = self.dodge_search(shift, hold, ivh, lo_b, hi_b)
+                    if cands:
+                        brake, iv = hold, ivh
+                    hold -= xc.dodge_brake_step_mps
+            if not cands:
+                self.choose_hybrid(t, ego_speed, shift, shift_allowed)
+                self.reason = 'dodge none: ' + self.reason
+                self.option = self.reason
+                return
+            target = min(cands, key=lambda o: (abs(o), -o))
+            if cur != 0.0 and self.dodge_feasible(cur, shift, v, iv) and abs(cur) >= abs(target):
+                target = cur if abs(cur - target) < 0.5 else target
+            # Latest point: hold the current request while the shift can still be made later.
+            conf = [r for r, lo, hi, _ in iv if not (shift + c.half_width_m + xc.dodge_gap_m < lo
+                                                     or shift - c.half_width_m - xc.dodge_gap_m > hi)]
+            reach = min(conf) if conf else min(r for r, *_ in iv)
+            need = abs(target - shift) / max(1e-3, xc.dodge_rate_m_per_m) + xc.dodge_latency_sec * v + xc.dodge_lead_m
+            if cur == 0.0 and reach > need:
+                target = 0.0
+                self.reason = f'dodge wait reach={reach:.1f} need={need:.1f}'
+            else:
+                self.reason = f'dodge {target:+.1f} reach={reach:.1f}'
+            if brake is not None:
+                target = min(cands, key=lambda o: (abs(o), -o))
+                self.reason = f'dodge {target:+.1f} brake {brake:.1f} reach={reach:.1f}'
+        if target == 0.0 and not self.reason.startswith(('dodge wait', 'dodge hold')):
+            self.reason = 'lane1 full' if iv else ''
+        # TTC safety: planned position at each line; a person predicted in the band -> full brake.
+        self.cap = brake
+        if c.ttc_brake_sec > 0:
+            cap, why = self.plan(t, v, shift, target)
+            if why.startswith('ttc'):
+                self.cap, self.reason = cap, why
+        self.passing = []
+        self.people = people
+        self.shift_request = target
         self.option = self.reason
 
 

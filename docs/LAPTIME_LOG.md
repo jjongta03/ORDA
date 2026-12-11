@@ -166,3 +166,11 @@ Runs held beside the barrier are no longer void: they count as failures.
 | 12-10 16:37 | f4b1c37 official flow (fresh v3 copy, non-symlink build, --evaluation), whole session PYTHONNOUSERSITE=1 | V3ONNX_1-5 | 48.63+3 / 45.59 / 46.49 / 45.70 / 46.56 | 26.69-27.24 / 18.78-21.94 | 1 CONE (run 1) | 5/5 FINISHED, cv2 4.6.0, 0 import errors, fallback never on. Run 1: crossing pedestrian slowed lap 2 before the cone approach, cone hit at the cone-exit merge (cone module; detections are identical to YOLO) |
 | 12-10 16:43 | f4b1c37 ONNX, dev, PYTHONNOUSERSITE=1 | OXB_1-10 | 45.57 / 45.96 / 45.59 / 45.56 / 45.64 / 45.78 / 46.00 / 45.51 / 45.69 / 45.89 (mean 45.72) | 26.60-27.29 / 18.67-19.29 | 0 | 10/10 FINISHED. ONNX total: 17/18 penalty-free (YOLO on v3: 25/25) |
 | 12-10 | **SCORING SERVER** 3rd submission, claude_v1-fix2 `94addef` (ONNX detector) | server | **45.72 FINISHED** | 27.05 / 18.67 | 0 | server video: red-light stop, parked-car bypass, lap-2 cone entry all normal. Local same ZIP: 45.79 (SHOW_fix2_zip) |
+
+# ===== 무인 개선 세션 (2026-12-11 20:30~, 시작점 laptime_fast 03065ff, 단계: 보행자 → 정지차량 → 라바콘) =====
+Tool: `tools_fast/batch.sh` (run_trial, participant.launch.py, --evaluation, PYTHONNOUSERSITE=1, recorder without camera). CW = crosswalk odometer window (run_report.py).
+
+| date | commit | batch | totals (s) | penalties | section (s) | notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12-11 20:31 | 03065ff | B0 base ×3 | 44.97 / 44.73 / 45.15 (mean 44.95) | 0 | CW1 2.85 / 2.55 / 2.55 (vmin 14.1 / 18.1 / 16.1) | baseline (HO1211 official 46.28 / 44.98) |
+| 12-11 20:36 | 03065ff + dodge (uncommitted) | D1 dodge ×2 (stopped) | 76.54 (+15 PED) / 45.37 | 1 PEDESTRIAN | CW1 3.30 / 2.40 | run 1: lap-1 signal crosswalk, runner from behind a building at z=9 m, new TTC brake (0.4 s, front..rear) stopped the car in front of them -> +15. Fix: ttc_front_only |
