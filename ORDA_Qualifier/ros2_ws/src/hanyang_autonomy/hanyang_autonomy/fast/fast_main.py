@@ -126,11 +126,23 @@ class FastAutonomy(HanyangAutonomy):
         self.perception_real_at = None
         self.fallback_active = False
         self.stop_log_at = 0.0
+        ro_d = ParameterDescriptor(read_only=True)
+        self.start_gate_sec = float(self.declare_parameter(
+            'fast_start_gate_sec', 0.0, ParameterDescriptor(read_only=True)).value)
+        self.start_ok, self.start_first, self.start_seen = False, None, False
+        self.zone_exit_speed = float(self.declare_parameter('fast_zone_exit_speed_mps', 0.0, ro_d).value)
+        self.zone_exit_offset = float(self.declare_parameter('fast_zone_exit_offset_m', 0.4, ro_d).value)
+        self.zone_exit_steer = float(self.declare_parameter('fast_zone_exit_steer', 35.0, ro_d).value)
+        self.zone_exit_hold_m = float(self.declare_parameter('fast_zone_exit_hold_m', 40.0, ro_d).value)
+        self.zone_exit_settle_m = float(self.declare_parameter('fast_zone_exit_settle_m', 8.0, ro_d).value)
+        self.zone_settled_m = 0.0
+        self.zone_on, self.zone_seen, self.zone_exit_m, self.avoid_offset = False, False, None, 0.0
         engine_decide = self.engine.decide
 
         def decide(now, sensor_stamp_ns, sensor_problem='', traffic=None):
             self.perception_fallback(now, sensor_stamp_ns, sensor_problem)
             decision = engine_decide(now, sensor_stamp_ns, sensor_problem, traffic=traffic)
+            decision = self.start_gate(now, decision)
             self.log_stop(now, decision, traffic)
             dt = 0.0 if self.shape_tick is None else max(0.0, min(0.2, now - self.shape_tick))
             self.shape_tick = now
@@ -149,6 +161,7 @@ class FastAutonomy(HanyangAutonomy):
                     self.shaper.cap_reason = 'cone_sight'
             if shaped.mode in (Mode.LANE, Mode.CONE):
                 self.plan_target, self.plan_target_at = shaped.target_speed_mps, time.monotonic()
+            shaped = self.zone_exit_hold(shaped, dt)
             cap = self.pedestrian_cap(now)
             if cap is not None and shaped.mode.value in ('LANE', 'CONE') and cap < shaped.target_speed_mps:
                 shaped = replace(shaped, target_speed_mps=cap, reason='ped:' + self.pedestrians.reason)
@@ -195,6 +208,63 @@ class FastAutonomy(HanyangAutonomy):
         self.engine.update('perception', PerceptionResult(sensor_stamp_ns, True, start_allowed=True,
                                                           stop_required=False, traffic_signal='none'),
                            now, sensor_stamp_ns)
+
+    def zone_exit_hold(self, shaped, dt):
+        """After the parked-car zone ends (traffic light seen), keep fast_zone_exit_speed_mps until the bypass
+        offset is back under fast_zone_exit_offset_m and |steering| under fast_zone_exit_steer, at most
+        fast_zone_exit_hold_m. Run 1211 Z165_3: zone 16.5 m/s, accelerated to 20 m/s while still ~1-2 m out on
+        the left curve after the zone -> steering -100, lane lost, RESPAWN."""
+        if self.zone_exit_speed <= 0:
+            return shaped
+        if self.zone_on:
+            self.zone_seen, self.zone_exit_m, self.zone_settled_m = True, 0.0, 0.0
+            return shaped
+        if not self.zone_seen or self.zone_exit_m is None:
+            return shaped
+        self.zone_exit_m += max(0.0, self.speed_mps) * dt
+        unsettled = (abs(self.avoid_offset) > self.zone_exit_offset
+                     or abs(getattr(self.limiter, 'steering', 0.0)) > self.zone_exit_steer)
+        if unsettled:
+            self.zone_settled_m = 0.0
+        else:
+            self.zone_settled_m += max(0.0, self.speed_mps) * dt
+        if self.zone_exit_m > self.zone_exit_hold_m or self.zone_settled_m >= self.zone_exit_settle_m:
+            self.get_logger().info(f'fast zone exit hold end after {self.zone_exit_m:.1f} m '
+                                   f'(offset {self.avoid_offset:+.2f})')
+            self.zone_exit_m = None
+            return shaped
+        if shaped.mode == Mode.LANE and shaped.target_speed_mps > self.zone_exit_speed:
+            shaped = replace(shaped, target_speed_mps=self.zone_exit_speed)
+            self.shaper.cap_reason = self.shaper.cap_reason or 'zone_exit'
+        return shaped
+
+    def start_gate(self, now, decision):
+        """First start only after a green light box, or start_gate_sec of traffic frames without any light.
+        Run 1211 Z165_1: the camera came up late and the first perception frame had no light box -> the car left
+        on red, SIGNAL +10 at 1.2 s. Normally the car sees the red and waits, so this costs nothing."""
+        if self.start_gate_sec <= 0 or self.start_ok:
+            return decision
+        if abs(self.speed_mps) > 1.0:
+            self.start_ok = True
+            return decision
+        if self.traffic_stamp_ns is not None and self.start_first is None:
+            self.start_first = now
+        color = getattr(self.traffic.decision, 'color', 'none')
+        if color not in ('none', '', None):
+            self.start_seen = True
+        why = None
+        if color == 'green':
+            why = 'green light'
+        elif self.start_first is not None and not self.start_seen and now - self.start_first >= self.start_gate_sec:
+            why = f'no light in {self.start_gate_sec:.1f} s'
+        if why is not None:
+            self.start_ok = True
+            self.get_logger().info(f'fast start gate open: {why}')
+            return decision
+        if decision.target_speed_mps > 0.0:
+            from ..decision import Decision
+            return Decision(Mode.WAIT, reason='start_gate')
+        return decision
 
     def log_stop(self, now, decision, traffic):
         """While the car stands still, log why once a second (scoring-server runs have no other trace)."""
@@ -281,6 +351,8 @@ class FastAutonomy(HanyangAutonomy):
             self.pedestrians.shift_bounds = (float(data.get('min', 0.0)), float(data.get('max', 0.0)))
             self.lane_slope = float(data.get('slope', 0.0))
             self.line_x = float(data.get('line_x', self.line_x))
+            self.zone_on = bool(data.get('zone', False))
+            self.avoid_offset = float(data.get('avoid_offset', 0.0))
             ego = data.get('ego_x')
             self.ego_x = None if ego is None else float(ego)
             self.avoid_reason = str(data.get('avoid_reason', ''))

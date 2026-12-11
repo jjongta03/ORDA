@@ -109,23 +109,6 @@ def main():
     def t_at(x):
         return next((p[0] for p in S if p[1] >= x), None)
 
-    print('SECTIONS')
-    try:
-        first22 = next(p[0] for p in S if p[2][1] >= 22.1)
-        tw = next(p[0] for p in S if p[0] > 5 and p[2][4] == 'SIGNAL_WAIT')
-        dec = max(p[0] for p in S if p[0] < tw and p[2][2] >= 21.5)
-        reg = next(p[0] for p in S if p[0] > tw and p[2][1] >= 22.1)
-        xe = next((p[0] for p in S if p[0] > E['cone exit'] and p[2][1] >= 22.0), total)
-        W = [('start', 0, first22), ('to zone', first22, E['zone ON']), ('zone', E['zone ON'], E['zone OFF']),
-             ('zone->signal', E['zone OFF'], dec), ('signal brake+wait+go', dec, reg),
-             ('lap2->cone approach', reg, E['cone APPROACH']), ('cone approach', E['cone APPROACH'], E['cone TURN_IN']),
-             ('cone turn-in', E['cone TURN_IN'], E['CONE selected']), ('corridor', E['CONE selected'], E['cone exit']),
-             ('exit->22', E['cone exit'], xe)]
-        for w in W:
-            win(*w)
-    except (StopIteration, KeyError, ValueError) as e:
-        print('  sections incomplete', repr(e))
-    print('CROSSWALKS (odometer windows; clearance = LiDAR min distance to the car front half, m)')
     scans = []
     rec = os.path.join(run, 'rec.jsonl')
     if os.path.exists(rec):
@@ -153,6 +136,27 @@ def main():
                 if best is None or g < best[0]:
                     best = (g, t, fx, lx)
         return best
+    print('SECTIONS')
+    try:
+        first22 = next(p[0] for p in S if p[2][1] >= 22.1)
+        tw = next(p[0] for p in S if p[0] > 5 and p[2][4] == 'SIGNAL_WAIT')
+        dec = max(p[0] for p in S if p[0] < tw and p[2][2] >= 21.5)
+        reg = next(p[0] for p in S if p[0] > tw and p[2][1] >= 22.1)
+        xe = next((p[0] for p in S if p[0] > E['cone exit'] and p[2][1] >= 22.0), total)
+        W = [('start', 0, first22), ('to zone', first22, E['zone ON']), ('zone', E['zone ON'], E['zone OFF']),
+             ('zone->signal', E['zone OFF'], dec), ('signal brake+wait+go', dec, reg),
+             ('lap2->cone approach', reg, E['cone APPROACH']), ('cone approach', E['cone APPROACH'], E['cone TURN_IN']),
+             ('cone turn-in', E['cone TURN_IN'], E['CONE selected']), ('corridor', E['CONE selected'], E['cone exit']),
+             ('exit->22', E['cone exit'], xe)]
+        for w in W:
+            win(*w)
+            if w[0] == 'zone' and scans:
+                c = clearance(w[1], w[2])
+                if c:
+                    print(f'      lidar min clearance {c[0]:.2f} m at {c[1]:.1f}s (fwd {c[2]:+.1f}, left {c[3]:+.1f})')
+    except (StopIteration, KeyError, ValueError) as e:
+        print('  sections incomplete', repr(e))
+    print('CROSSWALKS (odometer windows; clearance = LiDAR min distance to the car front half, m)')
     for name, a, b in CW:
         ta, tb = t_at(a), t_at(b)
         if ta is None or tb is None:

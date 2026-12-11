@@ -38,6 +38,13 @@ hanyang_autonomy:
     fast_merge_lead_latency_sec: 0.15
     # Cone-exit merge target right of the centre line (1.2 original; 2.0 = lane 2 centre, use with lane_node fast_post_cone_lane2).
     fast_merge_target_offset_m: 1.2
+    # First start only after a green light box (or 3 s of traffic frames with no light at all). Run 1211 Z165_1: the
+    # camera came up late, the first frame had no light box -> left on red, SIGNAL +10 at 1.2 s. Z165b/Z165y/A1: 16/16
+    # opened on green, start time unchanged.
+    fast_start_gate_sec: 3.0
+    # Zone exit: hold this speed after the zone until the bypass offset / steering settle (0 = off). Tried with
+    # zone_speed 16.5 (Z165y): costs ~0.25 s, zone 16.5 still failed on the yellow car -> off.
+    fast_zone_exit_speed_mps: 0.0
     # Held at a red light that then left the view (car stopped askew): release after 10 s without any light box
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
     fast_traffic_lost_release_sec: 10.0

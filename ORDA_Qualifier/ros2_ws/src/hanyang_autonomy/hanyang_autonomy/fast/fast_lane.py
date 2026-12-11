@@ -124,6 +124,7 @@ class FastLaneNode(LaneNode):
                 self.get_logger().info(f'fast return smoothing {smooth:+.2f} (planner {d.offset_m:+.2f}) '
                                        f'{self.avoid.state} v={speed_mps:.1f}', throttle_duration_sec=0.3)
                 d = AvoidDecision(d.active, smooth, d.speed_limit_mps)
+            self.last_avoid_offset = float(d.offset_m)     # incl. the return smoother after the zone
             return d
 
         # Gentle return to the base lane after a bypass (entry_tune.ReturnSmoother); 0 = off.
@@ -192,6 +193,7 @@ class FastLaneNode(LaneNode):
         self.fit_slope = 0.0
         self.line_x = 0.0
         self.fit_a = None
+        self.last_avoid_offset = 0.0
 
         # Off by default (fast_curve_match_gain 0): remove the excess bend steering at speed.
         self.curve_match_gain = float(self.declare_parameter('fast_curve_match_gain', 0.0, ro).value)
@@ -429,7 +431,9 @@ class FastLaneNode(LaneNode):
                                                                  else round(-self.fit_a - self.base_offset, 3)),
                                                        'avoid_reason': self.avoid.limit_reason or '',
                                                        'entry': self.entry_state(),
-                                                       'avoiding': self.avoid.state != 'NORMAL'})))
+                                                       'avoiding': self.avoid.state != 'NORMAL',
+                                                       'zone': bool(self.confirm.zone),
+                                                       'avoid_offset': round(self.last_avoid_offset, 3)})))
 
     def entry_state(self):
         """Cone entry phase and brake profile, for the pedestrian timing in fast_main."""
