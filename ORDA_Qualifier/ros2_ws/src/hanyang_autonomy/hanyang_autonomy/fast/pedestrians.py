@@ -105,6 +105,11 @@ class PedestrianConfig:
     # and the car stood, then re-accelerated (gs v10 CW3: 22.2 -> 0 m/s, ~2.5 s). Standing / in-path /
     # TTC caps unchanged.
     crossing_stop_curve: bool = False
+    # Return to lane 1 once the reason for a shift is shift_hold_m behind and lane 1 is full-speed safe.
+    # Without it the legacy choice keeps the current shift whenever that is safe and renews the hold every
+    # frame, so the shift ended only when the parked-car zone revoked it: the car entered the zone in lane 2
+    # and had to dodge the blue car (1211 runs: +3.6 m from the CW1 runners until zone ON ~30 m later).
+    return_when_clear: bool = False
 
 
 def observe(box, image_width, image_height, config):
@@ -162,6 +167,7 @@ class PedestrianPlanner:
         self.passing = []
         self.shift_request = 0.0
         self.shift_hold_until = 0.0
+        self.shift_reason_odo = None       # odometer of the last frame that needed the shift
         self.shift_bounds = (0.0, 0.0)     # feasible lane shift range from fast_lane
         # Optional callable: distance ahead [m] -> speed [m/s] another limiter will hold the car to there
         # (cone entry brake, zone cap), or None. The timing of passing people uses it; braking does not.
@@ -232,6 +238,14 @@ class PedestrianPlanner:
             # Always the window check: the pass-before rule alone let the car run into people
             # (runs 214046, 234117).
             return self.full_speed_safe(t, ego_speed, shift, res[1])
+        if c.return_when_clear and current != 0.0:
+            # Shift kept by inertia: release it once nothing needs it any more.
+            back = evaluate(0.0)
+            if not full(back):
+                self.shift_reason_odo = self.odometer
+            elif (self.shift_reason_odo is None
+                  or self.odometer - self.shift_reason_odo >= c.shift_hold_m):
+                best = back
         if c.ordered_choice and shift_allowed and c.shift_enabled and not full(best):
             movers = [vx for (z, _, vx, n) in best[2]
                       if n >= c.shift_min_points and c.moving_speed_mps <= abs(vx) <= c.shift_max_runner_mps and z > 0]
@@ -275,8 +289,12 @@ class PedestrianPlanner:
             tr.committed = flag
         best = best[:4]
         (self.cap, self.reason), target, self.people, self.passing = best
+        if target != 0.0 and target != current:
+            self.shift_reason_odo = self.odometer       # a new shift was chosen for people
         if target != 0.0:
             self.shift_hold_until = self.odometer + c.shift_hold_m
+        elif c.return_when_clear and current != 0.0:
+            pass                                          # released above after shift_hold_m
         elif self.shift_request != 0.0 and self.odometer < self.shift_hold_until and shift_allowed:
             target = self.shift_request                       # people beside the car: do not swing back yet
         self.shift_request = target
