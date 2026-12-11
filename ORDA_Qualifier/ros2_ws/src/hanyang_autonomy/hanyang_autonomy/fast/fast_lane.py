@@ -96,6 +96,7 @@ class FastLaneNode(LaneNode):
                 if over > 0:
                     a.offset -= a.side * over
                     d = AvoidDecision(d.active, d.offset_m - a.side * over, d.speed_limit_mps)
+            d = self.drift_cap(d)
             d = self.person_release(d)
             if self.avoid_preview_gain > 0 and a.state in ('AVOID_OUT', 'RETURN') and d.active:
                 cc = self.pipeline.controller.cfg
@@ -132,6 +133,11 @@ class FastLaneNode(LaneNode):
             float(self.declare_parameter('fast_return_per_m', 0.12, ro).value),
             float(self.declare_parameter('fast_return_min_rate_mps', 0.5, ro).value))
         self.avoid.update = zone_update
+        # Bypass target at most this far beyond the no-drift requirement (extent + half width + margin + 0.05);
+        # < 0 = off. The planner adds the car's lag behind its own offset ('drift', up to 1 m) to the bypass
+        # and only ever widens it, so the yellow-car bypass ratcheted from +2.5 to +3.2 m (full lane 2), the red
+        # car then blocked that line and the car swung back (1212 R1b: 2 swings; 1211 DNF: offset +4.03).
+        self.drift_cap_m = float(self.declare_parameter('fast_avoid_drift_cap_m', -1.0, ro).value)
         # Aim the lane controller at the bypass plan's offset at the look-ahead point (entry_tune.preview_offset).
         self.avoid_preview_gain = float(self.declare_parameter('fast_avoid_preview_gain', 0.0, ro).value)
         self.vehicle_reach_m = float(self.declare_parameter('fast_vehicle_reach_m', 0.0, ro).value)
@@ -359,6 +365,29 @@ class FastLaneNode(LaneNode):
             self.people_at = time.monotonic()
         except (ValueError, TypeError, IndexError):
             self.people = []
+
+    def drift_cap(self, d):
+        a = self.avoid
+        if (self.drift_cap_m < 0 or a.state not in ('AVOID_OUT', 'PASSING') or a.extent is None
+                or a.side not in (-1, 1)):
+            return d
+        half = a.cfg.vehicle_half_width_m + a.cfg.margin_m + 0.05
+        if a.side > 0:
+            limit = a.extent[1] + half + self.drift_cap_m - a.base_offset_m
+            over = a.target - limit
+        else:
+            limit = a.extent[0] - half - self.drift_cap_m - a.base_offset_m
+            over = limit - a.target
+        if over <= 0.01:
+            return d
+        self.get_logger().info(f'fast drift cap: target {a.target:+.2f} -> {limit:+.2f} '
+                               f'(extent {a.extent[0]:+.2f}..{a.extent[1]:+.2f})', throttle_duration_sec=0.3)
+        a.target = limit
+        if a.side * (a.offset - limit) > 0:          # already beyond: come back at the planner's rate
+            a.state = 'AVOID_OUT'
+        elif a.state == 'AVOID_OUT' and abs(a.offset - limit) < 0.01:
+            a.state = 'PASSING'                       # on the capped line (the planner compared the wider one)
+        return d
 
     def person_release(self, d):
         """Drop the 'unclassified' LiDAR hold when its obstacle is a camera-tracked person: the

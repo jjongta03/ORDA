@@ -42,5 +42,9 @@
 - 도구: `tools_fast/zone_lanes.py RUN` (구역 ON 때 ego_x, 차선 변경 횟수·시점, 구역 시간, LiDAR 최소 간격)
 - A-(1) 구현: `ped_return_when_clear`(새 옵션, 기본 false). 이동 이유가 shift_hold_m 지나고 1차선이 전속 안전하면 복귀. 시험 R1: ego@ON +0.2~+0.6, 구역 내 변경 2회.
 - 시뮬레이터 시작 실패(센서 토픽 0) 원인 = 남은 FastDDS 공유 메모리 → batch.sh가 매 시도 정리 + 시작 실패 재시도(최대 3)
-- 마지막 시험: R1b (ped_return_when_clear ×5)
-- 다음: R1b 확인 → 채택 시 avoid_margin_m 0.5 / 0.45 / 0.4 (최소 횡간격 기록) → zone_speed 16.5 / 18 × avoid_lateral_per_m 0.5 / 0.6 / 0.7
+- **채택: ped_return_when_clear true** (R1+R1b 8/8 무페널티, 평균 44.73). 구역 시간은 그대로(15 m/s 상한).
+- CZ1 corridor planner 재시험: 기각(노란 차 간격 0.46~0.60 m, VEHICLE ×2, DNF 1).
+- 원인 분석: 1차선 진입이어도 노란 차 회피 목표가 +2.5 → +3.2(2차선 전체)로 커짐 = 회피 플래너의 drift 항(차가 오프셋보다 늦는 만큼 더 비킴, 넓히기만 함) → 빨간 차가 그 선을 막아 다시 왼쪽으로. 1211 DNF의 +4.03도 같은 기제로 보임.
+  새 옵션 `fast_avoid_drift_cap_m`(fast_lane, 기본 -1 꺼짐): 회피 목표를 drift 없는 필요량 + cap으로 제한.
+- 마지막 시험: M1 (avoid_margin_m 0.5, 0.4 각 5회) → DC1 (drift cap 0.2, 5회) 대기열
+- 다음: 둘 중 구역 내 흔들림이 사라지는 쪽으로 zone_speed 16.5 / 18 × avoid_lateral_per_m 0.5 / 0.6 / 0.7
