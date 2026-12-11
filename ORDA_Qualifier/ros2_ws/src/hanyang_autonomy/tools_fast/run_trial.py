@@ -176,6 +176,9 @@ def main():
             if stack.poll() is not None:
                 print('stack exited', flush=True)
                 break
+            if time.time() - t_sim > 100 and 'mode=LANE' not in (run_dir / 'stack.log').read_text(errors='replace'):
+                print('simulator start failure (car never left SAFE_STOP in 100 s)', flush=True)
+                break
             if sim.poll() is not None:
                 print('simulator exited', flush=True)
                 break
