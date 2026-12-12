@@ -13,3 +13,21 @@ def steering_yaw(steering, distance_m, wheelbase_m=2.5, max_wheel_angle_rad=0.55
     """Yaw [rad, right +] after driving distance_m with the given steering command (-100 left .. +100 right)."""
     s = max(-100.0, min(100.0, float(steering)))
     return max(0.0, distance_m) * math.tan(s / 100.0 * max_wheel_angle_rad) / wheelbase_m * yaw_gain
+
+
+def yaw_guard(slope, limit_rad, gain_per_rad):
+    """Steering correction that keeps the car's heading against the lane within +-limit_rad during a bypass.
+
+    slope = fitted centre-line dX/dZ at the car (fit.b): the car yawed right shows the line running left, so
+    slope < 0. Failed bypasses (1213_032138, 032658, 035737) reached slope -0.50 .. -0.55 and the line left the
+    image (line at 6 m ahead ~6 m to the left, lane_invalid -> RESPAWN); clean ones peaked at -0.41 .. -0.43.
+    Returns the steering units to add (+ right): turns back towards the lane by gain * excess heading.
+    """
+    if limit_rad <= 0.0:
+        return 0.0
+    yaw = -float(slope)                      # car heading right of the lane = positive
+    if yaw > limit_rad:
+        return -gain_per_rad * (yaw - limit_rad)
+    if yaw < -limit_rad:
+        return -gain_per_rad * (yaw + limit_rad)
+    return 0.0

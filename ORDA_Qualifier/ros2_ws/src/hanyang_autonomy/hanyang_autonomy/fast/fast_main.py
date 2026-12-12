@@ -66,6 +66,11 @@ class FastAutonomy(HanyangAutonomy):
         # (runs 164914, 165210 stopped for good at the corridor end, facing the road).
         self.cone_lost_merge_m = self.declare_parameter('fast_cone_lost_merge_min_m', 20.0).value
         self.cone_lost_merge_sec = self.declare_parameter('fast_cone_lost_merge_sec', 0.15).value
+        # Last resort for a cone-route deadlock (1213_040023: SAFE_STOP cone_timeout for 150 s, centre line in view):
+        # after this long in a cone_* SAFE_STOP with a valid lane result, the cones count as done and the lane
+        # drives again. 0 = off.
+        self.cone_stall_lane_sec = float(self.declare_parameter('fast_cone_stall_lane_sec', 0.0).value)
+        self.cone_stall_since = None
         self.cone_missing_since = None
         from .crossing import CrossingConfig, CrossingPlanner
         x_defaults = CrossingConfig()
@@ -145,6 +150,8 @@ class FastAutonomy(HanyangAutonomy):
         def decide(now, sensor_stamp_ns, sensor_problem='', traffic=None):
             self.perception_fallback(now, sensor_stamp_ns, sensor_problem)
             decision = engine_decide(now, sensor_stamp_ns, sensor_problem, traffic=traffic)
+            if self.cone_stall_lane(now, sensor_stamp_ns, decision):
+                decision = engine_decide(now, sensor_stamp_ns, sensor_problem, traffic=traffic)
             decision = self.start_gate(now, decision)
             self.log_stop(now, decision, traffic)
             dt = 0.0 if self.shape_tick is None else max(0.0, min(0.2, now - self.shape_tick))
@@ -285,6 +292,23 @@ class FastAutonomy(HanyangAutonomy):
             f'fast stop: mode={decision.mode.value} reason={decision.reason} started={self.engine.started} '
             f'perception_age={age} fallback={self.fallback_active} '
             f'traffic={getattr(traffic, "phase", None)} light={getattr(p.value, "traffic_signal", None) if p else None}')
+
+    def cone_stall_lane(self, now, sensor_stamp_ns, decision):
+        """True when the cone-route deadlock fallback switched the route back to the lane."""
+        e = self.engine
+        if (self.cone_stall_lane_sec <= 0 or e.route_mode != Mode.CONE or decision.mode != Mode.SAFE_STOP
+                or not decision.reason.startswith('cone_')):
+            self.cone_stall_since = None
+            return False
+        if self.cone_stall_since is None:
+            self.cone_stall_since = now
+        if now - self.cone_stall_since < self.cone_stall_lane_sec or e._problem('lane', now, sensor_stamp_ns):
+            return False
+        e.cone_completed, e.route_mode = True, Mode.LANE
+        self.cone_stall_since = None
+        self.get_logger().warning(f'fast: cone route stalled ({decision.reason}) for '
+                                  f'{self.cone_stall_lane_sec:.1f} s, lane valid -> LANE')
+        return True
 
     def update_cone_control(self, now):
         super().update_cone_control(now)

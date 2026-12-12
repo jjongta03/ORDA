@@ -73,6 +73,9 @@ hanyang_autonomy:
     # 12-12 attack mode (best single run): 14 -> best 44.28 (lap 2 17.37), 3/4 clean (1 exit stall + CONE). 13: best 44.91.
     # 12-13 XS14/XS15 on d1b7739: 15 -> 43.86 / 43.54 / 43.74 / 43.74 / 43.74 / 43.56 (6/6 clean, mean 43.70); 16: 1/3 PEDESTRIAN.
     fast_cone_exit_speed_mps: 15.0
+    # Cone-route deadlock fallback (1213_040023, sight margin 3: SAFE_STOP cone_timeout at 612 m for 150 s with the centre
+    # line in view, DNF): after 2 s in a cone_* SAFE_STOP with a valid lane result, drive the lane (cones done).
+    fast_cone_stall_lane_sec: 2.0
     fast_post_cone_m: 15.0
     # 14 -> 18: batch 1210-2153 post18 44.64 / 45.13 / 45.89 / 44.96, 4/4 clean (base 45.49 / 45.25 / 68.12R / 54.36).
     # 12-12 attack L2X (with fast_post_cone_lane2): 20 -> 44.51 / 44.52 / 44.84 / 44.48 (4/4, mean 44.59); 22.2 mean 44.65.

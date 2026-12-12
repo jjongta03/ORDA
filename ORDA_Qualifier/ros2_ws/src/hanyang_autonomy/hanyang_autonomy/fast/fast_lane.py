@@ -22,7 +22,7 @@ from ..lane import warp, yellow_lane_mask
 from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, preview_offset, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 from .zone_line import ZoneLine, ZoneLineConfig
-from .steer_yaw import steering_yaw
+from .steer_yaw import steering_yaw, yaw_guard
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
 APPLIED_TOPIC = '/autonomy/fast/lane_shift_applied'
@@ -256,6 +256,11 @@ class FastLaneNode(LaneNode):
         ecfg = self.entry.cfg
         self.curve_need = 100.0 * ecfg.wheelbase_m / (ecfg.yaw_gain * ecfg.max_wheel_angle_rad)
 
+        # Bypass heading guard (fast/steer_yaw.yaw_guard): limit [rad] of the car's heading against the lane while
+        # the avoidance planner is not NORMAL, gain [steering units / rad] beyond it. 0 = off.
+        self.avoid_yaw_limit = float(self.declare_parameter('fast_avoid_yaw_limit', 0.0, ro).value)
+        self.avoid_yaw_gain = float(self.declare_parameter('fast_avoid_yaw_gain', 300.0, ro).value)
+
         def shifted_compute(fit, speed_mps, extra_offset_m=0.0):
             self.fit_slope = float(fit.b)     # car yaw against the lane (dX/dZ of the centre line)
             self.line_x = float(fit.x_at(6.0))   # last seen centre line, for the lost-lane search
@@ -266,6 +271,12 @@ class FastLaneNode(LaneNode):
                 corr = curve_overshoot_correction(out.curvature, out.lookahead_m, cc.k_e, cc.k_psi,
                                                   self.curve_need, self.curve_match_gain)
                 out.steering_command = max(-100.0, min(100.0, out.steering_command + corr))
+            if out is not None and self.avoid_yaw_limit > 0 and self.avoid.state != 'NORMAL':
+                corr = yaw_guard(fit.b, self.avoid_yaw_limit, self.avoid_yaw_gain)
+                if corr:
+                    out.steering_command = max(-100.0, min(100.0, out.steering_command + corr))
+                    self.get_logger().info(f'fast yaw guard {self.avoid.state} slope={fit.b:+.3f} corr={corr:+.0f}',
+                                           throttle_duration_sec=0.2)
             return out
 
         self.pipeline.controller.compute = shifted_compute
