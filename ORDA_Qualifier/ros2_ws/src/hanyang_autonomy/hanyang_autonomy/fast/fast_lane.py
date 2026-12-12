@@ -265,6 +265,7 @@ class FastLaneNode(LaneNode):
         self.curve_match_gain = float(self.declare_parameter('fast_curve_match_gain', 0.0, ro).value)
         right_max = float(self.declare_parameter('fast_avoid_right_steer_max', 999.0, ro).value)
         self.avoid_right_max = right_max if right_max < 100.0 else None
+        self.zone_bypass_count, self.zone_last_state = 0, 'NORMAL'   # bypasses since zone ON (1 = yellow car)
         ecfg = self.entry.cfg
         self.curve_need = 100.0 * ecfg.wheelbase_m / (ecfg.yaw_gain * ecfg.max_wheel_angle_rad)
 
@@ -274,7 +275,8 @@ class FastLaneNode(LaneNode):
             self.fit_a = float(fit.a) if fit.valid else None   # centre line at the car (measured ego position)
             out = compute(fit, speed_mps, extra_offset_m + self.shift_applied)
             if (out is not None and self.avoid_right_max is not None and self.confirm.zone
-                    and self.avoid.state in ('AVOID_OUT', 'PASSING') and self.avoid.target > 0.3):
+                    and self.avoid.state in ('AVOID_OUT', 'PASSING') and self.avoid.target > 0.3
+                    and self.zone_bypass_count == 1):
                 # Rightward bypass (yellow car) on the zone's left bend: the swing comes from less left
                 # steering; a right command (+12..+39) turned the camera off the line (lane_lost PASSING,
                 # batches 1212-1857..1958, 5 runs).
@@ -571,8 +573,17 @@ class FastLaneNode(LaneNode):
         swing = max(abs(self.avoid.offset), abs(self.avoid.target))
         self.zone_speed = self.zone_small_speed if swing < self.zone_small_offset else self.zone_speed_cfg
 
+    def count_zone_bypass(self):
+        state = self.avoid.state
+        if not self.confirm.zone:
+            self.zone_bypass_count = 0
+        elif state == 'AVOID_OUT' and self.zone_last_state in ('NORMAL', 'RETURN'):
+            self.zone_bypass_count += 1
+        self.zone_last_state = state
+
     def on_image(self, msg):
         try:
+            self.count_zone_bypass()
             self.update_zone_cap()
             self.update_shift()
         except Exception as error:     # never break lane driving over the shift
