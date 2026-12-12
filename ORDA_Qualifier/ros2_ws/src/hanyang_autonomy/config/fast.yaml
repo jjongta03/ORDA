@@ -24,6 +24,8 @@ hanyang_autonomy:
     # Lap-2 CW3 only (cone-entry APPROACH): crossing-cap standoff / time margin (-1 = ped_ defaults 6.5 m / 0.45 s).
     fast_cw3_standoff_m: -1.0
     fast_cw3_time_margin_sec: -1.0
+    # Also after the cone exit (CW4) with the fast_cw3_* values.
+    fast_cw4_use_cw3_margins: false
     fast_glitch_hold_sec: 0.3
     # Off: v11 run 1 replayed a -98 steering for 0.6 s after the lane was lost on the yellow-car swing ->
     # swerved into it, obstacle_immediately_ahead, RESPAWN. 0 = the normal 0.3 s glitch hold.

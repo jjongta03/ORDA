@@ -78,6 +78,8 @@ class FastAutonomy(HanyangAutonomy):
         # Run 1212-1651 base-3: runner clear in 1.03 s, car 1.45 s away at 22 m/s, yet capped to 14 m/s.
         self.cw3_standoff = float(self.declare_parameter('fast_cw3_standoff_m', -1.0).value)
         self.cw3_margin = float(self.declare_parameter('fast_cw3_time_margin_sec', -1.0).value)
+        # Same CW3 standoff / margin also after the cone exit (CW4, the last crosswalk before the finish).
+        self.cw4_too = bool(self.declare_parameter('fast_cw4_use_cw3_margins', False).value)
         import dataclasses
         self.ped_config_base = self.pedestrians.config
         b = self.ped_config_base
@@ -347,6 +349,8 @@ class FastAutonomy(HanyangAutonomy):
         if self.ped_measured_lateral and self.ego_x is not None:
             lateral = self.ego_x
         cw3 = (self.entry_state or {}).get('phase') == 'APPROACH'
+        if self.cw4_too and self.shaper.post_cone_distance is not None:
+            cw3 = True
         self.pedestrians.config = self.ped_config_cw3 if cw3 else self.ped_config_base
         self.pedestrians.update(frame.stamp_ns / 1e9, frame, self.speed_mps,
                                 shift=lateral if fresh else 0.0,
