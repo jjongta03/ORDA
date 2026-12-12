@@ -18,7 +18,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, preview_offset, scaled_pursuit
+from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, preview_offset, scaled_pursuit, zone_approach_cap, avoidance_heading_damping, clamp_return_preview, adaptive_avoid_preview_gain, bound_avoidance_preview
 from .zone_corridor import CorridorConfig, ZoneCorridor
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
@@ -41,6 +41,7 @@ class FastLaneNode(LaneNode):
         self.zone_speed_cfg = self.zone_speed
         self.zone_small_speed = float(self.declare_parameter('fast_zone_small_speed_mps', 0.0, ro).value)
         self.zone_small_offset = float(self.declare_parameter('fast_zone_small_offset_m', 1.5, ro).value)
+        self.zone_approach_speed = float(self.declare_parameter('fast_zone_approach_speed_mps', 0.0, ro).value)
         # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
         self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
         cdef = CorridorConfig()
@@ -100,8 +101,20 @@ class FastLaneNode(LaneNode):
             if self.avoid_preview_gain > 0 and a.state in ('AVOID_OUT', 'RETURN') and d.active:
                 cc = self.pipeline.controller.cfg
                 look = min(cc.lookahead_max_m, max(cc.lookahead_min_m, cc.lookahead_base_m + cc.lookahead_gain_s * max(0.0, speed_mps)))
-                aimed = preview_offset(d.offset_m, a.target + (d.offset_m - a.offset), a.cfg.lateral_per_m, look,
-                                       self.avoid_preview_gain)
+                target = a.target + (d.offset_m - a.offset)
+                gain = self.avoid_preview_gain
+                if a.state == 'AVOID_OUT' and fit is not None and fit.valid:
+                    gain = adaptive_avoid_preview_gain(gain, d.offset_m, target, fit.heading_at(look),
+                                                       self.avoid_heading_preview_damping)
+                aimed = preview_offset(d.offset_m, target, a.cfg.lateral_per_m, look, gain)
+                if a.state == 'RETURN' and self.avoid_return_preview_clamp:
+                    # The planner offset defines the side of the base lane. The decision also
+                    # includes drift correction, which can already have the opposite sign.
+                    aimed = clamp_return_preview(a.offset, aimed)
+                if self.avoid_preview_road_bound:
+                    aimed = bound_avoidance_preview(aimed, a.base_offset_m, a.cfg.road_min_m,
+                                                    a.cfg.road_max_m, a.cfg.vehicle_half_width_m,
+                                                    a.cfg.margin_m)
                 if abs(aimed - d.offset_m) > 1e-3:
                     self.get_logger().info(f'fast avoid preview {d.offset_m:+.2f} -> {aimed:+.2f} ({a.state}, L={look:.1f})',
                                            throttle_duration_sec=0.3)
@@ -133,6 +146,9 @@ class FastLaneNode(LaneNode):
         self.avoid.update = zone_update
         # Aim the lane controller at the bypass plan's offset at the look-ahead point (entry_tune.preview_offset).
         self.avoid_preview_gain = float(self.declare_parameter('fast_avoid_preview_gain', 0.0, ro).value)
+        self.avoid_heading_preview_damping = float(self.declare_parameter('fast_avoid_heading_preview_damping', 0.0, ro).value)
+        self.avoid_return_preview_clamp = bool(self.declare_parameter('fast_avoid_return_preview_clamp', False, ro).value)
+        self.avoid_preview_road_bound = bool(self.declare_parameter('fast_avoid_preview_road_bound', False, ro).value)
         self.vehicle_reach_m = float(self.declare_parameter('fast_vehicle_reach_m', 0.0, ro).value)
         self.vehicle_width_m = float(self.declare_parameter('fast_vehicle_width_m', 1.2, ro).value)
         self.narrow_guard_m = float(self.declare_parameter('fast_narrow_guard_m', 0.0, ro).value)
@@ -194,6 +210,7 @@ class FastLaneNode(LaneNode):
 
         # Off by default (fast_curve_match_gain 0): remove the excess bend steering at speed.
         self.curve_match_gain = float(self.declare_parameter('fast_curve_match_gain', 0.0, ro).value)
+        self.avoid_heading_gain = float(self.declare_parameter('fast_avoid_heading_gain', 0.0, ro).value)
         ecfg = self.entry.cfg
         self.curve_need = 100.0 * ecfg.wheelbase_m / (ecfg.yaw_gain * ecfg.max_wheel_angle_rad)
 
@@ -201,6 +218,10 @@ class FastLaneNode(LaneNode):
             self.fit_slope = float(fit.b)     # car yaw against the lane (dX/dZ of the centre line)
             self.line_x = float(fit.x_at(6.0))   # last seen centre line, for the lost-lane search
             out = compute(fit, speed_mps, extra_offset_m + self.shift_applied)
+            if out is not None:
+                out.steering_command = avoidance_heading_damping(
+                    out.steering_command, out.heading_rad, self.avoid_heading_gain,
+                    self.confirm.zone and self.avoid.state != 'NORMAL')
             if out is not None and self.curve_match_gain > 0:
                 cc = self.pipeline.controller.cfg
                 corr = curve_overshoot_correction(out.curvature, out.lookahead_m, cc.k_e, cc.k_psi,
@@ -440,7 +461,16 @@ class FastLaneNode(LaneNode):
         if self.corridor_enabled:
             self.zone_speed = 0.0       # the corridor planner sets its own speed
             return
-        if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
+        if self.zone_speed_cfg <= 0:
+            return
+        if self.zone_approach_speed > self.zone_speed_cfg and self.avoid.state == 'NORMAL':
+            obstacle = self.avoid.corridor_obstacle
+            distance = obstacle[2] if obstacle is not None else None
+            self.zone_speed = zone_approach_cap(self.zone_speed_cfg, self.zone_approach_speed, distance,
+                                               self.detection_max_base + 5.0, 5.0)
+            return
+        if self.zone_small_speed <= self.zone_speed_cfg:
+            self.zone_speed = self.zone_speed_cfg
             return
         swing = max(abs(self.avoid.offset), abs(self.avoid.target))
         self.zone_speed = self.zone_small_speed if swing < self.zone_small_offset else self.zone_speed_cfg

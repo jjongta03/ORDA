@@ -61,6 +61,7 @@ class LaneNode(Node):
             for f in fields(ConfirmConfig)}), self.avoid.cfg.lidar_behind_camera_m)
         # Speed cap inside the avoidance zone (blue car .. traffic light); 0 = none.
         self.zone_speed = float(self.declare_parameter('zone_speed_mps', 0.0, ro).value)
+        self.defer_zone_end = bool(self.declare_parameter('avoid_defer_zone_end', False, ro).value)
         self.entry_enabled = bool(self.declare_parameter('entry_enabled', False, ro).value)
         entry_defaults = EntryConfig()
         self.entry = ConeEntry(EntryConfig(**{
@@ -165,7 +166,7 @@ class LaneNode(Node):
                 self.confirm.image_height = int(json.loads(msg.data)['image_height'])
             except Exception:
                 self.confirm.image_height = None
-            self.confirm.set_detections(*parsed)
+            self.confirm.set_detections(*parsed, hold_zone=self.defer_zone_end and self.avoid.state != 'NORMAL')
 
     def on_cones(self, msg):
         try:

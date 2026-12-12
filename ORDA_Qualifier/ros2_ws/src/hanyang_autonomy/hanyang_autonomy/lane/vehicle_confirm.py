@@ -75,10 +75,10 @@ class VehicleConfirmer:
         self.clear = 0
         self.clear_distance = 0.0
 
-    def set_detections(self, stamp_ns, boxes, vehicles=0, lights=0):
+    def set_detections(self, stamp_ns, boxes, vehicles=0, lights=0, hold_zone=False):
         self.detections = (stamp_ns, boxes, vehicles)
         self.light_frames = self.light_frames + 1 if lights else 0
-        if self.zone and self.light_frames >= self.cfg.zone_end_light_frames:
+        if self.zone and self.light_frames >= self.cfg.zone_end_light_frames and not hold_zone:
             self.zone = False
 
     def _camera_match(self, points, scan_ns):

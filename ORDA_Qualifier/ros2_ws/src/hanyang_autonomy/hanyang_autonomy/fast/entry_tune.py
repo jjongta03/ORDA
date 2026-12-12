@@ -161,3 +161,50 @@ def make_merge_steering(ct, road_target, offset_m):
     def road_target_compat(road, heading=(1., 0.), offset_m=1.2, ahead_m=4.):
         return target_fn(road, heading, offset_m, ahead_m)
     return road_target_compat, steering
+def zone_approach_cap(zone_speed, max_speed, obstacle_distance, detection_distance, decel):
+    """Allow a faster approach while retaining room to reach the avoidance speed."""
+    if max_speed <= zone_speed or decel <= 0 or obstacle_distance is None:
+        return zone_speed
+    import math
+    room = max(0.0, obstacle_distance - detection_distance)
+    return min(max_speed, math.sqrt(zone_speed * zone_speed + 2.0 * decel * room))
+
+
+def avoidance_heading_damping(steering, heading_rad, gain, active, max_correction=15.0):
+    """Increase heading feedback while avoiding, bounded to avoid a steering step."""
+    if not active or gain <= 0 or not math.isfinite(heading_rad):
+        return steering
+    correction = max(-max_correction, min(max_correction, gain * heading_rad))
+    return max(-100.0, min(100.0, steering + correction))
+
+
+def clamp_return_preview(current, preview):
+    """A return preview may approach the base lane, but may not cross it."""
+    if current > 0.0:
+        return max(0.0, preview)
+    if current < 0.0:
+        return min(0.0, preview)
+    return 0.0
+
+
+def adaptive_avoid_preview_gain(gain, offset, target, lane_heading, damping):
+    """Reduce outward preview when the car already points toward the bypass target."""
+    if gain <= 0 or damping <= 0 or not math.isfinite(lane_heading):
+        return gain
+    direction = target - offset
+    if abs(direction) < 1e-6:
+        return gain
+    # Lane heading is the road direction in the vehicle frame: negative means the car
+    # points right relative to the lane, matching a positive (rightward) bypass.
+    turning_toward = max(0.0, -math.copysign(1.0, direction) * lane_heading)
+    return gain / (1.0 + damping * turning_toward)
+
+
+def bound_avoidance_preview(preview, base_offset, road_min, road_max, half_width, margin):
+    """Keep the predicted vehicle centre within the planner's usable road bounds."""
+    room = max(0.0, half_width) + max(0.0, margin)
+    lo, hi = road_min + room - base_offset, road_max - room - base_offset
+    if lo > hi:
+        return preview  # no feasible interval; retain the planner's own emergency handling
+    return max(lo, min(hi, preview))
+

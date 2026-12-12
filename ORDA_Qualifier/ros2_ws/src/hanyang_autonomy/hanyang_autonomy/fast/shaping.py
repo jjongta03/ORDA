@@ -209,6 +209,7 @@ class StuckConfig:
     # Pushing against a curb (run 232016: 22 m/s command, 0.5-1.5 m/s measured for 20 s, no respawn).
     slow_sec: float = 1.5
     slow_mps: float = 2.0
+    slow_release_mps: float = 4.0    # tolerate small speed spikes while pushing against an edge
 
 
 class StuckGuard:
@@ -249,19 +250,23 @@ class StuckGuard:
     def apply(self, decision, now):
         c = self.config
         if self.measured_speed is not None and self.phase is None:
-            if self.last_cmd >= c.min_cmd_mps and abs(self.measured_speed()) < c.slow_mps:
-                self.slow_since = now if self.slow_since is None else self.slow_since
-            else:
+            measured = abs(self.measured_speed())
+            if self.last_cmd < c.min_cmd_mps or decision.mode not in (Mode.LANE, Mode.CONE) or decision.target_speed_mps < c.min_cmd_mps:
+                self.slow_since = None
+            elif self.slow_since is None and measured < c.slow_mps:
+                self.slow_since = now
+            elif self.slow_since is not None and measured >= max(c.slow_mps, c.slow_release_mps):
                 self.slow_since = None
         slow = self.slow_since is not None and now - self.slow_since >= c.slow_sec
         if c.enabled and self.phase is None and (slow or (self.still_since is not None
-                and now - self.still_since >= c.still_sec)) and self.last_cmd >= c.min_cmd_mps:
+                and now - self.still_since >= c.still_sec)) and self.last_cmd >= c.min_cmd_mps and (
+                decision.mode in (Mode.LANE, Mode.CONE) and decision.target_speed_mps >= c.min_cmd_mps):
             self.slow_since = None
             self.phase, self.phase_at = 'stop', now
             self.events += 1
             if self.log:
-                self.log(f'fast: stuck detected (image still {now - self.still_since:.1f} s at command '
-                         f'{self.last_cmd:.1f}), stop and reverse')
+                cause = 'low speed' if slow else f'image still {now - self.still_since:.1f} s'
+                self.log(f'fast: stuck detected ({cause} at command {self.last_cmd:.1f}), stop and reverse')
         if self.phase == 'stop':
             if now - self.phase_at >= c.stop_sec:
                 self.phase, self.phase_at = 'reverse', now

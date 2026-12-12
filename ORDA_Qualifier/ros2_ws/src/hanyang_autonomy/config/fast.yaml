@@ -233,11 +233,9 @@ lane_node:
     # Use the normal driving ceiling while bypassing a parked vehicle.
     avoid_speed_limit_mps: 22.2
     avoid_curve_lat_accel_mps2: 0.0
-    # fast: 15 m/s through the parked-car zone (22.2 hit the red car / left the road, run 170717).
-    # Back to 15 / 14 m: gs v5 (17 m/s + detection 16 m) 3/3 runs left the lane in the zone: a small non-vehicle
-    # return near the centre line taken as a new obstacle (+3.7 m swing), the car ended ~2 m inside the
-    # left curve after the zone and lost the line (DNF x2, RESPAWN x1).
-    zone_speed_mps: 15.0
+    # User-specified development target: 22 m/s while improving parked-car avoidance.
+    # This setting is experimental; obstacle and pedestrian safety limits still apply.
+    zone_speed_mps: 22.0
     # gs 12-10 19:10: 18 m/s for small swings (< 1.5 m: blue car, last car), 15 for the yellow car's 3.4 m swing.
     # Off again (0): zone failures (yellow car) clustered after this went in (batch 1943: 4/9; teammate ZS 2/12).
     fast_zone_small_speed_mps: 0.0
@@ -258,8 +256,12 @@ lane_node:
     fast_post_cone_lane2: false
     # Pedestrian lane-2 shift range (0 = no shift, brake for runners instead).
     fast_shift_max_m: 3.6
-    # Zone bypass: the lane controller aims at where the plan will be at the look-ahead point (0 = off).
-    fast_avoid_preview_gain: 1.0
+    # 22 m/s development candidate: temper the preview, add heading feedback during avoidance,
+    # and keep the previewed vehicle centre inside the road. Six trials: five penalty-free,
+    # one pedestrian penalty outside the car zone; further reliability trials are needed.
+    fast_avoid_preview_gain: 0.4
+    fast_avoid_heading_gain: 20.0
+    fast_avoid_preview_road_bound: true
     # Yellow centre-line mask ignores pixels inside YOLO vehicle boxes (yellow parked car has the line's hue).
     fast_lane_mask_vehicles: true
     # Debug frames for the zone / cone entry-exit ('' = off; batch variant 'dump' sets logs/frames).
