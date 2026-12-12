@@ -394,7 +394,7 @@ class FastLaneNode(LaneNode):
     def dump_frame(self, bgr, fit, speed_mps):
         import cv2
         from ..lane import bev
-        handoff = self.last_route_mode == 'CONE' or self.entry.phase != 'IDLE'
+        handoff = self.last_route_mode == 'CONE' or self.entry.phase != 'IDLE' or self.post_cone_lane2_on
         if not (self.confirm.zone or self.avoid.state != 'NORMAL' or handoff) or self.dump_n >= self.dump_max:
             return
         self.dump_seen += 1
