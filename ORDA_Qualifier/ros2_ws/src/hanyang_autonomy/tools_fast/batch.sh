@@ -20,7 +20,7 @@ for V in "$@"; do
       grep -q "mode=LANE" "$D/stack.log" 2>/dev/null && break
       echo "start failure $D (attempt $attempt), retry" >> $OUT
     done
-    python3 "$HERE/run_report.py" "$D" --brief >> $OUT 2>&1 || echo "report failed $D" >> $OUT
-    grep RESULT $OUT | tail -1
+    if python3 "$HERE/run_report.py" "$D" --brief >> $OUT 2>&1; then grep RESULT $OUT | tail -1
+    else echo "report failed $D" | tee -a $OUT; fi
   done
 done
