@@ -93,3 +93,11 @@
   분석: 신호 정지 위치는 일정(박스 0.25, 출발선 1.5 m 뒤), 출발 반응은 이미 0.1 s. 최고 판은 CW4 손실 0 — 남은 손실은 라바콘 구간(진입 14, 코리도 15~19, 출구 14).
   간헐적 RESPAWN: 정지차량 회피 오프셋 급변(3.6→4.1→-1.0) 후 lane_invalid. 다음: BEST12c(최고 기록 노리기), 회피 오프셋 급변 방지 검토.
   다른 Claude 세션이 같은 시뮬레이터를 쓸 때가 있음(포트 10000 사용 중) → 배치 시작 전 포트 확인.
+- 12-13 00:20 (22:10 방침) 구역 라인(zone_line, ZL1-ZL10) 성공률 < 30% → 보류(코드 ae15047, 기본 off).
+  CW1: XS1(xw_shift_full + ped_ttc_brake 0.5 front_only) CW1 손실 0.50 → 0.18-0.37. XS2(+ lane_node.avoid_standoff_m 3.0) 4/4 무페널티,
+  best 43.96, mean 44.35, CW1 손실 0.01-0.13 (05972fb). 남은 CW1 손실 = unclassified_clearance_wait(사람이 진로에서 사라진 뒤 3 스캔 동안 묵은 제동 상한).
+  다음: XS3(+ avoid_confirm_scans 1, 진행 중) → CW1 첫 프레임 crossing cap(12.4, 1틱) 제거 → 구역 손실 1.5 s(15 상한, CW3 게이트 때문에 이득이 총합에 안 옴) → 2랩 CW3/CW4 게이트.
+- 12-13 00:55 **새 최고 43.66 (XS7 s1m2_1, 무페널티)**. 후보 설정(전부 --set, fast.yaml 미변경):
+  hanyang_autonomy.xw_shift_full=true ped_ttc_brake_sec=0.5 ped_ttc_front_only=true ped_crossing_standoff_m=1.0 ped_time_margin_sec=0.2 ped_corridor_half_width_m=1.4,
+  lane_node.avoid_standoff_m=3.0 avoid_confirm_scans=1 zone_speed_mps=17.5. w14 3런 평균 43.94(최고 평균). 1랩 25.7~26.2.
+  ZIP 조건(<= 43.56) 미달. 다음: XS8(margin 0.1+standoff 0 / W 1.3, 진행 중) → 구역 18.5/20 재시험(CW3 손실 줄었으므로) → fast.yaml 반영.
