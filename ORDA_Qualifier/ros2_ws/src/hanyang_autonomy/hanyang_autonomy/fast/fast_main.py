@@ -95,6 +95,9 @@ class FastAutonomy(HanyangAutonomy):
         self.sight_end = float(self.declare_parameter('fast_cone_sight_end_mps', 12.0, ro).value)
         self.sight_margin = float(self.declare_parameter('fast_cone_sight_margin_m', 4.0, ro).value)
         self.sight_fallback = float(self.declare_parameter('fast_cone_sight_fallback_mps', 16.0, ro).value)
+        # Hold the farthest corridor point seen for this long (entry_tune.SightMemory); 0 = off.
+        from .entry_tune import SightMemory
+        self.sight_memory = SightMemory(float(self.declare_parameter('fast_cone_sight_hold_sec', 0.0, ro).value))
         self.plan_target, self.plan_target_at = None, None
         if self.ped_ceiling_enabled:
             self.pedestrians.speed_ceiling = self.ped_speed_ceiling
@@ -154,11 +157,16 @@ class FastAutonomy(HanyangAutonomy):
                 from .entry_tune import sight_speed_cap
                 m = self.cone_controller.measurement
                 centers = m.centers if m is not None and m.valid else ()
+                far = self.sight_memory.update(centers, max(0.0, self.speed_mps) * dt, now)
+                if far is not None:
+                    centers = ((far, 0.0),)
                 sight = sight_speed_cap(centers, self.sight_end, self.sight_decel, self.sight_margin,
                                         self.shaping.cone_track_speed_mps, self.sight_fallback)
                 if sight < shaped.target_speed_mps:
                     shaped = replace(shaped, target_speed_mps=sight)
                     self.shaper.cap_reason = 'cone_sight'
+            elif self.sight_memory.far_odo is not None:
+                self.sight_memory.reset()
             if shaped.mode in (Mode.LANE, Mode.CONE):
                 self.plan_target, self.plan_target_at = shaped.target_speed_mps, time.monotonic()
             shaped = self.zone_exit_hold(shaped, dt)

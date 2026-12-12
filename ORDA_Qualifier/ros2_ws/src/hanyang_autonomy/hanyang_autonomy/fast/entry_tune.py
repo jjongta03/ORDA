@@ -78,6 +78,34 @@ def sight_speed_cap(centers, end_speed_mps, decel_mps2, margin_m, max_speed_mps,
     return min(max_speed_mps, math.sqrt(end_speed_mps ** 2 + 2.0 * decel_mps2 * room))
 
 
+class SightMemory:
+    """Remembers the farthest corridor point seen (in odometry) for hold_sec, so a gate hidden for a
+    moment (cone occlusion, horizon 17 -> 10 -> 15 m within 0.3 s) does not brake the corridor.
+    hold_sec <= 0: off (returns the current view). Distances are ahead of the car, m."""
+
+    def __init__(self, hold_sec=0.0):
+        self.hold_sec = float(hold_sec)
+        self.reset()
+
+    def reset(self):
+        self.odo = 0.0
+        self.far_odo = None
+        self.far_at = None
+
+    def update(self, centers, travelled_m, now):
+        self.odo += max(0.0, float(travelled_m))
+        ahead = [x for x, _ in (centers or ()) if x > 0.0]
+        seen = max(ahead) if ahead else None
+        if self.hold_sec <= 0.0:
+            return seen
+        if seen is not None and (self.far_odo is None or self.odo + seen >= self.far_odo
+                                 or now - self.far_at > self.hold_sec):
+            self.far_odo, self.far_at = self.odo + seen, now
+        if self.far_odo is None or now - self.far_at > self.hold_sec:
+            return seen
+        return max(seen or 0.0, self.far_odo - self.odo)
+
+
 def curve_overshoot_correction(kappa, lookahead_m, k_e, k_psi, need_per_curvature, gain=1.0, max_abs=25.0):
     """Steering to add so a bend gets the steering it needs and no more. Aiming at the line point L ahead
     puts ~kappa (k_e L^2 / 2 + k_psi L) of bend steering in implicitly: at 22 m/s (L 9.5 m) ~1200 kappa
