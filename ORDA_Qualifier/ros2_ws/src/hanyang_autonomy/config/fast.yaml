@@ -267,8 +267,10 @@ lane_node:
     # Pedestrian lane-2 shift returns at 0.25 m/m (out at fast_shift_rate 0.15): the car reached the zone still in
     # lane 2 (debug frames 1211-0050). With ped_shift_hold_m 8 below (was 15).
     fast_shift_return_m_per_m: 0.25
-    # After the cone exit drive on to lane 2 (shift to fast_shift_max) instead of lane 1 (test variant).
-    fast_post_cone_lane2: false
+    # After the cone exit drive on to lane 2 (shift to fast_shift_max) instead of lane 1.
+    # 12-12 attack PL2+PL3 (12 runs): best 44.23, mean_ok 44.77 (10/11 clean, 1 CONE seen in baseline too); the CW4 runner
+    # comes from the right and is 'moving away' from lane 2 sooner (CW4 loss 0.3-0.6 in most runs).
+    fast_post_cone_lane2: true
     # Pedestrian lane-2 shift range (0 = no shift, brake for runners instead).
     fast_shift_max_m: 3.6
     # Zone bypass: the lane controller aims at where the plan will be at the look-ahead point (0 = off).
