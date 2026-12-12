@@ -20,15 +20,18 @@ p = CrossingPlanner(replace(PedestrianConfig(), **over), replace(CrossingConfig(
 p.shift_bounds = (-0.4, 3.6)
 rows = [json.loads(l) for l in open(run + '/rec.jsonl')]
 tm = next(x['t'] for x in rows if x['topic'] == 'speed' and x['data'] > 0.05)
-v = 0.0
+v, applied = 0.0, 0.0
 for x in rows:
     if x['topic'] == 'speed':
         v = x['data']
+    if x['topic'] == '/autonomy/fast/lane_shift_applied':     # recorded applied shift (lags the request)
+        d = x['data'] if isinstance(x['data'], dict) else json.loads(x['data'])
+        applied = float(d.get('applied', 0.0))
     if x['topic'] != '/autonomy/perception/detections':
         continue
     t = x['t'] - tm
     frame = decode_detections(json.dumps(x['data']))
-    p.update(frame.stamp_ns / 1e9, frame, v, shift=0.0, shift_allowed=True)
+    p.update(frame.stamp_ns / 1e9, frame, v, shift=applied, shift_allowed=True)
     if t0 <= t <= t1:
         cap = '-' if p.cap is None else f'{p.cap:4.1f}'
-        print(f'{t:6.2f} v={v:4.1f} cap={cap} shift={p.shift_request:+.1f} {p.reason[:50]} {p.people[:3]}')
+        print(f'{t:6.2f} v={v:4.1f} cap={cap} applied={applied:+.1f} shift={p.shift_request:+.1f} {p.reason[:50]} {p.people[:3]}')
