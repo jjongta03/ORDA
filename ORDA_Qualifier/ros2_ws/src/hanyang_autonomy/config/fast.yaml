@@ -1,5 +1,13 @@
 hanyang_autonomy:
   ros__parameters:
+    # 12-13 (22:10 directive) XS1-XS8/XS12: CW1 lane-2 shift at full speed, TTC emergency brake 0.5 s (front only),
+    # crossing cap arrives at the line (standoff 0) 0.1 s after the runner leaves a 1.4 m half-width corridor.
+    # 8/8 clean, mean 43.74, best 43.61 (zone_speed 17.5 in lane_node). Runner clearance 1.3-1.5 m at CW3.
+    xw_shift_full: true
+    ped_ttc_brake_sec: 0.5
+    ped_ttc_front_only: true
+    ped_time_margin_sec: 0.1
+    ped_corridor_half_width_m: 1.4
     # fast_main shaping (hanyang_autonomy/fast/shaping.py). fastB1/B2: 52.3 / 55.2 s, no penalties.
     fast_pass_speed: false
     # Crosswalks (fast/crossing.py): legacy planner, but no braking while it moves to lane 2 behind runners
@@ -17,7 +25,7 @@ hanyang_autonomy:
     # 12-12 attack PS1: crossing cap plans 5.0 m short of the person's line (6.5 default) -> 44.70 / 43.98 / 44.12 / 44.58
     # (4/4, mean 44.34; base 44.40 over 22 runs); 4.0 mean 44.59.
     # PS2: 5.5 -> 44.65 / 44.36 / 43.94 / 44.14 (mean 44.27); 4.5 mean 44.34; 5.0+time_margin 0.40 mean 44.35.
-    ped_crossing_standoff_m: 5.5
+    ped_crossing_standoff_m: 0.0
     # Off: batch 1210-1928 (3 runs each): on -> 55.98 / 46.19 / DNF and 51.45 / 55.80 / 46.45 (the car reached
     # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
     ped_crossing_stop_curve: false
@@ -216,6 +224,9 @@ perception_judge:
 
 lane_node:
   ros__parameters:
+    # 12-13 XS2/XS3: LiDAR unconfirmed-obstacle hold brakes to 3 m short (was 6) and waits 1 scan after it clears (was 3).
+    avoid_standoff_m: 3.0
+    avoid_confirm_scans: 1
     # 주행 라인: 중앙선 기준 오프셋 [m] (0 = 중앙선 위, + = 오른쪽, - = 왼쪽)
     # -2.0 = 1차선(중앙선 왼쪽) 중앙. 코스가 전부 왼쪽 커브라 안쪽 차선이 더 짧음 (룰북 3.3: 중앙선 침범 페널티 없음)
     lane_offset_m: -2.0
@@ -263,7 +274,7 @@ lane_node:
     # Back to 15 / 14 m: gs v5 (17 m/s + detection 16 m) 3/3 runs left the lane in the zone: a small non-vehicle
     # return near the centre line taken as a new obstacle (+3.7 m swing), the car ended ~2 m inside the
     # left curve after the zone and lost the line (DNF x2, RESPAWN x1).
-    zone_speed_mps: 15.0
+    zone_speed_mps: 17.5
     # gs 12-10 19:10: 18 m/s for small swings (< 1.5 m: blue car, last car), 15 for the yellow car's 3.4 m swing.
     # Off again (0): zone failures (yellow car) clustered after this went in (batch 1943: 4/9; teammate ZS 2/12).
     fast_zone_small_speed_mps: 0.0
