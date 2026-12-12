@@ -46,4 +46,4 @@
 - **핵심 발견**: CW3(2랩 라바콘 직전) 손실이 신호 출발 시각에 단조 의존(출발 1 s 빠르면 CW3 약 2 s 손해, 보행자 일정 고정). zone 16.5/17.5/18.5 모두 총합 이득 없음 → 구역 15 유지, B로 이동.
   나중에 다시: (a) 1랩을 훨씬 빠르게(출발 ≤ 23.5?) 해서 러너 전에 통과, (b) CW3에서 정지 대신 다른 대응(알고리즘)
 - 다음 시험 목록: exit 15 (B2) → post_cone 19/20 → 코리도 sight → 구역 속도 사다리 → margin·lateral_per_m 미세 → 코리도(sight decel/end, 미세) → 출구(fast_cone_exit_speed_mps 13, 14 …, post_cone 19 …) → 진입 → 신호 접근(늦게/부드럽게 제동이 초록을 앞당기는지 확인) → 보행자
-- **최고 기록: 44.28** (B1_ex14_1, 12-12 12:26, fast_cone_exit_speed_mps 14) / 공격판 ZIP: fast-44.28s 준비 중
+- **최고 기록: 44.28** (B1_ex14_1, 12-12 12:26, fast_cone_exit_speed_mps 14) / 공격판 ZIP: `hanyang_autonomy_fast_44.28s.zip` (태그 fast-44.28s = 6add051, 공식 흐름 3/3 완주)
