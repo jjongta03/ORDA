@@ -31,7 +31,10 @@ hanyang_autonomy:
     fast_cone_track_speed_mps: 19.0
     # ...but only while the corridor is seen far enough to brake to 12 m/s by its last visible gate
     # (fast/entry_tune.sight_speed_cap): long straight view -> 19, end/bend near -> 12 (16 without gates).
-    fast_cone_sight_decel_mps2: 8.0
+    # 12-12 attack C3 (lane2 base): hold 0.4 s + decel 10 together -> 44.42 / 44.09 / 44.29 / 44.09 (4/4, mean 44.22;
+    # base BASE12 mean 44.56); each alone no gain (sh04 mean 44.64, sd10 mean 44.77).
+    fast_cone_sight_decel_mps2: 10.0
+    fast_cone_sight_hold_sec: 0.4
     fast_cone_sight_end_mps: 12.0
     fast_cone_sight_margin_m: 4.0
     fast_cone_sight_fallback_mps: 16.0
