@@ -61,6 +61,9 @@ class CrossingConfig:
     # cones where the CW4 runner from the right is capped by the 5.5 m standoff + 0.45 s margin although it has
     # left lane 2 before the car arrives; 'any': every lane; 'off').
     release_full: str = 'off'
+    # 12-12 22:10 directive: while the car moves to lane 2 behind runners, no crossing cap at all (full speed);
+    # only the in-path / TTC brakes remain.
+    shift_full: bool = False
 
 
 class CrossingPlanner(PedestrianPlanner):
@@ -198,6 +201,11 @@ class CrossingPlanner(PedestrianPlanner):
         super().choose(t, ego_speed, shift, shift_allowed)
         target = self.shift_request
         if self.release_window(t, ego_speed, shift, target):
+            return
+        if (self.xc.shift_full and self.cap is not None and target > 0.0 and shift_allowed
+                and self.reason.startswith('crossing')):
+            self.cap, self.reason = None, f'shift full ({self.reason[:24]})'
+            self.option = self.reason
             return
         if (self.cap is None or target <= 0.0 or not shift_allowed
                 or self.reason.startswith(('ttc', 'in_path'))):

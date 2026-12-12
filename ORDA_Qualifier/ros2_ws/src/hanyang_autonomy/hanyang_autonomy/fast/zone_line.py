@@ -43,6 +43,9 @@ class ZoneLineConfig:
     home_per_m: float = 0.07        # approach to the home line
     # Once a left-side (lane-1) car is behind and none is ahead, the next one stands in lane 2: home moves here.
     home_after_left_X: float = float('nan')
+    # Until a right-side (lane-2) car has been passed the line stays on the lane-1 side (the zone starts at the
+    # blue lane-2 car; ZL9_3 entered still shifted by the crosswalk and hit it). NaN = off.
+    home_before_right_X: float = float('nan')
     behind_m: float = 8.0           # returns kept this far behind the camera
     step_m: float = 1.0
     cell_s_m: float = 0.5
@@ -85,6 +88,7 @@ class ZoneLine:
         self.ego = None
         self.ego_X = 0.0
         self.passed_left = False
+        self.passed_right = False
         self.closed_at = None
 
     # -- memory -------------------------------------------------------------------------------
@@ -192,6 +196,8 @@ class ZoneLine:
 
     def home_target(self):
         c = self.cfg
+        if not self.passed_right and not math.isnan(c.home_before_right_X):
+            return c.home_before_right_X
         if self.passed_left and not math.isnan(c.home_after_left_X):
             return c.home_after_left_X
         return c.home_X
@@ -211,7 +217,10 @@ class ZoneLine:
             self.add(lp, -1 if mean < 0.0 else 1)
             pts.extend(lp)
         obstacles = self.obstacles()
-        left = [o[0] for o in obstacles if o[2] < 0]
+        right = [o[0] for o in obstacles if o[2] > 0]
+        if right and max(right) < -c.ego_rear_m and not self.passed_right:
+            self.passed_right = True       # a lane-2 car is fully behind and none ahead
+        left = [o[0] for o in obstacles if o[2] < 0 and (self.passed_right or math.isnan(c.home_before_right_X))]
         if left and max(left) < -c.ego_rear_m and not self.passed_left:
             self.passed_left = True        # a lane-1 car is fully behind and none ahead
         n = int(c.horizon_m / c.step_m) + 1

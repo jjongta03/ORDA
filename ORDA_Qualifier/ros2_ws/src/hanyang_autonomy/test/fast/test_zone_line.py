@@ -70,6 +70,13 @@ class ZoneLineTest(unittest.TestCase):
         self.assertTrue(zl.passed_left)
         self.assertAlmostEqual(zl.plan[-1][1], 0.2, places=2)
 
+    def test_home_sequence_blue_yellow_red(self):
+        cars = [car_points(20.0, 1.5, 3.2), car_points(45.0, -2.8, -0.6), car_points(75.0, 1.8, 3.5)]
+        cfg = ZoneLineConfig(home_X=0.8, home_after_left_X=0.2, home_before_right_X=-1.0, home_per_m=0.12)
+        zl, caps, clear = drive(cars, cfg=cfg, steps=45, zone_on=True, start_X=0.8)
+        self.assertTrue(zl.passed_right and zl.passed_left)
+        self.assertGreater(clear, 0.2)
+
     def test_home_off_when_zone_off(self):
         zl, caps, clear = drive([], cfg=ZoneLineConfig(home_X=0.3), zone_on=False)
         self.assertAlmostEqual(zl.plan[-1][1], -2.0, places=2)
