@@ -60,3 +60,6 @@
   최근 12런: best 44.23(PL2), L2X pc20 4/4 mean 44.59. SE1(코리도)·Z6(구역 20/21.5) 이득 없음 — 총합은 CW3/CW4 보행자 게이트가 결정.
   남은 손실: 차선 2 이동 직후 차가 왼쪽으로 요(yaw) 복귀 → 보행자 vx 부호 뒤집힘(+3) → 0.2~0.3 s 감속. 시험: ped_slope_factor 0.4/0.6 (SF1).
   그다음: LiDAR unclassified hold의 사람 해제 거리(fast_person_release_min_m 6 → 4), CW4 time_margin.
+- 12-12 15:35 **현재 공격 설정 = laptime_fast acf9447**: 기존 + fast_post_cone_lane2 true + post_cone 20 + ped_slope_factor 0.3.
+  SF2 sf0.3: 44.23 / 44.63 / 44.41 / 44.24 (4/4, mean 44.38) — 평균 기준 최고. 최고 기록 44.23(공격판 ZIP 44.28 대비 -0.05, ZIP 조건 미달).
+  다음 시험: N1(post_cone 21 / exit 14.5 / ped_time_margin 0.40) → CW4 이후 가속(post-cone 거리 15 m 단축) → 신호 출발 가속 → 정지차량(구역 16~17, 단 CW3 게이트 주의)

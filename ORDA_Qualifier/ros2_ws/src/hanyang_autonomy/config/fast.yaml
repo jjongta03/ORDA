@@ -329,7 +329,8 @@ lane_node:
     # 14: E14+E14b 10/10 clean, no entry failure, lap 2 mean 17.89 (pedestrian-slowed run excluded) -> 14.
     entry_speed_mps: 14.0
     entry_turn_speed_mps: 14.0
-    entry_approach_decel_mps2: 15.0
+    # 12-12 attack E1: 18 -> 44.67 / 44.34 / 44.24 / 44.19 (4/4, mean 44.36; 15: best 44.23 mean 44.38).
+    entry_approach_decel_mps2: 18.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
     # the entrance (0.7 towards the left cone put the car ~1 m from the left row inside).
     entry_lidar_steer: true
