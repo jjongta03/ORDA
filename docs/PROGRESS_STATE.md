@@ -101,3 +101,7 @@
   hanyang_autonomy.xw_shift_full=true ped_ttc_brake_sec=0.5 ped_ttc_front_only=true ped_crossing_standoff_m=1.0 ped_time_margin_sec=0.2 ped_corridor_half_width_m=1.4,
   lane_node.avoid_standoff_m=3.0 avoid_confirm_scans=1 zone_speed_mps=17.5. w14 3런 평균 43.94(최고 평균). 1랩 25.7~26.2.
   ZIP 조건(<= 43.56) 미달. 다음: XS8(margin 0.1+standoff 0 / W 1.3, 진행 중) → 구역 18.5/20 재시험(CW3 손실 줄었으므로) → fast.yaml 반영.
+- 12-13 02:55 **현재 기준 = laptime_fast d1b7739 (fast.yaml 반영)**: 8/8 무페널티, 평균 43.74, 최고 43.61. 1랩 25.85~26.5.
+  기각: 구역 18.5(XS9, CW3 손실 증가+페널티 1), steer_cap 55(XS10, 1랩 -0.15지만 CW3 게이트로 총합 44.11), 사람 예측 해제(XS11, PEDESTRIAN).
+  핵심 제약: 1랩 단축분은 CW3 러너 게이트에서 다시 잃음(러너는 레이스 시각 고정). 남은 2랩 손실: 콘 접근 0.6, 회전 0.33, 코리도 0.77, 출구 0.32, CW4 0.27.
+  다음: XS13(W 1.3, 진행 중) → 코리도/출구(CW4 러너는 ~42.4 s에 차선 비움, 우리는 ~43.0 s 통과: 콘 구간 단축이 총합에 반영될 여지 0.5 s) → 구역 알고리즘.
