@@ -55,7 +55,8 @@ hanyang_autonomy:
     fast_cone_exit_speed_mps: 14.0
     fast_post_cone_m: 15.0
     # 14 -> 18: batch 1210-2153 post18 44.64 / 45.13 / 45.89 / 44.96, 4/4 clean (base 45.49 / 45.25 / 68.12R / 54.36).
-    fast_post_cone_speed_mps: 18.0
+    # 12-12 attack L2X (with fast_post_cone_lane2): 20 -> 44.51 / 44.52 / 44.84 / 44.48 (4/4, mean 44.59); 22.2 mean 44.65.
+    fast_post_cone_speed_mps: 20.0
     # Cone-exit hand-off with the lane not yet valid: replay the last cone command at 30 % steering for <= 0.5 s.
     fast_handoff_glitch_scale: 0.3
     fast_handoff_glitch_sec: 0.5
