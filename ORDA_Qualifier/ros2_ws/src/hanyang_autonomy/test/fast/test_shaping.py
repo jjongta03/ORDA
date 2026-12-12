@@ -184,6 +184,24 @@ class StuckSlowTest(unittest.TestCase):
         out = [g.apply(d, i * 0.05) for i in range(60)]
         self.assertIn((-4.0, 0.0), out)
 
+    def test_slow_trigger_with_logger_does_not_crash(self):
+        # 1213_033108: the slow check fired with still_since None and the log line raised TypeError.
+        from hanyang_autonomy.fast.shaping import StuckConfig, StuckGuard
+        from hanyang_autonomy.decision import Decision, Mode
+
+        class Base:
+            steering = 0.0
+            speed = 22.0
+
+            def apply(self, decision, now):
+                return 22.0, 0.0
+        logs = []
+        g = StuckGuard(Base(), StuckConfig(), log=logs.append, measured_speed=lambda: 1.0)
+        d = Decision(Mode.LANE, target_speed_mps=22.0, reason='lane_selected')
+        out = [g.apply(d, i * 0.05) for i in range(60)]
+        self.assertIn((-4.0, 0.0), out)
+        self.assertTrue(any('stuck detected' in m for m in logs))
+
     def test_accelerating_normally_is_not_stuck(self):
         from hanyang_autonomy.fast.shaping import StuckConfig, StuckGuard
         from hanyang_autonomy.decision import Decision, Mode

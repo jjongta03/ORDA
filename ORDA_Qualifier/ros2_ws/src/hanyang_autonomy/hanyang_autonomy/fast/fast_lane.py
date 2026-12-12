@@ -18,9 +18,11 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
+from ..lane import warp, yellow_lane_mask
 from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, preview_offset, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 from .zone_line import ZoneLine, ZoneLineConfig
+from .steer_yaw import steering_yaw
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
 APPLIED_TOPIC = '/autonomy/fast/lane_shift_applied'
@@ -277,7 +279,11 @@ class FastLaneNode(LaneNode):
             if (self.mask_vehicles and self.vehicle_boxes and self.vehicle_boxes_at is not None
                     and time.monotonic() - self.vehicle_boxes_at <= 0.25):
                 bgr = mask_boxes(bgr, self.vehicle_boxes, self.vehicle_src)
-            fit = original_fit(bgr, speed_mps, dt)
+            yaw = self.fit_yaw(speed_mps, dt)
+            if yaw is None:
+                fit = original_fit(bgr, speed_mps, dt)
+            else:
+                fit = self.pipeline.fitter.step(warp(yellow_lane_mask(bgr)), speed_mps, dt, yaw=yaw)
             if self.dump_dir:
                 try:
                     self.dump_frame(raw, fit, speed_mps)
@@ -286,6 +292,13 @@ class FastLaneNode(LaneNode):
             return fit
 
         self.pipeline.fit = masked_fit
+        # Centre-line prediction yaw from the commanded steering (fast/steer_yaw.py) instead of the lane's own
+        # curvature: 0 off, 1 only while the avoidance planner is not NORMAL (parked-car bypass), 2 always.
+        self.fit_yaw_mode = int(self.declare_parameter('fast_fit_steer_yaw', 0, ro).value)
+        self.cmd_steer, self.cmd_steer_at = 0.0, None
+        if self.fit_yaw_mode > 0:
+            from orda_interfaces.msg import OrdaDriveCommand
+            self.create_subscription(OrdaDriveCommand, '/orda/vehicle/command', self.on_command, 5)
         # Debug frames (zone, cone entry/exit): camera + centre-line fit + planned line, to dump_dir (cwd-relative).
         self.dump_dir = str(self.declare_parameter('fast_dump_dir', '', ro).value)
         self.dump_max = int(self.declare_parameter('fast_dump_max', 400, ro).value)
@@ -297,6 +310,17 @@ class FastLaneNode(LaneNode):
             self.dump_dir = os.path.join(self.dump_dir, time.strftime('%m%d-%H%M%S'))
             os.makedirs(self.dump_dir, exist_ok=True)
             self.get_logger().info(f'fast dump frames to {os.path.abspath(self.dump_dir)}')
+
+    def on_command(self, msg):
+        self.cmd_steer, self.cmd_steer_at = float(msg.steering_command), time.monotonic()
+
+    def fit_yaw(self, speed_mps, dt):
+        """Yaw for the centre-line prediction, or None to keep LaneFitter's lane-following assumption."""
+        if self.fit_yaw_mode <= 0 or self.cmd_steer_at is None or time.monotonic() - self.cmd_steer_at > 0.3:
+            return None
+        if self.fit_yaw_mode == 1 and self.avoid.state == 'NORMAL':
+            return None
+        return steering_yaw(self.cmd_steer, max(0.0, speed_mps) * dt)
 
     def on_detections(self, msg):
         self.detections_at = time.monotonic()
