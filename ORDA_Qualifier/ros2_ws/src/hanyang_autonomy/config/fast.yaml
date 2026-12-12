@@ -34,7 +34,8 @@ hanyang_autonomy:
     # 12-12 attack C3 (lane2 base): hold 0.4 s + decel 10 together -> 44.42 / 44.09 / 44.29 / 44.09 (4/4, mean 44.22;
     # base BASE12 mean 44.56); each alone no gain (sh04 mean 44.64, sd10 mean 44.77).
     fast_cone_sight_decel_mps2: 10.0
-    fast_cone_sight_hold_sec: 0.4
+    # C4: hold 0.6 -> 44.06 / 50.29 (CONE at 42.7, recurring) / 43.99 / 44.50 (mean_ok 44.18); decel 12 mean 44.51, end 13 mean 44.32.
+    fast_cone_sight_hold_sec: 0.6
     fast_cone_sight_end_mps: 12.0
     fast_cone_sight_margin_m: 4.0
     fast_cone_sight_fallback_mps: 16.0
