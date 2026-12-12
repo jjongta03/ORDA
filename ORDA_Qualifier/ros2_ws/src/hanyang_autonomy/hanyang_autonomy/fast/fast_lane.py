@@ -263,6 +263,8 @@ class FastLaneNode(LaneNode):
 
         # Off by default (fast_curve_match_gain 0): remove the excess bend steering at speed.
         self.curve_match_gain = float(self.declare_parameter('fast_curve_match_gain', 0.0, ro).value)
+        right_max = float(self.declare_parameter('fast_avoid_right_steer_max', 999.0, ro).value)
+        self.avoid_right_max = right_max if right_max < 100.0 else None
         ecfg = self.entry.cfg
         self.curve_need = 100.0 * ecfg.wheelbase_m / (ecfg.yaw_gain * ecfg.max_wheel_angle_rad)
 
@@ -271,6 +273,12 @@ class FastLaneNode(LaneNode):
             self.line_x = float(fit.x_at(6.0))   # last seen centre line, for the lost-lane search
             self.fit_a = float(fit.a) if fit.valid else None   # centre line at the car (measured ego position)
             out = compute(fit, speed_mps, extra_offset_m + self.shift_applied)
+            if (out is not None and self.avoid_right_max is not None and self.confirm.zone
+                    and self.avoid.state in ('AVOID_OUT', 'PASSING') and self.avoid.target > 0.3):
+                # Rightward bypass (yellow car) on the zone's left bend: the swing comes from less left
+                # steering; a right command (+12..+39) turned the camera off the line (lane_lost PASSING,
+                # batches 1212-1857..1958, 5 runs).
+                out.steering_command = min(out.steering_command, self.avoid_right_max)
             if out is not None and self.curve_match_gain > 0:
                 cc = self.pipeline.controller.cfg
                 corr = curve_overshoot_correction(out.curvature, out.lookahead_m, cc.k_e, cc.k_psi,
