@@ -22,10 +22,10 @@ hanyang_autonomy:
     # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
     ped_crossing_stop_curve: false
     # Lap-2 CW3 only (cone-entry APPROACH): crossing-cap standoff / time margin (-1 = ped_ defaults 6.5 m / 0.45 s).
-    fast_cw3_standoff_m: -1.0
-    fast_cw3_time_margin_sec: -1.0
+    fast_cw3_standoff_m: 1.5
+    fast_cw3_time_margin_sec: 0.15
     # Also after the cone exit (CW4) with the fast_cw3_* values.
-    fast_cw4_use_cw3_margins: false
+    fast_cw4_use_cw3_margins: true
     fast_glitch_hold_sec: 0.3
     # Off: v11 run 1 replayed a -98 steering for 0.6 s after the lane was lost on the yellow-car swing ->
     # swerved into it, obstacle_immediately_ahead, RESPAWN. 0 = the normal 0.3 s glitch hold.
@@ -45,7 +45,8 @@ hanyang_autonomy:
     fast_cone_sight_decel_mps2: 10.0
     # C4: hold 0.6 -> 44.06 / 50.29 (CONE at 42.7, recurring) / 43.99 / 44.50 (mean_ok 44.18); decel 12 mean 44.51, end 13 mean 44.32.
     fast_cone_sight_hold_sec: 0.6
-    fast_cone_sight_end_mps: 12.0
+    # gs x17s13 (cone exit 17 + merge gain 3.0): end 13 (12: 44.04-44.80 with a corridor-end cone_invalid every run).
+    fast_cone_sight_end_mps: 13.0
     fast_cone_sight_margin_m: 4.0
     fast_cone_sight_fallback_mps: 16.0
     # Pedestrian pass-before / window timing uses the speed other limiters will hold the car to ahead
@@ -68,7 +69,7 @@ hanyang_autonomy:
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
     fast_traffic_lost_release_sec: 10.0
     # 12-12 attack mode (best single run): 14 -> best 44.28 (lap 2 17.37), 3/4 clean (1 exit stall + CONE). 13: best 44.91.
-    fast_cone_exit_speed_mps: 14.0
+    fast_cone_exit_speed_mps: 17.0
     fast_post_cone_m: 15.0
     # 14 -> 18: batch 1210-2153 post18 44.64 / 45.13 / 45.89 / 44.96, 4/4 clean (base 45.49 / 45.25 / 68.12R / 54.36).
     # 12-12 attack L2X (with fast_post_cone_lane2): 20 -> 44.51 / 44.52 / 44.84 / 44.48 (4/4, mean 44.59); 22.2 mean 44.65.
@@ -162,7 +163,7 @@ hanyang_autonomy:
     cone_merge_timeout_sec: 90.0
     # 12-12 attack: 2.4 (exit 14 merges under-steered at -47..-53, then the lane hand-off swung -100 -> +35..+63).
     # MG2/MG3: 2.2 / 2.4 / 2.6 / 2.8 all 4/4; overshoot +2..+23 at 2.4, best mean_ok 44.85.
-    cone_merge_steering_gain: 2.4
+    cone_merge_steering_gain: 3.0
     cone_road_entry_clearance_m: 3.5
 
     # Lap-1 light (run 220905): box height ~0.124 before the crosswalk, ~0.137 just past it, and the
@@ -275,15 +276,16 @@ lane_node:
     fast_zone_small_offset_m: 1.5
     # Zone run-in (zone ON -> first bypass, car stays in lane 1 behind the blue car): this speed instead of
     # zone_speed_mps; the bypass hold still brakes by range. From the first bypass to zone OFF: zone_speed_mps. 0 = off.
-    fast_zone_free_speed_mps: 0.0
-    fast_zone_free_any_normal: false
+    # 12-12 gs x17s13 (batch 1212-2055): 43.83 / 43.75 / 43.63 / 43.85 (4/4, mean 43.77) with: zone free 18 (any normal), right-steer cap 20, CW3+CW4 margins 1.5 m / 0.15 s, cone exit 17 + merge gain 3.0, sight end 13.
+    fast_zone_free_speed_mps: 18.0
+    fast_zone_free_any_normal: true
     # After the first bypass the free speed is at most this (0 = fast_zone_free_speed_mps).
     fast_zone_free_after_mps: 0.0
     # LiDAR far range: brake at this rate to be at zone_speed_mps fast_zone_approach_start_m before a corridor obstacle (0 = off).
     fast_zone_approach_decel_mps2: 0.0
     fast_zone_approach_start_m: 16.0
     # Zone rightward bypass (yellow car, left bend): steering capped at this (right = +); >= 100 = off.
-    fast_avoid_right_steer_max: 999.0
+    fast_avoid_right_steer_max: 20.0
     # Zone: vehicle-sized (>= 1.2 m wide) corridor obstacle -> bypass planned from 18 m (others 14 m); a target
     # re-associated to a < 1 m return beside the car being passed may not widen the bypass. 0 = off.
     # Off: batch 1957 (18 m) -> 1 clean in 8: the extrapolated lane fit misplaced the blue car by ~2 m,
