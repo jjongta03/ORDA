@@ -275,6 +275,11 @@ lane_node:
     # zone_speed_mps; the bypass hold still brakes by range. From the first bypass to zone OFF: zone_speed_mps. 0 = off.
     fast_zone_free_speed_mps: 0.0
     fast_zone_free_any_normal: false
+    # After the first bypass the free speed is at most this (0 = fast_zone_free_speed_mps).
+    fast_zone_free_after_mps: 0.0
+    # LiDAR far range: brake at this rate to be at zone_speed_mps fast_zone_approach_start_m before a corridor obstacle (0 = off).
+    fast_zone_approach_decel_mps2: 0.0
+    fast_zone_approach_start_m: 16.0
     # Zone: vehicle-sized (>= 1.2 m wide) corridor obstacle -> bypass planned from 18 m (others 14 m); a target
     # re-associated to a < 1 m return beside the car being passed may not widen the bypass. 0 = off.
     # Off: batch 1957 (18 m) -> 1 clean in 8: the extrapolated lane fit misplaced the blue car by ~2 m,

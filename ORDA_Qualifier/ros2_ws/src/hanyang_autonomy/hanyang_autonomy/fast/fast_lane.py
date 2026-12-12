@@ -10,6 +10,7 @@ The avoidance planner's base offset moves with it, so its LiDAR corridor and eme
 shifted path. {applied, allowed} is published as JSON on /autonomy/fast/lane_shift_applied.
 """
 import json
+import math
 import time
 
 import rclpy
@@ -50,6 +51,14 @@ class FastLaneNode(LaneNode):
         # True: the free speed whenever the bypass is idle (NORMAL), not only before the first bypass;
         # LiDAR range braking (avoid hold) still slows the car for the next car ahead.
         self.zone_free_any = bool(self.declare_parameter('fast_zone_free_any_normal', False, ro).value)
+        # Free speed once a bypass has been done (the left bend follows the zone; 22.2 lost the lane there,
+        # batch 1212-1857 za222-4). 0 = fast_zone_free_speed_mps.
+        self.zone_free_after = float(self.declare_parameter('fast_zone_free_after_mps', 0.0, ro).value)
+        # Far range: a LiDAR obstacle in the corridor ahead -> brake along this deceleration so the car is at
+        # zone_speed_mps when it is fast_zone_approach_start_m away (the bypass is planned from ~14 m). 0 = off.
+        self.zone_app_decel = float(self.declare_parameter('fast_zone_approach_decel_mps2', 0.0, ro).value)
+        self.zone_app_start = float(self.declare_parameter('fast_zone_approach_start_m', 16.0, ro).value)
+        self.zone_done_one = False
         # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
         self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
         cdef = CorridorConfig()
@@ -532,12 +541,22 @@ class FastLaneNode(LaneNode):
         if self.zone_free_speed > self.zone_speed_cfg > 0:
             if not self.confirm.zone:
                 self.zone_bypassed = False
+                self.zone_done_one = False
             elif self.avoid.state != 'NORMAL':
                 self.zone_bypassed = True
+                self.zone_done_one = True
             elif self.zone_free_any:
                 self.zone_bypassed = False
+            free = self.zone_free_speed
+            if self.zone_done_one and self.zone_free_after > 0:
+                free = min(free, max(self.zone_speed_cfg, self.zone_free_after))
+            obstacle = getattr(self.avoid, 'corridor_obstacle', None)
+            if (self.zone_app_decel > 0 and self.confirm.zone and self.avoid.state == 'NORMAL'
+                    and obstacle is not None):
+                room = max(0.0, float(obstacle[2]) - self.zone_app_start)
+                free = min(free, math.sqrt(self.zone_speed_cfg ** 2 + 2.0 * self.zone_app_decel * room))
             # Outside the zone the cap is not applied: keep the free speed ready for the zone ON frame.
-            self.zone_speed = self.zone_speed_cfg if self.zone_bypassed else self.zone_free_speed
+            self.zone_speed = self.zone_speed_cfg if self.zone_bypassed else max(self.zone_speed_cfg, free)
             return
         if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
             return
