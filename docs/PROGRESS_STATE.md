@@ -109,3 +109,9 @@
   공식 흐름 3/3 완주 44.02 / 44.17 / 43.64. ZIP `hanyang_autonomy_fast_43.54s.zip` (submit.sh PASS 142 files). 제출은 사람.
   기각: exit 16(XS14, 1/3 PEDESTRIAN at CW4). 다음 ZIP 조건: 43.24 이하.
   다음: 진입 회전 15(이 기준에서 재시험) → 코리도 sight cap(19→14 감속 0.4 s) → post_cone(0.26) → 구역 알고리즘.
+- 12-13 03:50 기준 = laptime_fast 1d72813 (533269f 설정 + StuckGuard 로그 크래시 수정 c5a7d5c). fast-43.54s ZIP에는 이 크래시가 있음
+  (느림 판정으로 stuck 발동 시 fast_main 사망 -> DNF) -> 수정판 공식 흐름 3회 후 `hanyang_autonomy_fast_43.54s_fix1.zip`, 태그 fast-43.54s-fix1.
+  XS16 se14/ct20 무이득. XS17 진입 15: 43.52 / 43.59 (+ 구역 RESPAWN 2, 변경과 무관) -> 후보(최고 43.52).
+  구역 RESPAWN(노란 차 우회 중 lane_invalid): 1d 군집(8런 중 4) 후 0/8. fast_fit_steer_yaw(조향 기반 yaw) 효과 불명 -> 기본 off.
+  CW2 러너 그룹(30+런 중 1회 마주침) PEDESTRIAN: crossing cap(standoff 0/margin 0.1)이 감속하는 러너에 여유 없음. 위험 기대값 ~0.45 s.
+  다음: et15 재확인(4런) → CW2 안전 여유(standoff/margin을 CW2에서만? 위치 구분은 인식 기반이어야 함) 검토 → 구역 알고리즘.
