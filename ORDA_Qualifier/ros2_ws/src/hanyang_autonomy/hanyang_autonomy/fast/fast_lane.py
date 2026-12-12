@@ -209,6 +209,11 @@ class FastLaneNode(LaneNode):
         # Never release the LiDAR stop for a person this close (gs run 18:15: runner first seen 16 m ahead at
         # 15 m/s after the cone exit, the 0 m/s hold was released at ~7 m, PEDESTRIAN +15 s).
         self.person_release_min_m = float(self.declare_parameter('fast_person_release_min_m', 8.0, ro).value)
+        # A close person may still release the hold when every matched person is moving (|vx| >= 2.5, >= 3
+        # track points) and is predicted to be past this lateral band, on the side it is heading to, when the
+        # front bumper reaches its range (CW3 runner crossing just ahead, XS10).
+        self.person_release_predict = bool(self.declare_parameter('fast_person_release_predict', False, ro).value)
+        self.person_release_band_m = float(self.declare_parameter('fast_person_release_band_m', 2.0, ro).value)
         self.people = []
         self.people_at = None
         self.person_matched_at = None
@@ -446,7 +451,7 @@ class FastLaneNode(LaneNode):
             o = a.corridor_obstacle
             if o is None or not any(abs(o[2] - z) <= self.person_match_m for z, *_ in self.people):
                 return d
-            if o[2] < self.person_release_min_m:
+            if o[2] < self.person_release_min_m and not (self.person_release_predict and self.people_leaving(o[2])):
                 self.person_matched_at = None      # a close person keeps the hold, also the clearance wait
                 return d
             self.person_matched_at = now
@@ -455,6 +460,19 @@ class FastLaneNode(LaneNode):
         self.get_logger().info(f'fast person release {a.limit_reason} limit={d.speed_limit_mps:.1f}',
                                throttle_duration_sec=0.3)
         return AvoidDecision(False, 0.0, None)
+
+    def people_leaving(self, z_obstacle):
+        matched = [p for p in self.people if abs(p[0] - z_obstacle) <= self.person_match_m]
+        if not matched:
+            return False
+        v = max(1.0, self.speed_mps)
+        for z, x, vx, n in matched:
+            if n < 3 or abs(vx) < 2.5:
+                return False
+            xa = x + vx * max(0.0, z - 1.0) / v
+            if abs(xa) < self.person_release_band_m or xa * vx <= 0.0:
+                return False
+        return True
 
     def on_shift(self, msg):
         self.shift_target = max(self.shift_min, min(self.shift_max, float(msg.data)))
