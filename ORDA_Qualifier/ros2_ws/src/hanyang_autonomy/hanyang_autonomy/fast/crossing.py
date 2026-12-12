@@ -56,6 +56,11 @@ class CrossingConfig:
     dodge_brake_step_mps: float = 1.0  # no shift clears: smallest speed cut that does (0 = hybrid brake)
     dodge_brake_min_mps: float = 8.0
     dodge_front_extra_m: float = 1.0   # passing in front of a runner's whole predicted path: extra gap
+    # Hybrid: drop a legacy 'crossing' cap when the window check finds every person clear of the car's band at
+    # full speed in the lane the car is in ('lane2': only while shifted >= lane2_min_m, e.g. lane 2 after the
+    # cones where the CW4 runner from the right is capped by the 5.5 m standoff + 0.45 s margin although it has
+    # left lane 2 before the car arrives; 'any': every lane; 'off').
+    release_full: str = 'off'
 
 
 class CrossingPlanner(PedestrianPlanner):
@@ -192,6 +197,8 @@ class CrossingPlanner(PedestrianPlanner):
         TTC / in-path caps stay."""
         super().choose(t, ego_speed, shift, shift_allowed)
         target = self.shift_request
+        if self.release_window(t, ego_speed, shift, target):
+            return
         if (self.cap is None or target <= 0.0 or not shift_allowed
                 or self.reason.startswith(('ttc', 'in_path'))):
             return
@@ -207,6 +214,26 @@ class CrossingPlanner(PedestrianPlanner):
             self.cap, self.reason = None, f'lane2 full ({keep[4][:20]})'
         self.option = self.reason
 
+
+    def release_window(self, t, ego_speed, shift, target):
+        """release_full: no cap when the crossing cap's people are all clear at full speed where the car is."""
+        xc = self.xc
+        if (xc.release_full not in ('lane2', 'any') or self.cap is None or not self.reason.startswith('crossing')
+                or target != 0.0 and target != shift):
+            return False
+        if xc.release_full == 'lane2' and shift < xc.lane2_min_m:
+            return False
+        keep = ([tr.committed for tr in self.tracks], self.people, self.passing)
+        v = max(0.0, ego_speed)
+        conf = self.conflicts(self.people_for(t, v, shift, shift), v)
+        for tr, flag in zip(self.tracks, keep[0]):
+            tr.committed = flag
+        self.people, self.passing = keep[1], keep[2]
+        if conf:
+            return False
+        self.cap, self.reason = None, f'window full ({self.reason[:24]})'
+        self.option = self.reason
+        return True
 
     # ---- dodge --------------------------------------------------------------------------------
     def dodge_intervals(self, people, v, hold=None):
