@@ -56,3 +56,7 @@
   결승선은 CW4 선 뒤 ~16 m. ⇒ CW4 러너 뒤로 통과하는 한 하한 ≈ 43.9 s (44.28은 거의 하한). 1랩이 느리면 2랩이 빨라지는 이유도 이것.
   42 s대는 두 러너 모두 앞으로 통과(CW3 선 ≤ ~33.9 s, CW4 선 ≤ ~42.0 s)해야 가능 = 전 구간 1.5~2 s 단축 필요.
 - 진행 중: SE1(코리도 sight_end 13/14, sight 메모리 hold 0.4 s — 새 코드 entry_tune.SightMemory, 기본 off) → PL2(콘 후 2차선: 러너가 2차선을 ~0.7 s 먼저 비움, merge offset 2.0 변형)
+- 12-12 15:10 현재 공격 설정(laptime_fast 790766c): 기존 + fast_post_cone_lane2 true + fast_post_cone_speed_mps 20 (+ merge gain 2.4, exit 14).
+  최근 12런: best 44.23(PL2), L2X pc20 4/4 mean 44.59. SE1(코리도)·Z6(구역 20/21.5) 이득 없음 — 총합은 CW3/CW4 보행자 게이트가 결정.
+  남은 손실: 차선 2 이동 직후 차가 왼쪽으로 요(yaw) 복귀 → 보행자 vx 부호 뒤집힘(+3) → 0.2~0.3 s 감속. 시험: ped_slope_factor 0.4/0.6 (SF1).
+  그다음: LiDAR unclassified hold의 사람 해제 거리(fast_person_release_min_m 6 → 4), CW4 time_margin.

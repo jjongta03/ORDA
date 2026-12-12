@@ -11,6 +11,9 @@ hanyang_autonomy:
     # 2026-12-12 R1+R1b: release the CW1 lane-2 shift once nobody needs it (was kept by inertia until zone ON,
     # car entered the zone at +3.5 m and dodged the blue car). 8/8 clean, ego at zone ON +0.2..+0.6.
     ped_return_when_clear: true
+    # 12-12 attack SF1: lane-relative bearing yaw correction 0.4 (0 left the lane-2 shift's yaw-back as +3 m/s on leftward
+    # runners -> 4-6 m/s caps at CW4). sf0.4: 44.58 / 44.30 / 44.40 / 44.43 (4/4, mean 44.43); sf0.6 mean 44.65.
+    ped_slope_factor: 0.4
     # Off: batch 1210-1928 (3 runs each): on -> 55.98 / 46.19 / DNF and 51.45 / 55.80 / 46.45 (the car reached
     # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
     ped_crossing_stop_curve: false
