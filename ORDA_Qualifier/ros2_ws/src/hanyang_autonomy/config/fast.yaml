@@ -21,6 +21,9 @@ hanyang_autonomy:
     # Off: batch 1210-1928 (3 runs each): on -> 55.98 / 46.19 / DNF and 51.45 / 55.80 / 46.45 (the car reached
     # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
     ped_crossing_stop_curve: false
+    # Lap-2 CW3 only (cone-entry APPROACH): crossing-cap standoff / time margin (-1 = ped_ defaults 6.5 m / 0.45 s).
+    fast_cw3_standoff_m: -1.0
+    fast_cw3_time_margin_sec: -1.0
     fast_glitch_hold_sec: 0.3
     # Off: v11 run 1 replayed a -98 steering for 0.6 s after the lane was lost on the yellow-car swing ->
     # swerved into it, obstacle_immediately_ahead, RESPAWN. 0 = the normal 0.3 s glitch hold.

@@ -73,6 +73,17 @@ class FastAutonomy(HanyangAutonomy):
                                                    descriptor=ParameterDescriptor(read_only=True)).value
                     for f in fields(CrossingConfig)}
         self.pedestrians = CrossingPlanner(PedestrianConfig(**ped_values), CrossingConfig(**x_values))
+        # Lap-2 crosswalk before the cone barrier (CW3, inside the cone-entry APPROACH): the crossing cap's
+        # standoff / time margin only there (< 0 = use ped_crossing_standoff_m / ped_time_margin_sec).
+        # Run 1212-1651 base-3: runner clear in 1.03 s, car 1.45 s away at 22 m/s, yet capped to 14 m/s.
+        self.cw3_standoff = float(self.declare_parameter('fast_cw3_standoff_m', -1.0).value)
+        self.cw3_margin = float(self.declare_parameter('fast_cw3_time_margin_sec', -1.0).value)
+        import dataclasses
+        self.ped_config_base = self.pedestrians.config
+        b = self.ped_config_base
+        self.ped_config_cw3 = dataclasses.replace(
+            b, crossing_standoff_m=self.cw3_standoff if self.cw3_standoff >= 0 else b.crossing_standoff_m,
+            time_margin_sec=self.cw3_margin if self.cw3_margin >= 0 else b.time_margin_sec)
         # Pedestrian timing knows the cone-entry brake profile and the other speed caps (entry_tune).
         self.ped_ceiling_enabled = bool(self.declare_parameter(
             'fast_ped_speed_ceiling', True, ParameterDescriptor(read_only=True)).value)
@@ -335,6 +346,8 @@ class FastAutonomy(HanyangAutonomy):
         lateral = self.shift_applied
         if self.ped_measured_lateral and self.ego_x is not None:
             lateral = self.ego_x
+        cw3 = (self.entry_state or {}).get('phase') == 'APPROACH'
+        self.pedestrians.config = self.ped_config_cw3 if cw3 else self.ped_config_base
         self.pedestrians.update(frame.stamp_ns / 1e9, frame, self.speed_mps,
                                 shift=lateral if fresh else 0.0,
                                 shift_allowed=fresh and self.shift_allowed and steady,
