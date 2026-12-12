@@ -142,7 +142,9 @@ hanyang_autonomy:
     cone_tail_max_distance_m: 8.0
     cone_merge_max_distance_m: 24.0
     cone_merge_timeout_sec: 90.0
-    cone_merge_steering_gain: 2.0
+    # 12-12 attack: 2.4 (exit 14 merges under-steered at -47..-53, then the lane hand-off swung -100 -> +35..+63).
+    # MG2/MG3: 2.2 / 2.4 / 2.6 / 2.8 all 4/4; overshoot +2..+23 at 2.4, best mean_ok 44.85.
+    cone_merge_steering_gain: 2.4
     cone_road_entry_clearance_m: 3.5
 
     # Lap-1 light (run 220905): box height ~0.124 before the crosswalk, ~0.137 just past it, and the
