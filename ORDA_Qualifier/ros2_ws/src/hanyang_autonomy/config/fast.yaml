@@ -34,7 +34,8 @@ hanyang_autonomy:
     # (HY/PR runs: 8 of 20 dipped 16 -> 11.6 m/s at ~604 m). 0 = off. Not yet measured on the simulator.
     # Off again: gs v3 run 17:57 lost the corridor end at 16 m/s, merged, lane lost -> RESPAWN. The original
     # one-frame stop slowed the car before the corridor-end merge (teammate v3: 25/25 clean with it).
-    fast_cone_glitch_hold_sec: 0.0
+    # gs 12-12 cg03e13: 0.3 with the 13 m/s turn-in 4/4 clean (44.12 / 43.98 / 43.82 / 43.77); corridor-end cone_invalid otherwise steered 0 at 15 m/s.
+    fast_cone_glitch_hold_sec: 0.3
     # Corridor (TRACK) cap stays 16. 19 on v3 (gs PC, 12-10 17:34-17:38, 3/3 runs): corridor lost at its end
     # (37-41 m), the exit pair (TAIL, 12 m/s) never engaged, road merge at 19 m/s -> lane lost -> CONE +3, RESPAWN +10.
     fast_cone_track_speed_mps: 19.0
@@ -340,7 +341,7 @@ lane_node:
     # From the inner lane (-2 m), shift to the cone entrance at -2.5 m.
     entry_shift_offset_m: -0.5
     # Allow LiDAR gap steering slightly earlier as the open pole approaches.
-    entry_near_height_ratio: 0.40
+    entry_near_height_ratio: 0.38
     entry_turn_offset_m: -0.5
     # Entry speed at the pole and through the turn. Entered at 8, 12 and 16 m/s (runs 224307,
     # 224529, 224741; faster turns start earlier, cone_entry.py). At 22.2 m/s (run 230003) the
@@ -357,7 +358,8 @@ lane_node:
     # check flipped the turn-in steer -100 -> +15, car went straight into the mouth, DNF) and 18 DNF'd 1/5.
     # 14: E14+E14b 10/10 clean, no entry failure, lap 2 mean 17.89 (pedestrian-slowed run excluded) -> 14.
     entry_speed_mps: 14.0
-    entry_turn_speed_mps: 14.0
+    # gs 12-12 et13h38 + cg03e13 (8 runs): turn 13 + near height 0.38 -> 8/8 no penalty, 0 CONE; at 14 the turn-in hit full lock twice and clipped the funnel (CONE in 7 of 9 CONE runs).
+    entry_turn_speed_mps: 13.0
     # 12-12 attack E1: 18 -> 44.67 / 44.34 / 44.24 / 44.19 (4/4, mean 44.36; 15: best 44.23 mean 44.38).
     entry_approach_decel_mps2: 18.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
