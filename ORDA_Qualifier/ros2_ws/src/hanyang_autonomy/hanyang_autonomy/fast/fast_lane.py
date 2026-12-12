@@ -42,6 +42,11 @@ class FastLaneNode(LaneNode):
         self.zone_speed_cfg = self.zone_speed
         self.zone_small_speed = float(self.declare_parameter('fast_zone_small_speed_mps', 0.0, ro).value)
         self.zone_small_offset = float(self.declare_parameter('fast_zone_small_offset_m', 1.5, ro).value)
+        # Zone entry run-in: from zone ON until the first bypass starts the car stays in its lane, so it may
+        # drive at this speed there (the avoidance hold still brakes for range / confirmation); zone_speed_mps
+        # from the first bypass to zone OFF (yellow-car swing unchanged). 0 = off.
+        self.zone_free_speed = float(self.declare_parameter('fast_zone_free_speed_mps', 0.0, ro).value)
+        self.zone_bypassed = False
         # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
         self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
         cdef = CorridorConfig()
@@ -520,6 +525,14 @@ class FastLaneNode(LaneNode):
     def update_zone_cap(self):
         if self.corridor_enabled or self.zone_line_enabled:
             self.zone_speed = 0.0       # the corridor planner sets its own speed
+            return
+        if self.zone_free_speed > self.zone_speed_cfg > 0:
+            if not self.confirm.zone:
+                self.zone_bypassed = False
+            elif self.avoid.state != 'NORMAL':
+                self.zone_bypassed = True
+            # Outside the zone the cap is not applied: keep the free speed ready for the zone ON frame.
+            self.zone_speed = self.zone_speed_cfg if self.zone_bypassed else self.zone_free_speed
             return
         if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
             return
