@@ -160,3 +160,6 @@ Tools (development only, not used while driving):
   detection 16/18 m, hand-off smoothing, avoid glitch hold.
 - Rule note: fast_traffic_lost_release_sec releases a red hold only after 10 s with no light box at all (lost
   perception recovery, a visible light is always obeyed); not a timed start.
+- 12-12 22:40 룰 판단(zone line home line): 정지차량 구간이 시작됐다고 인식(파란 차 박스 + LiDAR)한 뒤에만, "주차 차량은 차선 안에 서 있고 1·2차선이 번갈아 나온다"는
+  사람이 허용한 순서 정보(12-12 22:10 방침: "순서 사전 정보는 인식 시점에만 사용")로 두 차선 사이 선(중앙선 기준 +0.3 m, 차선 상대값)을 목표로 둔다.
+  좌표·거리·시간 저장 없음, 실제 경계는 그 순간 LiDAR(16 m 이내)로 다시 제한. 출발 후 경과시간·위치 기반 동작이 아니므로 허용으로 판단.

@@ -20,6 +20,7 @@ from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
 from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, preview_offset, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
+from .zone_line import ZoneLine, ZoneLineConfig
 
 SHIFT_TOPIC = '/autonomy/fast/lane_shift'
 APPLIED_TOPIC = '/autonomy/fast/lane_shift_applied'
@@ -48,9 +49,51 @@ class FastLaneNode(LaneNode):
                                  for k in cdef.__dataclass_fields__})
         self.corridor = ZoneCorridor(ccfg)
         self.corridor_active = False
+        # Parked-car zone at full speed: one line through the gaps from remembered LiDAR returns (zone_line.py).
+        self.zone_line_enabled = bool(self.declare_parameter('fast_zone_line_enabled', False, ro).value)
+        zdef = ZoneLineConfig()
+        zcfg = ZoneLineConfig(**{k: type(getattr(zdef, k))(self.declare_parameter('zline_' + k, getattr(zdef, k), ro).value)
+                                 for k in zdef.__dataclass_fields__})
+        self.zone_line = ZoneLine(zcfg)
+        self.zone_line_active = False
+        self.zone_line_failed = False
+        self.zone_line_stall = 0.0
         original_update = self.avoid.update
 
         def zone_update(ranges, angle_min, angle_inc, fit, speed_mps, dt, range_min=0.15, range_max=35.0, **kw):
+            if self.zone_line_failed and not self.confirm.zone and self.avoid.state == 'NORMAL':
+                self.zone_line_failed = False          # next zone: try the line again
+            if self.zone_line_enabled and not self.zone_line_failed and self.entry.phase == 'IDLE' and (
+                    self.confirm.zone or (self.zone_line_active and abs(self.last_avoid_offset) > 0.05)):
+                if not self.zone_line_active:
+                    self.zone_line.reset()
+                    self.zone_line_active = True
+                    self.get_logger().info('fast zone line ON')
+                clusters = self.avoid._clusters(ranges, angle_min, angle_inc, range_min, range_max)
+                if not self.confirm.zone:
+                    clusters = []          # zone over: remembered returns only, then back to the base lane
+                cc = self.pipeline.controller.cfg
+                look = min(cc.lookahead_max_m, max(cc.lookahead_min_m, cc.lookahead_base_m + cc.lookahead_gain_s * max(0.0, speed_mps)))
+                zl = self.zone_line
+                aim, cap = zl.update(clusters, fit, speed_mps, dt, self.avoid.base_offset_m, look, bool(self.confirm.zone))
+                pl = zl.plan
+                self.get_logger().info(
+                    f'fast zone line {zl.reason} aim={aim:+.2f} ego={zl.ego:+.2f} '
+                    f'plan@0/10/20/30={pl[0][1]:+.2f}/{pl[10][1]:+.2f}/{pl[20][1]:+.2f}/{pl[30][1]:+.2f} '
+                    f'cor={zl.correction:+.2f} obs={len(zl.cells)} cap={"-" if cap is None else f"{cap:.1f}"} v={speed_mps:.1f}',
+                    throttle_duration_sec=0.1)
+                held = cap is not None and cap < 0.5 and abs(speed_mps) < 0.3
+                self.zone_line_stall = (self.zone_line_stall + dt) if held else 0.0
+                if self.zone_line_stall > 2.0:
+                    # Stuck behind a closed gap (or after contact): hand the rest of the zone to the bypass planner.
+                    self.zone_line_failed, self.zone_line_active, self.zone_line_stall = True, False, 0.0
+                    self.get_logger().warning('fast zone line: held 2 s -> bypass planner for the rest of the zone')
+                else:
+                    self.last_avoid_offset = float(aim)
+                    return AvoidDecision(True, aim, cap)
+            if self.zone_line_active:
+                self.zone_line_active = False
+                self.get_logger().info('fast zone line OFF')
             if self.corridor_enabled and self.entry.phase == 'IDLE' and (
                     self.confirm.zone or (self.corridor_active and abs(self.corridor.offset) > 0.05)):
                 if not self.corridor_active:
@@ -475,7 +518,7 @@ class FastLaneNode(LaneNode):
                 'a': float(c.approach_decel_mps2), 'pass': float(c.pass_distance_m)}
 
     def update_zone_cap(self):
-        if self.corridor_enabled:
+        if self.corridor_enabled or self.zone_line_enabled:
             self.zone_speed = 0.0       # the corridor planner sets its own speed
             return
         if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
