@@ -51,7 +51,8 @@ hanyang_autonomy:
     # Held at a red light that then left the view (car stopped askew): release after 10 s without any light box
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
     fast_traffic_lost_release_sec: 10.0
-    fast_cone_exit_speed_mps: 12.0
+    # 12-12 attack mode (best single run): 14 -> best 44.28 (lap 2 17.37), 3/4 clean (1 exit stall + CONE). 13: best 44.91.
+    fast_cone_exit_speed_mps: 14.0
     fast_post_cone_m: 15.0
     # 14 -> 18: batch 1210-2153 post18 44.64 / 45.13 / 45.89 / 44.96, 4/4 clean (base 45.49 / 45.25 / 68.12R / 54.36).
     fast_post_cone_speed_mps: 18.0
