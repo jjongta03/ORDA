@@ -78,3 +78,6 @@
   설정: lane2 after cones, post_cone 20, ped_slope_factor 0.3, entry_approach_decel 18, corridor sight decel 10 + hold 0.6, ped_crossing_standoff 5.0.
   배치 성적: best 43.98, 평균 ~44.35~44.40. 다음 ZIP 조건: 43.68 이하.
   다음 시험: standoff 5.5/4.5 미세, ped_time_margin(0.45→0.40) 재시험(standoff 5 기준), 코리도 hold 0.5, CW4 이후 가속(post_cone 21) 재시험.
+- 12-12 20:25 **현재 공격 설정 = laptime_fast 0a0e541** (fast-43.98s + standoff 5.5 + post_cone 21). 8런 평균 44.20, 최고 43.86. 공격 ZIP은 fast-43.98s(f777ee1).
+  정체(plateau): 이후 시도 무이득 — post_cone 22, shift_max 3.9, release_full(새 코드, 기본 off), sight margin 3.0, track 19.5/20.
+  남은 구조적 한계: CW3·CW4 러너 고정 시각 게이트(평균 하한 ~44.0). 다음: 최고 기록 노리기 반복(BEST12b), 반복 CONE +3 원인 조사(frames 덤프), 2차선 진입 시점(fast_shift_rate) 조정.
