@@ -74,3 +74,7 @@
   ZIP 조건: fast-44.28 대비 0.3 s → 43.98 이하 필요(0.01 s 차). 반복 CONE +3(42.7~42.9 s, 콘 출구 이후 ~1/12)은 코리도 속도와 무관 — 원인 미상.
   주의: batch.sh의 final은 race json의 totalSeconds(이미 페널티 포함)에 페널티를 한 번 더 더함 → 페널티 판 표시만 과대(채택 판단엔 영향 없음).
   다음: C5(hold 0.8 / 코리도 상한 track 20 / 0.6 재확인) → 진입 회전 속도 14→15 → MERGE(exit) 15 재시험.
+- 12-12 19:05 **공격판 갱신: fast-43.98s = f777ee1** (ZIP `hanyang_autonomy_fast_43.98s.zip`, 공식 흐름 3/3 완주 44.44 / 44.54 / 44.37).
+  설정: lane2 after cones, post_cone 20, ped_slope_factor 0.3, entry_approach_decel 18, corridor sight decel 10 + hold 0.6, ped_crossing_standoff 5.0.
+  배치 성적: best 43.98, 평균 ~44.35~44.40. 다음 ZIP 조건: 43.68 이하.
+  다음 시험: standoff 5.5/4.5 미세, ped_time_margin(0.45→0.40) 재시험(standoff 5 기준), 코리도 hold 0.5, CW4 이후 가속(post_cone 21) 재시험.
