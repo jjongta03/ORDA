@@ -16,7 +16,8 @@ hanyang_autonomy:
     ped_slope_factor: 0.3
     # 12-12 attack PS1: crossing cap plans 5.0 m short of the person's line (6.5 default) -> 44.70 / 43.98 / 44.12 / 44.58
     # (4/4, mean 44.34; base 44.40 over 22 runs); 4.0 mean 44.59.
-    ped_crossing_standoff_m: 5.0
+    # PS2: 5.5 -> 44.65 / 44.36 / 43.94 / 44.14 (mean 44.27); 4.5 mean 44.34; 5.0+time_margin 0.40 mean 44.35.
+    ped_crossing_standoff_m: 5.5
     # Off: batch 1210-1928 (3 runs each): on -> 55.98 / 46.19 / DNF and 51.45 / 55.80 / 46.45 (the car reached
     # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
     ped_crossing_stop_curve: false
