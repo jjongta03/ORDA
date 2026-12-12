@@ -411,7 +411,8 @@ class FastAutonomy(HanyangAutonomy):
             f'fast trace v={self.speed_mps:.1f} tgt={shaped.target_speed_mps:.1f} '
             f'steer={getattr(self.limiter, "steering", 0.0):+.0f} mode={shaped.mode.value} '
             f'reason={shaped.reason} cap={self.shaper.cap_reason or "-"} cone={self.cone_transition.phase} '
-            f'entry={(self.entry_state or {}).get("phase", "-")} avoid={self.avoid_reason or "-"}')
+            f'entry={(self.entry_state or {}).get("phase", "-")} avoid={self.avoid_reason or "-"} '
+            f'pole={(self.entry_state or {}).get("pole_m")} sh={self.shift_applied:+.1f}')
 
     def ped_speed_ceiling(self, distance_m):
         """Speed the car will be held to distance_m ahead by other limiters (None = full speed)."""
