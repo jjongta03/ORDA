@@ -115,3 +115,10 @@
   구역 RESPAWN(노란 차 우회 중 lane_invalid): 1d 군집(8런 중 4) 후 0/8. fast_fit_steer_yaw(조향 기반 yaw) 효과 불명 -> 기본 off.
   CW2 러너 그룹(30+런 중 1회 마주침) PEDESTRIAN: crossing cap(standoff 0/margin 0.1)이 감속하는 러너에 여유 없음. 위험 기대값 ~0.45 s.
   다음: et15 재확인(4런) → CW2 안전 여유(standoff/margin을 CW2에서만? 위치 구분은 인식 기반이어야 함) 검토 → 구역 알고리즘.
+- 12-13 07:45 **현재 기준 = laptime_fast 1ec0a13 (zone_speed 16)**: XS23 8/8 무페널티, 평균 43.81, 최고 43.51(새 최고). 17.5는 노란 차 우회 중 RESPAWN ~20%.
+  공식 흐름: 43.77 / 43.61 / DNF(출발선에서 정지: YOLO 추론 52 ms -> 800 ms, perception stale -> HOLD_STALE, 초록불인데 출발 안 함).
+  원인 후보: CPU 경합(다른 headless Claude 세션 PID 187336 동시 실행) + 9h40m 살아 있던 고아 노드 3개(perception_judge, cone_observer, road_observer,
+  12-12 22:00 이후 모든 주행에 같은 토픽 발행 가능) -> 고아 노드 종료(07:42). 공식 흐름 재시험 중.
+  약점 기록: 인식이 계속 늦으면(>0.5 s) 출발 신호 HOLD_STALE에서 영원히 대기 -> 서버 CPU가 느리면 위험(검토 필요).
+- 12-13 08:05 실험 중단: 시뮬레이터 실행 중 YOLO 추론 300-900 ms(평소 52 ms) -> 출발 실패/DNF. 유휴 CPU 정상. 원인 미상(Windows/GPU 쪽, 07:21 이전 슬립 흔적).
+  PC 정상화(재부팅/전원 모드) 후: 1ec0a13 공식 흐름 3회 -> 통과 시 ZIP hanyang_autonomy_fast_43.51s.zip, 태그 fast-43.51s.
