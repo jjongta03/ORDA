@@ -47,6 +47,9 @@ class FastLaneNode(LaneNode):
         # from the first bypass to zone OFF (yellow-car swing unchanged). 0 = off.
         self.zone_free_speed = float(self.declare_parameter('fast_zone_free_speed_mps', 0.0, ro).value)
         self.zone_bypassed = False
+        # True: the free speed whenever the bypass is idle (NORMAL), not only before the first bypass;
+        # LiDAR range braking (avoid hold) still slows the car for the next car ahead.
+        self.zone_free_any = bool(self.declare_parameter('fast_zone_free_any_normal', False, ro).value)
         # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
         self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
         cdef = CorridorConfig()
@@ -531,6 +534,8 @@ class FastLaneNode(LaneNode):
                 self.zone_bypassed = False
             elif self.avoid.state != 'NORMAL':
                 self.zone_bypassed = True
+            elif self.zone_free_any:
+                self.zone_bypassed = False
             # Outside the zone the cap is not applied: keep the free speed ready for the zone ON frame.
             self.zone_speed = self.zone_speed_cfg if self.zone_bypassed else self.zone_free_speed
             return

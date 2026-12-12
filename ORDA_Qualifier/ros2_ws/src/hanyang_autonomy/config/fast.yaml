@@ -274,6 +274,7 @@ lane_node:
     # Zone run-in (zone ON -> first bypass, car stays in lane 1 behind the blue car): this speed instead of
     # zone_speed_mps; the bypass hold still brakes by range. From the first bypass to zone OFF: zone_speed_mps. 0 = off.
     fast_zone_free_speed_mps: 0.0
+    fast_zone_free_any_normal: false
     # Zone: vehicle-sized (>= 1.2 m wide) corridor obstacle -> bypass planned from 18 m (others 14 m); a target
     # re-associated to a < 1 m return beside the car being passed may not widen the bypass. 0 = off.
     # Off: batch 1957 (18 m) -> 1 clean in 8: the extrapolated lane fit misplaced the blue car by ~2 m,
