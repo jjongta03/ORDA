@@ -58,6 +58,13 @@ hanyang_autonomy:
     # Corridor-lost road merge only after this distance in the corridor (code default 20). gs 1213-1646 ksh-7 / -8: lost
     # in the middle (20-21 m, right bend) -> merged off the corridor, DNF; real ends were all at 31-44 m.
     fast_cone_lost_merge_min_m: 20.0
+    # Corridor lost past this distance: road merge at once instead of after fast_cone_lost_merge_sec (0 = off). gs 1213:
+    # 41 of 181 runs lost the corridor at 30-44 m and braked 15 -> 8-10 m/s with steering 0 first (45.x s runs).
+    fast_cone_lost_quick_m: 0.0
+    # Closed barrier "in the path" must be seen this long before it stops the car (0 = old one-frame latch), and the
+    # wait ends after standing fast_barrier_release_sec. gs 1213-1821 def-3: lap 1, stood there for good.
+    fast_barrier_persist_sec: 0.0
+    fast_barrier_release_sec: 1.0
     # Corridor (TRACK) cap stays 16. 19 on v3 (gs PC, 12-10 17:34-17:38, 3/3 runs): corridor lost at its end
     # (37-41 m), the exit pair (TAIL, 12 m/s) never engaged, road merge at 19 m/s -> lane lost -> CONE +3, RESPAWN +10.
     fast_cone_track_speed_mps: 19.0

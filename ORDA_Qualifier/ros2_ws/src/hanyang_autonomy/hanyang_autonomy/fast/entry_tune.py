@@ -203,6 +203,29 @@ def lost_merge_direction(tangent, last_steering, min_steering=15.0, max_forward=
     return (-tx, -ty) if ty * last_steering > 0 else (tx, ty)
 
 
+class BarrierFilter:
+    """The engine latches BARRIER_WAIT from a single frame with the closed barrier "in the path" and only an open
+    barrier releases it. In lap 1 the barrier never opens and the road bends past it: gs run 1213-1821 def-3 stood
+    there for good. The barrier counts only after persist_sec in view, and no longer once the car has stood
+    release_sec in that wait; lane driving and the LiDAR obstacle checks stay active."""
+
+    def __init__(self, persist_sec, release_sec):
+        self.persist_sec, self.release_sec = persist_sec, release_sec
+        self.since = self.still_since = None
+        self.released = False
+
+    def update(self, in_path, waiting, speed, now):
+        """-> (ignore the barrier now, end a running wait)."""
+        self.since = (now if self.since is None else self.since) if in_path else None
+        if waiting and abs(speed) < 0.3:
+            self.still_since = now if self.still_since is None else self.still_since
+        else:
+            self.still_since = None
+        end = self.still_since is not None and now - self.still_since >= self.release_sec
+        self.released = self.released or end
+        return self.released or (in_path and now - self.since < self.persist_sec), end
+
+
 def zone_exit_after_emergency(emergency_at, now, window_sec=1.0):
     """True when the LiDAR emergency brake in the parked-car zone was active within the last window_sec."""
     return emergency_at is not None and 0.0 <= now - emergency_at <= window_sec

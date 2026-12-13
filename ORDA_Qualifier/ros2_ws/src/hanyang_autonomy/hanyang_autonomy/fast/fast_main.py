@@ -15,7 +15,7 @@ from ..decision import Mode
 from ..main_node import HanyangAutonomy
 from ..road_detection import road_target
 from ..judgment import decode_detections
-from .entry_tune import zone_exit_after_emergency
+from .entry_tune import BarrierFilter, zone_exit_after_emergency
 from .pedestrians import PedestrianConfig, PedestrianPlanner
 from .shaping import (DecisionShaper, FastLimiter, LaneSearch, ResumeLimiter, SearchConfig, ShapingConfig,
                       StuckConfig, StuckGuard)
@@ -67,6 +67,8 @@ class FastAutonomy(HanyangAutonomy):
         # (runs 164914, 165210 stopped for good at the corridor end, facing the road).
         self.cone_lost_merge_m = self.declare_parameter('fast_cone_lost_merge_min_m', 20.0).value
         self.cone_lost_merge_sec = self.declare_parameter('fast_cone_lost_merge_sec', 0.15).value
+        # Past this corridor distance merge at once, without the wait (stop command, steering 0); 0 = off.
+        self.cone_lost_quick_m = self.declare_parameter('fast_cone_lost_quick_m', 0.0).value
         # Corridor-lost road merge: steering against the corridor's last turn is capped at this (gs 1213-1454 def-2/-4:
         # turning left at -26..-56 when the corridor was lost, the merge then held +100 for 0.6-0.9 s -> lane lost,
         # RESPAWN; zf185-1 merged left at -90 and drove on). >= 100 = off.
@@ -168,10 +170,16 @@ class FastAutonomy(HanyangAutonomy):
         self.zone_exit_swing_steer = float(self.declare_parameter('fast_zone_exit_swing_steer', 0.0, ro_d).value)
         self.zone_exit_swing_speed = float(self.declare_parameter('fast_zone_exit_swing_mps', 13.0, ro_d).value)
         self.zone_swing_at, self.zone_exit_swing = None, False
+        # Closed barrier in the path: needed this long before it stops the car / wait given up after standing (0 = off).
+        persist = float(self.declare_parameter('fast_barrier_persist_sec', 0.0, ro_d).value)
+        release = float(self.declare_parameter('fast_barrier_release_sec', 1.0, ro_d).value)
+        self.barrier_filter = BarrierFilter(persist, release) if persist > 0 else None
+        self.barrier_raw = None
         engine_decide = self.engine.decide
 
         def decide(now, sensor_stamp_ns, sensor_problem='', traffic=None):
             self.perception_fallback(now, sensor_stamp_ns, sensor_problem)
+            self.filter_barrier(now)
             decision = engine_decide(now, sensor_stamp_ns, sensor_problem, traffic=traffic)
             decision = self.start_gate(now, decision)
             self.log_stop(now, decision, traffic)
@@ -211,6 +219,21 @@ class FastAutonomy(HanyangAutonomy):
             return shaped
 
         self.engine.decide = decide
+
+    def filter_barrier(self, now):
+        sample = self.engine.samples['perception']
+        if self.barrier_filter is None or sample is None:
+            return
+        p = sample.value
+        if self.barrier_raw is None or self.barrier_raw[0] != p.stamp_ns:     # this sample is rewritten below
+            self.barrier_raw = (p.stamp_ns, bool(p.barrier_in_path and p.barrier_state != 'open'))
+        in_path = self.barrier_raw[1]
+        ignore, end = self.barrier_filter.update(in_path, self.engine.barrier_wait, self.speed_mps, now)
+        if end and self.engine.barrier_wait:
+            self.engine.barrier_wait = False
+            self.get_logger().info('fast: barrier stays closed, following the road past it')
+        if in_path and p.barrier_in_path == ignore:
+            self.engine.samples['perception'] = replace(sample, value=replace(p, barrier_in_path=not ignore))
 
     def pinned(self):
         # Fallback (no perception): an unconfirmed obstacle the car is wedged against also backs it up
@@ -343,12 +366,13 @@ class FastAutonomy(HanyangAutonomy):
             return
         if self.cone_missing_since is None:
             self.cone_missing_since = now
-        if (now - self.cone_missing_since >= self.cone_lost_merge_sec
+        quick = self.cone_lost_quick_m > 0 and route.distance >= self.cone_lost_quick_m
+        if ((quick or now - self.cone_missing_since >= self.cone_lost_merge_sec)
                 and route.distance >= self.cone_lost_merge_m
                 and route.road_fresh(now, self.sensor_stamp_ns) and route.road_streak >= 3):
             route.phase, route.merge_at, route.merge_distance = 'MERGE', now, 0.0
             route.road_direction = road_target(route.road, route.heading)[1]
-            if self.cone_lost_keep_side:
+            if self.cone_lost_keep_side or quick:
                 from .entry_tune import lost_merge_direction
                 kept = lost_merge_direction(route.road_direction, self.last_track_steer)
                 if kept != route.road_direction:
@@ -361,6 +385,8 @@ class FastAutonomy(HanyangAutonomy):
             s = self.last_track_steer
             self.lost_turn_sign = (1.0 if s > 0 else -1.0) if abs(s) >= 15.0 else 0.0
             self.fast_status.publish(String(data=json.dumps({'phase': 'cone_lost_merge', 'reason': ''})))
+            if quick:
+                super().update_cone_control(now)   # merge steering in this tick already
 
     def on_image(self, msg):
         super().on_image(msg)

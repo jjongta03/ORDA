@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -174,6 +174,21 @@ class PedestrianCeilingTest(unittest.TestCase):
         self.assertTrue(free.passing)
         self.assertIsNotNone(held.cap)         # held to 10 m/s ahead: no pass-before, brake for the runner
         self.assertFalse(held.passing)
+
+
+class BarrierFilterTest(unittest.TestCase):
+    def test_short_sighting_is_ignored_and_a_lasting_one_counts(self):
+        f = BarrierFilter(0.5, 1.0)
+        self.assertEqual(f.update(True, False, 20.0, 1.0), (True, False))
+        self.assertEqual(f.update(True, False, 20.0, 1.4), (True, False))
+        self.assertEqual(f.update(True, False, 20.0, 1.6), (False, False))
+
+    def test_wait_ends_after_standing_and_stays_ended(self):
+        f = BarrierFilter(0.5, 1.0)
+        f.update(True, True, 0.0, 5.0)
+        self.assertEqual(f.update(True, True, 0.0, 5.9), (False, False))
+        self.assertEqual(f.update(True, True, 0.0, 6.0), (True, True))
+        self.assertEqual(f.update(True, False, 8.0, 7.0), (True, False))
 
 
 class ZoneExitEmergencyTest(unittest.TestCase):
