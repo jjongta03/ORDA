@@ -383,6 +383,8 @@ class FastAutonomy(HanyangAutonomy):
                                 shift=lateral if fresh else 0.0,
                                 shift_allowed=fresh and self.shift_allowed and steady,
                                 slope=self.lane_slope if fresh else 0.0)
+        if self.engine.cone_completed:
+            self.pedestrians.guard_group(self.speed_mps)
         self.ped_cap_at = now
         why = self.pedestrians.reason
         if why.startswith(('dodge', 'lane1 full', 'ttc')) and why != getattr(self, 'ped_logged', ''):

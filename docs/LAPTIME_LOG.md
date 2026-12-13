@@ -305,3 +305,35 @@ Tool: `tools_fast/batch.sh` (run_trial, participant.launch.py, --evaluation, PYT
 | 12-13 20:35 | 281c4ef + zone 18 + fast_return_per_m 0.06 (centre-ish, slower return after each bypass) | XS34 ×8 | 43.61 / 68.60 (lap-2 RESPAWN near CW4 after the cone exit) / 44.40 / 45.50 / 44.04 / 43.75 / 43.68 / 44.37 | 1/8 (lap 2) | lap 1 25.7-25.8 stable, no zone failure; lap 2 18.0-19.7 (CW3 wait) | no total gain alone |
 | 12-13 20:45 | 281c4ef + lane_node.fast_shift_entry_far_pole_m 25 / 15 (CW3 lane-2 shift allowed until the pole is that close) | XS35 fp25 ×4, fp15 ×4 | fp25: 43.64 / 43.61 / 43.65 / 44.09 (mean 43.75); fp15: 44.30 / 46.00 / 44.09 / 44.00 | 0 (8/8) | fp25 lap 2 17.1-17.6, mean better than base 43.93 but best 43.61 | candidate (more runs needed); not the best lap time |
 | 12-13 21:00 | submission check 281c4ef ×3 (official flow, requested by the human) | submit_281c4ef_1-3 | 43.63 / 44.46 / 44.02 | 0 (3/3) | YOLO 53-54 ms; ZIP hanyang_autonomy_fast_43.48s.zip verified = 281c4ef (148 files) | **final submission: hanyang_autonomy_fast_43.48s.zip** |
+
+## 2026-12-13 evening — CW3 이후 라바콘 구간 (C)
+
+기준 fast-43.48s = 281c4ef, 배치 시작 HEAD db9d1b1과 제출 패키지 동일. v3 --evaluation, participant.launch.py, PYTHONNOUSERSITE=1.
+기록은 race JSON의 totalSeconds를 사용하고 평균은 무페널티 2랩 완주만 포함. 구간 손실은 fast trace에서 최초 TURN_IN부터 CONE 전환까지, 이어서 LANE 복귀까지 각 표본의 (1 − v/22.2) × min(dt, 0.4) 합계로 추정. XS31 lat40 12판 평균은 각각 0.405 / 0.846 s.
+진입 접근 14 m/s. 구역은 XS36~45에서 ZIP 기본값 15 m/s, XS46부터 별도 표기. 아래 회전은 lane_node.entry_turn_speed_mps, 감속은 hanyang_autonomy.fast_cone_sight_decel_mps2. XS38c부터 배치만 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST 사용.
+
+| KST | 배치 | 회전 / 감속 | 무페널티 기록 (s) | 최고 / 평균 | 회전 / 통로 손실 평균 | 비고 |
+|---|---|---|---|---|---|---|
+| 21:10 | XS36 | 14 / 10 | 43.74, 44.06, 50.49 | 43.74 / 46.10 | 0.431 / 0.798 | 기준 재측정. 3판째 CW1·CW2 지연으로 1랩 31.62 |
+| 21:14 | XS37 | 14.7 / 10 | 43.74, 43.72, 43.99, 44.45 | 43.72 / 43.98 | 0.317 / 0.875 | 4/4, 회전 단축 |
+| 21:19 | XS38, XS38b | 14.7 / 11.5 | 없음 | — | — | 출발 실패 2건(속도 0, camera_missing). 출발 지연 1건은 Windows 결과 JSON 62.23 + PED 15, 복구 1회. 배치 중단 후 재측정 |
+| 21:28 | XS38c | 14.7 / 11.5 | 43.61, 43.67, 44.35 | 43.61 / 43.88 | 0.351 / 0.754 | 재측정 3/3 무페널티 |
+| 21:32 | XS39 | 15.2 / 11.5 | 43.64, 43.63, 43.49, 43.79 | 43.49 / 43.64 | 0.336 / 0.731 | 4/4. 최고 43.49353, 종전 최고 43.47661보다 0.017 s 느림 |
+| 21:37 | XS40 | 15.5 / 11.5 | 44.16, 44.27, 43.93 | 43.93 / 44.12 | 0.341 / 0.905 | 3/4. 첫 판 TURN_IN → SEARCH → FAILED로 DNF, 기각 |
+| 21:44 | XS41 | 15.2 / 12.5 | 43.93, 43.69, 43.66, 43.58 | 43.58 / 43.72 | 0.348 / 0.699 | 4/4. XS39보다 최고·평균 느림 |
+| 21:49 | XS42 | 15.2 / 11.5 | 43.52, 43.61, 43.91, 44.14 | 43.52 / 43.79 | 0.344 / 0.799 | 4/4. XS39 + fast_entry_pursuit_gain 2.15 |
+| 21:54 | XS43 | 15.2 / 11.5 | 43.92, 44.49, 43.71 | 43.71 / 44.04 | 0.321 / 0.707 | 3/4. XS39 + fast_cone_exit_speed_mps 15.3. 1랩 PED 1회(65.76 + 15) |
+| 21:59 | XS44 | 15.2 / 11.5 | 43.68, 43.64, 44.75, 43.79 | 43.64 / 43.96 | 0.373 / 0.649 | 4/4. XS39 + cone_exit_turn_lead_m 3.4. 3판째 CW4 최저 6.9 m/s |
+| 22:04 | XS45 | 15.2 / 11.5 | 44.13, 44.38, 44.83, 44.56 | 44.13 / 44.48 | 0.359 / 0.798 | 4/4. XS39 + fast_post_cone_lane2 false, 기각 |
+| 22:09 | XS46 | 15.2 / 11.5 | 43.52, 43.58, 44.07 | 43.52 / 43.72 | 0.321 / 0.803 | XS39 + 구역 16.5. 3/4, CW4 PED 1회. 별도 출발 실패 1회 자동 재시도 |
+| 22:16 | XS47 | 15.2 / 11.5 | 44.23 | 44.23 / 44.23 | 0.354 / 0.707 | XS39 + 구역 16.3. 1/4, CW4 PED 3회 |
+| 22:21 | XS48 | 15.2 / 11.5 | 44.78, 44.07 | 44.07 / 44.43 | 0.325 / 0.823 | XS47 + fast_post_cone_lane2 false. 2/4, CONE 1회, PED 1회. CW4 보행자 회피 요청은 여전히 +1.2~2.4 m |
+| 22:25 | XS49 | 15.2 / 11.5 | 44.61 | 44.61 / 44.61 | 0.352 / 0.790 | XS48 + 합류 후 횡이동 금지. 사용자 방향 변경으로 1판 후 중단, 변경 복원 |
+
+**설정 정정** — 281c4ef의 fast.yaml 및 148파일 일치 확인한 ZIP은 zone_speed_mps 15.0. XS31_lat40_10의 params.yaml은 16.0이며 이것이 유일한 차이. 43.476608 s는 이 16.0 판의 기록. 공식 9판은 ZIP의 15.0 설정.
+
+XS47 충돌 3/4, 보행자 벌점만 평균 11.25 s/판. ttc 제동 전 shift_full로 제한이 풀리는 동안 횡단 그룹이 관측됨. XS50은 합류 완료 후 같은 방향·비슷한 깊이와 속도의 주자 3명 이상(4명 중 하나 누락 허용)의 마지막 주자가 진로를 비우는 시간으로 추가 감속. 기존 제동을 완화하지 않음. XS47 충돌 3판의 저장된 fast/status에 적용하면 잔여 거리 19.4 / 19.6 / 19.8 m에서 제한 시작. 실제 판정은 새 주행으로 확인.
+
+| KST | 배치 | 설정 | 무페널티 기록 (s) | 최고 / 평균 | 판정 |
+|---|---|---|---|---|---|
+| 22:27 | XS50 | XS47 + hanyang_autonomy.xw_group_margin_sec=0.12 | 45.88, 44.62, 44.44, 43.96 | 43.96 / 44.73 | 4/4. CW4 PED 3/4 → 0/4. CW4 최저 0.9~13.4 m/s. 소표본이며 완전 방지 보장 없음. 그룹 감속 옵션 추가, 기본값 0 |

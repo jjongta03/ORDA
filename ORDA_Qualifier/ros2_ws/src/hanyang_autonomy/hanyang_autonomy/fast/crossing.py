@@ -68,6 +68,7 @@ class CrossingConfig:
     # ahead, do not go back to lane 1 (brake in lane 2 instead). 1213_040750 / 153210: the CW1 shift was dropped at
     # 1.9 m because noisy runner speeds (-11..-13 m/s) predicted lane 1 clear; the runners slowed in lane 1 -> PED. 0 = off.
     shift_commit_m: float = 0.0
+    group_margin_sec: float = 0.0  # additional clearance after cone exit, 0 disables
 
 
 class CrossingPlanner(PedestrianPlanner):
@@ -197,6 +198,34 @@ class CrossingPlanner(PedestrianPlanner):
         self.shift_request = target
         self.option = reason
 
+
+    def guard_group(self, speed):
+        """Retain braking for a crossing pack even when shift_full releases the lane-change cap."""
+        margin = self.xc.group_margin_sec
+        if margin <= 0 or speed < 1.0:
+            return
+        # Three consistent tracks allow one missed detection in a group of four.
+        # Assess the trailing edge of every observed group, irrespective of its size.
+        for direction in (-1, 1):
+            movers = [(z, -direction*x, direction*vx) for z, x, vx, n in self.people
+                      if n >= self.xc.min_points and direction*vx >= self.xc.moving_mps
+                      and self.config.front_offset_m < z < self.xc.horizon_m
+                      and abs(x) < self.xc.max_lateral_m]
+            for z, x, vx in movers:
+                peers = [(a, b, c) for a, b, c in movers if abs(a-z) <= 3.0 and abs(c-vx) <= 2.0]
+                if len(peers) < 3 or max(b for _, b, _ in peers) != x:
+                    continue
+                reach = min(a for a, _, _ in peers) - self.config.front_offset_m
+                band = self.config.corridor_half_width_m
+                if x <= -band:
+                    continue
+                clear = (x + band) / vx + margin
+                if reach / speed >= clear:
+                    continue
+                cap = max(0.0, (reach - 1.0) / clear)
+                if self.cap is None or cap < self.cap:
+                    self.cap = cap
+                    self.reason = f'group n={len(peers)} reach={reach:.1f} tail={x:.1f} clear={clear:.2f}'
 
     def choose_hybrid(self, t, ego_speed, shift, shift_allowed):
         """Legacy plan; but while it moves the car to lane 2 behind runners, no speed cap when the
