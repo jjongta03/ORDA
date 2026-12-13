@@ -21,6 +21,9 @@ hanyang_autonomy:
     # 10 -> 8: people who had finished crossing (x -8.5..-9.5 m) looked like +3..+5 m/s runners while the car was still
     # turning at CW4: 16 -> 9 m/s; the three 45 s runs of 1213-18..20 (45.30 / 45.47 / 45.98), 3 of 90 runs.
     ped_max_lateral_m: 8.0
+    # Crossing people clear the path at least this fast (code default 4.0; 5.0: rv5 5/5 penalty-free). Runners are measured at 5-6.5 m/s once within
+    # 14 m (245 of 264 frames, gs 1213), but at 2.5-4.5 in their first frames 16-25 m ahead.
+    ped_assumed_min_speed_mps: 5.0
     ped_shift_hold_m: 8.0
     # 2026-12-12 R1+R1b: release the CW1 lane-2 shift once nobody needs it (was kept by inertia until zone ON,
     # car entered the zone at +3.5 m and dodged the blue car). 8/8 clean, ego at zone ON +0.2..+0.6.
