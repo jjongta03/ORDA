@@ -104,7 +104,8 @@ hanyang_autonomy:
     # 0 of 141 runs below it.
     # gs 1213-1814: fired in 1 of 5 runs (44.19, clean; about 0.5 s slower lap 1), 5/5 clean.
     fast_zone_exit_swing_steer: 75.0
-    fast_zone_exit_swing_mps: 13.0
+    # gs 1213-1836 sw15: 13 -> 15 fired in 3 of 5 runs, 5/5 clean, lap 1 26.8-27.2 (13: 27.2-27.4).
+    fast_zone_exit_swing_mps: 15.0
     # Held at a red light that then left the view (car stopped askew): release after 10 s without any light box
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
     fast_traffic_lost_release_sec: 10.0
