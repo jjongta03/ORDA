@@ -9,11 +9,13 @@ hanyang_autonomy:
     xw_window_margin_sec: 0.2
     # Teammate XS1-XS7 ideas (12-13), here off / at code defaults: full-speed lane-2 shift behind runners, TTC brake,
     # global crossing-cap margins.
-    xw_shift_full: false
-    ped_ttc_brake_sec: 0.0
-    ped_ttc_front_only: false
-    ped_time_margin_sec: 0.45
-    ped_corridor_half_width_m: 1.7
+    # gs 1213 L12g0 (batch 1213-1439): 45.32 / 43.38 / 43.75 / 43.53, 4/4 clean (c1mx18 4/4 mean 43.88): CW1 full-speed shift + TTC 0.5,
+    # crossing standoff 0 / margin 0.1 / W 1.4 (all crosswalks), zone free 18, zone exit hold 18, corridor-lost exit 12, no cone glitch hold.
+    xw_shift_full: true
+    ped_ttc_brake_sec: 0.5
+    ped_ttc_front_only: true
+    ped_time_margin_sec: 0.1
+    ped_corridor_half_width_m: 1.4
     ped_shift_hold_m: 8.0
     # 2026-12-12 R1+R1b: release the CW1 lane-2 shift once nobody needs it (was kept by inertia until zone ON,
     # car entered the zone at +3.5 m and dodged the blue car). 8/8 clean, ego at zone ON +0.2..+0.6.
@@ -24,13 +26,13 @@ hanyang_autonomy:
     # 12-12 attack PS1: crossing cap plans 5.0 m short of the person's line (6.5 default) -> 44.70 / 43.98 / 44.12 / 44.58
     # (4/4, mean 44.34; base 44.40 over 22 runs); 4.0 mean 44.59.
     # PS2: 5.5 -> 44.65 / 44.36 / 43.94 / 44.14 (mean 44.27); 4.5 mean 44.34; 5.0+time_margin 0.40 mean 44.35.
-    ped_crossing_standoff_m: 5.5
+    ped_crossing_standoff_m: 0.0
     # Off: batch 1210-1928 (3 runs each): on -> 55.98 / 46.19 / DNF and 51.45 / 55.80 / 46.45 (the car reached
     # the crosswalk fast and the LiDAR person hold stopped it hard at ~4 m, lap 1 +4 s); off -> 45.30 / 45.31 / 46.66.
     ped_crossing_stop_curve: false
     # Lap-2 CW3 only (cone-entry APPROACH): crossing-cap standoff / time margin (-1 = ped_ defaults 6.5 m / 0.45 s).
-    fast_cw3_standoff_m: 1.5
-    fast_cw3_time_margin_sec: 0.15
+    fast_cw3_standoff_m: -1.0
+    fast_cw3_time_margin_sec: -1.0
     # Also after the cone exit (CW4) with the fast_cw3_* values.
     fast_cw4_use_cw3_margins: true
     fast_glitch_hold_sec: 0.3
@@ -42,9 +44,9 @@ hanyang_autonomy:
     # Off again: gs v3 run 17:57 lost the corridor end at 16 m/s, merged, lane lost -> RESPAWN. The original
     # one-frame stop slowed the car before the corridor-end merge (teammate v3: 25/25 clean with it).
     # gs 12-12 cg03e13: 0.3 with the 13 m/s turn-in 4/4 clean (44.12 / 43.98 / 43.82 / 43.77); corridor-end cone_invalid otherwise steered 0 at 15 m/s.
-    fast_cone_glitch_hold_sec: 0.3
+    fast_cone_glitch_hold_sec: 0.0
     # After a corridor-lost road merge: this speed through MERGE and the first 20 m of lane driving (0 = off).
-    fast_cone_lost_exit_speed_mps: 0.0
+    fast_cone_lost_exit_speed_mps: 12.0
     # Corridor (TRACK) cap stays 16. 19 on v3 (gs PC, 12-10 17:34-17:38, 3/3 runs): corridor lost at its end
     # (37-41 m), the exit pair (TAIL, 12 m/s) never engaged, road merge at 19 m/s -> lane lost -> CONE +3, RESPAWN +10.
     fast_cone_track_speed_mps: 19.0
@@ -75,7 +77,7 @@ hanyang_autonomy:
     fast_start_gate_sec: 3.0
     # Zone exit: hold this speed after the zone until the bypass offset / steering settle (0 = off). Tried with
     # zone_speed 16.5 (Z165y): costs ~0.25 s, zone 16.5 still failed on the yellow car -> off.
-    fast_zone_exit_speed_mps: 0.0
+    fast_zone_exit_speed_mps: 18.0
     # Held at a red light that then left the view (car stopped askew): release after 10 s without any light box
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
     fast_traffic_lost_release_sec: 10.0
@@ -291,7 +293,7 @@ lane_node:
     # Zone run-in (zone ON -> first bypass, car stays in lane 1 behind the blue car): this speed instead of
     # zone_speed_mps; the bypass hold still brakes by range. From the first bypass to zone OFF: zone_speed_mps. 0 = off.
     # 12-12 gs x17s13 (batch 1212-2055): 43.83 / 43.75 / 43.63 / 43.85 (4/4, mean 43.77) with: zone free 18 (any normal; 19 since gs 1212-2256 zf19: 43.77 / 44.01 / 43.87 / 43.76, 4/4), right-steer cap 20, CW3+CW4 margins 1.5 m / 0.15 s, cone exit 17 + merge gain 3.0, sight end 13.
-    fast_zone_free_speed_mps: 19.0
+    fast_zone_free_speed_mps: 18.0
     fast_zone_free_any_normal: true
     # After the first bypass the free speed is at most this (0 = fast_zone_free_speed_mps).
     fast_zone_free_after_mps: 0.0
