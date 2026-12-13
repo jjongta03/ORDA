@@ -164,6 +164,10 @@ class FastAutonomy(HanyangAutonomy):
         # Zone left right after a LiDAR emergency brake (second swing round the last car): slower exit hold. 0 = off.
         self.zone_exit_emergency_speed = float(self.declare_parameter('fast_zone_exit_emergency_mps', 0.0, ro_d).value)
         self.zone_emergency_at, self.zone_exit_emergency = None, False
+        # Hard left swing while accelerating out of the zone (zone_exit_hold); steering 0 = off.
+        self.zone_exit_swing_steer = float(self.declare_parameter('fast_zone_exit_swing_steer', 0.0, ro_d).value)
+        self.zone_exit_swing_speed = float(self.declare_parameter('fast_zone_exit_swing_mps', 13.0, ro_d).value)
+        self.zone_swing_at, self.zone_exit_swing = None, False
         engine_decide = self.engine.decide
 
         def decide(now, sensor_stamp_ns, sensor_problem='', traffic=None):
@@ -248,7 +252,12 @@ class FastAutonomy(HanyangAutonomy):
         the left curve after the zone -> steering -100, lane lost, RESPAWN."""
         if self.zone_exit_speed <= 0:
             return shaped
+        swing = (self.zone_exit_swing_steer > 0
+                 and getattr(self.limiter, 'steering', 0.0) <= -self.zone_exit_swing_steer)
         if self.zone_on:
+            if swing:
+                self.zone_swing_at = time.monotonic()
+            self.zone_exit_swing = zone_exit_after_emergency(self.zone_swing_at, time.monotonic(), 0.5)
             self.zone_seen, self.zone_exit_m, self.zone_settled_m = True, 0.0, 0.0
             if self.avoid_reason == 'emergency_path':
                 self.zone_emergency_at = time.monotonic()
@@ -271,7 +280,10 @@ class FastAutonomy(HanyangAutonomy):
         # Only right at the exit: later one-scan brakes in the curve were harmless (gs 1213-1714: 4 of 12 runs, -0.5 s).
         if self.avoid_reason == 'emergency_path' and self.zone_exit_m <= 4.0:
             self.zone_exit_emergency = True
+        self.zone_exit_swing = self.zone_exit_swing or swing
         limit, why = self.zone_exit_speed, 'zone_exit'
+        if self.zone_exit_swing:
+            limit, why = min(limit, self.zone_exit_swing_speed), 'zone_exit_swing'
         if self.zone_exit_emergency and self.zone_exit_emergency_speed > 0:
             limit, why = min(limit, self.zone_exit_emergency_speed), 'zone_exit_emergency'
         if shaped.mode == Mode.LANE and shaped.target_speed_mps > limit:

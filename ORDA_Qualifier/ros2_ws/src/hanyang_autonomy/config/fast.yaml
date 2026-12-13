@@ -92,6 +92,11 @@ hanyang_autonomy:
     # Zone left within 1 s of a LiDAR emergency_path brake (second swing round the last car): this exit speed instead
     # (0 = off). gs 1213-1439..1646: 4 of 6 such exits lost the lane at 18 m/s (RESPAWN / DNF), 0 of 82 others.
     fast_zone_exit_emergency_mps: 0.0
+    # Left steering past this while leaving the zone (or within 0.5 s before): hold fast_zone_exit_swing_mps until the
+    # exit hold ends (0 = off). gs 1213: all 7 lane losses near 18 s had steering past -85 first (7 of 25 such runs),
+    # 0 of 141 runs below it.
+    fast_zone_exit_swing_steer: 0.0
+    fast_zone_exit_swing_mps: 13.0
     # Held at a red light that then left the view (car stopped askew): release after 10 s without any light box
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
     fast_traffic_lost_release_sec: 10.0
