@@ -110,6 +110,11 @@ class PedestrianConfig:
     # frame, so the shift ended only when the parked-car zone revoked it: the car entered the zone in lane 2
     # and had to dodge the blue car (1211 runs: +3.6 m from the CW1 runners until zone ON ~30 m later).
     return_when_clear: bool = False
+    # Keep a started shift (no way back towards lane 1) while anyone is tracked less than this far ahead who has not
+    # yet run shift_keep_side_m past the base lane on the side they run to. 0 = off. gs 1213: 12 of 255 runs turned
+    # back in the middle of the CW1 shift, towards the runners: 4 hits (+15 s) and 6 stops to 6-11 m/s.
+    shift_keep_ahead_m: float = 0.0
+    shift_keep_side_m: float = 3.0
 
 
 def observe(box, image_width, image_height, config):
@@ -219,6 +224,22 @@ class PedestrianPlanner:
         self.choose(t, ego_speed, shift, shift_allowed)
         return self.cap
 
+    def shift_needed(self, t, ego_speed, current):
+        """True while somebody ahead (shift_keep_ahead_m) has not yet cleared the base lane, away from the shift."""
+        c = self.config
+        if c.shift_keep_ahead_m <= 0:
+            return False
+        side = 1.0 if current > 0 else -1.0
+        for tr in self.tracks:
+            if len(tr.obs) < 2:
+                z, x = tr.obs[-1][3], tr.obs[-1][2] * tr.obs[-1][3] + tr.obs[-1][4]
+            else:
+                z, x, _, _ = tr.fit(c.fit_window_sec, c.range_weight, c.slope_factor)
+            z -= ego_speed * max(0.0, t - tr.last_t)
+            if c.front_offset_m < z <= c.shift_keep_ahead_m and -c.shift_keep_side_m < side * x <= c.max_lateral_m:
+                return True
+        return False
+
     def choose(self, t, ego_speed, shift, shift_allowed):
         """Plan for the current request and for shifts behind crossing people; keep the best."""
         c = self.config
@@ -238,7 +259,10 @@ class PedestrianPlanner:
             # Always the window check: the pass-before rule alone let the car run into people
             # (runs 214046, 234117).
             return self.full_speed_safe(t, ego_speed, shift, res[1])
-        if c.return_when_clear and current != 0.0:
+        keep = current != 0.0 and self.shift_needed(t, ego_speed, current)
+        if keep:
+            self.shift_reason_odo = self.odometer
+        elif c.return_when_clear and current != 0.0:
             # Shift kept by inertia: release it once nothing needs it any more.
             back = evaluate(0.0)
             if not full(back):
@@ -278,6 +302,8 @@ class PedestrianPlanner:
                 for k in range(0, c.shift_steps + 1):
                     target = direction * k * c.shift_step_m
                     if target == current or not self.shift_bounds[0] - 1e-6 <= target <= self.shift_bounds[1] + 1e-6:
+                        continue
+                    if keep and (target * current <= 0.0 or abs(target) < abs(current)):
                         continue
                     res = evaluate(target)
                     cap_b = float('inf') if best[0][0] is None else best[0][0]

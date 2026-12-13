@@ -28,6 +28,9 @@ hanyang_autonomy:
     # 2026-12-12 R1+R1b: release the CW1 lane-2 shift once nobody needs it (was kept by inertia until zone ON,
     # car entered the zone at +3.5 m and dodged the blue car). 8/8 clean, ego at zone ON +0.2..+0.6.
     ped_return_when_clear: true
+    # gs 1213: 12 of 255 runs turned back towards lane 1 in the middle of the CW1 shift, into the runners (4 x +15 s,
+    # 6 stops to 6-11 m/s). Keep the shift while anyone this close ahead is not yet past lane 1's left side (0 = off).
+    ped_shift_keep_ahead_m: 30.0
     # 12-12 attack SF1: lane-relative bearing yaw correction 0.4 (0 left the lane-2 shift's yaw-back as +3 m/s on leftward
     # runners -> 4-6 m/s caps at CW4). sf0.4: 44.58 / 44.30 / 44.40 / 44.43 (4/4, mean 44.43); sf0.6 mean 44.65. SF2: 0.3 -> 44.23 / 44.63 / 44.41 / 44.24 (mean 44.38), 0.2 mean 44.54.
     ped_slope_factor: 0.3

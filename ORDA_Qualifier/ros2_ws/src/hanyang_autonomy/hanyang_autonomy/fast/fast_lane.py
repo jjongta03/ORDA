@@ -510,6 +510,9 @@ class FastLaneNode(LaneNode):
             if o is None or not any(abs(o[2] - z) <= self.person_match_m for z, *_ in self.people):
                 return d
             if o[2] < self.person_release_min_m:
+                self.get_logger().info(f'fast person close: LiDAR hold kept z={o[2]:.1f} v={self.speed_mps:.1f} '
+                                       f'age={-1.0 if seen_at is None else now - seen_at:.2f} people={seen[:4]}',
+                                       throttle_duration_sec=0.05)
                 self.person_matched_at = None      # a close person keeps the hold, also the clearance wait
                 return d
             self.person_matched_at = now
