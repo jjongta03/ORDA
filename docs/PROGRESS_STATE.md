@@ -142,3 +142,11 @@
   -> 최종 설정 = 281c4ef(구역 16, 0.40) 유지. 최종 3회 시험(공식 흐름) 후 보고, ZIP = fast-43.48s(같은 커밋).
 - 12-13 21:00 **최종 제출 파일 = hanyang_autonomy_fast_43.48s.zip (281c4ef, tag fast-43.48s)**. 제출 확인 3회 43.63 / 44.46 / 44.02 (무페널티).
   이 설정 공식 흐름 9회 전부 무페널티: 43.63-44.84. 다음 후보(미확정): CW3 lane-2 far pole 25 (XS35 평균 43.75), 구역 18 + 복귀 0.06(XS34 1랩 25.7).
+
+## 12-13 23:15 KST 마감 및 팀원 제출본 확인
+
+- 사용자 요청으로 23:11 튜닝 종료. XS36~58 최고 XS39 43.49353 s, 종전 XS31 lat40 43.47661 s 미경신. 기존 자체 최종본 유지. 새 ZIP·태그 생성 및 서버 제출 없음.
+- 자체 최종본 `C:\Users\rnals\OneDrive\바탕 화면\오르다 자율주행\hanyang_autonomy_fast_43.48s.zip` = fast-43.48s (281c4ef). ZIP 148개 파일 모두 태그와 일치. 공식 흐름 기존 9회 JSON 재확인, 무페널티 9/9, 최고 43.63, 평균 44.24.
+- **정정** 281c4ef와 ZIP의 zone_speed_mps는 15.0. 로컬 최고 XS31_lat40_10은 16.0이고 나머지 YAML 값 동일. 43.48은 ZIP 자체 공식 기록이 아님.
+- c8f060c는 마지막 보행자 그룹 감속 옵션(xw_group_margin_sec=0.12로 시험, 기본 0). 출구 2차선 유지 복원. XS47 CW4 충돌 3/4 → XS50 0/4. 도착 조건별 편차가 큼. 기존 ZIP에는 미포함.
+- 팀원 `C:\Users\rnals\OneDrive\문서\카카오톡 받은 파일\hanyang_autonomy_sk3_lap2.zip` (SHA256 14f5f063a5144c1c110e5e12ef9c86776f5670b8def8f5570f5b497fe4b19430) 원본을 매회 별도 배포판에 풀어 v3 --evaluation, native_ros.sh run, participant.launch.py, PYTHONNOUSERSITE=1로 확인. PASS 141 files. 44.29 / 43.63 / 43.63 s, 평균 43.85. 3/3 2랩 완주, 페널티·복구 0. 결과 C:\orda_fast_results\sk3_lap2_1~3. 마지막 시작 23:14:09. 팀원 ZIP 커밋은 미확인.
