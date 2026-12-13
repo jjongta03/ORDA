@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter, people_leaving_path, release_stays, base_passes
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter, people_leaving_path, release_stays, base_passes, leaving_left
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -258,6 +258,17 @@ class LastRunnerTest(unittest.TestCase):
         self.assertFalse(self.leaves(0.2, -3.0, 0.6))
         self.assertFalse(self.leaves(0.2, -5.5, 0.6, n=4))
         self.assertFalse(self.leaves(0.2, -5.5, 0.6, speed=20.0))
+
+
+class LeavingLeftTest(unittest.TestCase):
+    def test_crossing_the_lane_at_an_angle(self):
+        self.assertTrue(leaving_left(0.43, 0.46, 8.0, -3.2))      # tt13-9, 0.7 s before it left the road
+        self.assertFalse(leaving_left(1.42, 0.30, 8.0, -3.2))     # normal return to lane 1
+        self.assertFalse(leaving_left(-2.0, 0.0, 8.0, -3.2))      # driving in lane 1
+
+    def test_hysteresis(self):
+        self.assertFalse(leaving_left(-2.0, 0.12, 8.0, -3.2))
+        self.assertTrue(leaving_left(-2.0, 0.12, 8.0, -3.2, active=True))
 
 
 if __name__ == '__main__':

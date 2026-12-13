@@ -19,7 +19,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, base_passes, curve_overshoot_correction, mask_boxes, people_leaving_path, preview_offset, release_stays, scaled_pursuit
+from .entry_tune import ReturnSmoother, base_passes, curve_overshoot_correction, leaving_left, mask_boxes, people_leaving_path, preview_offset, release_stays, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 from .zone_line import ZoneLine, ZoneLineConfig
 
@@ -59,6 +59,13 @@ class FastLaneNode(LaneNode):
         self.zone_app_decel = float(self.declare_parameter('fast_zone_approach_decel_mps2', 0.0, ro).value)
         self.zone_app_start = float(self.declare_parameter('fast_zone_approach_start_m', 16.0, ro).value)
         self.zone_done_one = False
+        # Back from a bypass the car can cross its lane at 20-25 deg and run off the left edge (5 of 190 runs, RESPAWN):
+        # when its line this far ahead passes the left limit (right of the centre line +), slow down so the steering
+        # rate straightens it in fewer metres. 0 m/s = off.
+        self.zone_left_mps = float(self.declare_parameter('fast_zone_left_guard_mps', 0.0, ro).value)
+        self.zone_left_m = float(self.declare_parameter('fast_zone_left_guard_m', -3.2, ro).value)
+        self.zone_left_preview = float(self.declare_parameter('fast_zone_left_guard_preview_m', 8.0, ro).value)
+        self.zone_left_on = False
         # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
         self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
         cdef = CorridorConfig()
@@ -586,6 +593,21 @@ class FastLaneNode(LaneNode):
                 'a': float(c.approach_decel_mps2), 'pass': float(c.pass_distance_m)}
 
     def update_zone_cap(self):
+        self.update_zone_speed()
+        if self.zone_left_mps <= 0:
+            return
+        if not (self.confirm.zone and self.zone_done_one and self.avoid.state in ('NORMAL', 'RETURN')):
+            self.zone_left_on = False
+        elif self.fit_a is not None:        # line lost: keep the last decision
+            on = leaving_left(-self.fit_a, self.fit_slope, self.zone_left_preview, self.zone_left_m, self.zone_left_on)
+            if on and not self.zone_left_on:
+                self.get_logger().info(f'fast zone left guard: ego={-self.fit_a:+.2f} slope={self.fit_slope:+.2f} '
+                                       f'v={self.speed_mps:.1f} {self.avoid.state}')
+            self.zone_left_on = on
+        if self.zone_left_on:
+            self.zone_speed = min(self.zone_speed, self.zone_left_mps) if self.zone_speed > 0 else self.zone_left_mps
+
+    def update_zone_speed(self):
         if self.corridor_enabled or self.zone_line_enabled:
             self.zone_speed = 0.0       # the corridor planner sets its own speed
             return

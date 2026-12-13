@@ -267,3 +267,10 @@ def base_passes(extent, side, target, base_offset, clearance, spare_m=0.3):
 def zone_exit_after_emergency(emergency_at, now, window_sec=1.0):
     """True when the LiDAR emergency brake in the parked-car zone was active within the last window_sec."""
     return emergency_at is not None and 0.0 <= now - emergency_at <= window_sec
+
+
+def leaving_left(ego_m, slope, preview_m, limit_m, active=False, release_m=0.5):
+    """True while the car, kept on its heading for preview_m, ends left of limit_m (right of the centre line +;
+    slope = centre line dX/dZ, + when the car points left of the line). Released release_m inside the limit."""
+    ahead = ego_m - slope * preview_m
+    return ahead < limit_m + (release_m if active else 0.0)
