@@ -424,7 +424,9 @@ lane_node:
     entry_speed_mps: 14.0
     # gs 12-12 et13h38 + cg03e13 (8 runs): turn 13 + near height 0.38 -> 8/8 no penalty, 0 CONE; at 14 the turn-in hit full lock twice and clipped the funnel (CONE in 7 of 9 CONE runs).
     # gs 1213-1858: back to 14 with entry_gap_aim_left 0.6 -> 43.45 / 43.66 / 43.67 / 43.67 / 44.01, 5/5 clean, 0 CONE.
-    entry_turn_speed_mps: 14.0
+    # gs 1213-2211: 13 again. The penalty clock runs ~5 s ahead of the log, so the CONE +3 s "before the finish" were hits in this
+    # turn: with aim 0.6, 14 m/s hit in 8 of 109 runs (3 of 5 in batch 2203), 13 m/s in 0 of 48; tt13 x10: 9 clean, mean 43.69, 1 lap-1 RESPAWN.
+    entry_turn_speed_mps: 13.0
     # 12-12 attack E1: 18 -> 44.67 / 44.34 / 44.24 / 44.19 (4/4, mean 44.36; 15: best 44.23 mean 44.38).
     entry_approach_decel_mps2: 18.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
