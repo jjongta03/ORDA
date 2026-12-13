@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -174,6 +174,13 @@ class PedestrianCeilingTest(unittest.TestCase):
         self.assertTrue(free.passing)
         self.assertIsNotNone(held.cap)         # held to 10 m/s ahead: no pass-before, brake for the runner
         self.assertFalse(held.passing)
+
+
+class ZoneExitEmergencyTest(unittest.TestCase):
+    def test_only_a_recent_emergency_counts(self):
+        self.assertFalse(zone_exit_after_emergency(None, 10.0))
+        self.assertTrue(zone_exit_after_emergency(9.5, 10.0))
+        self.assertFalse(zone_exit_after_emergency(8.5, 10.0))
 
 
 class LostMergeDirectionTest(unittest.TestCase):

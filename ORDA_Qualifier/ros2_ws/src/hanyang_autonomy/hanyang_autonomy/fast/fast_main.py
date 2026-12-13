@@ -15,6 +15,7 @@ from ..decision import Mode
 from ..main_node import HanyangAutonomy
 from ..road_detection import road_target
 from ..judgment import decode_detections
+from .entry_tune import zone_exit_after_emergency
 from .pedestrians import PedestrianConfig, PedestrianPlanner
 from .shaping import (DecisionShaper, FastLimiter, LaneSearch, ResumeLimiter, SearchConfig, ShapingConfig,
                       StuckConfig, StuckGuard)
@@ -160,6 +161,9 @@ class FastAutonomy(HanyangAutonomy):
         self.zone_exit_settle_m = float(self.declare_parameter('fast_zone_exit_settle_m', 8.0, ro_d).value)
         self.zone_settled_m = 0.0
         self.zone_on, self.zone_seen, self.zone_exit_m, self.avoid_offset = False, False, None, 0.0
+        # Zone left right after a LiDAR emergency brake (second swing round the last car): slower exit hold. 0 = off.
+        self.zone_exit_emergency_speed = float(self.declare_parameter('fast_zone_exit_emergency_mps', 0.0, ro_d).value)
+        self.zone_emergency_at, self.zone_exit_emergency = None, False
         engine_decide = self.engine.decide
 
         def decide(now, sensor_stamp_ns, sensor_problem='', traffic=None):
@@ -246,6 +250,9 @@ class FastAutonomy(HanyangAutonomy):
             return shaped
         if self.zone_on:
             self.zone_seen, self.zone_exit_m, self.zone_settled_m = True, 0.0, 0.0
+            if self.avoid_reason == 'emergency_path':
+                self.zone_emergency_at = time.monotonic()
+            self.zone_exit_emergency = zone_exit_after_emergency(self.zone_emergency_at, time.monotonic())
             return shaped
         if not self.zone_seen or self.zone_exit_m is None:
             return shaped
@@ -261,9 +268,14 @@ class FastAutonomy(HanyangAutonomy):
                                    f'(offset {self.avoid_offset:+.2f})')
             self.zone_exit_m = None
             return shaped
-        if shaped.mode == Mode.LANE and shaped.target_speed_mps > self.zone_exit_speed:
-            shaped = replace(shaped, target_speed_mps=self.zone_exit_speed)
-            self.shaper.cap_reason = self.shaper.cap_reason or 'zone_exit'
+        if self.avoid_reason == 'emergency_path':
+            self.zone_exit_emergency = True
+        limit, why = self.zone_exit_speed, 'zone_exit'
+        if self.zone_exit_emergency and self.zone_exit_emergency_speed > 0:
+            limit, why = min(limit, self.zone_exit_emergency_speed), 'zone_exit_emergency'
+        if shaped.mode == Mode.LANE and shaped.target_speed_mps > limit:
+            shaped = replace(shaped, target_speed_mps=limit)
+            self.shaper.cap_reason = self.shaper.cap_reason or why
         return shaped
 
     def start_gate(self, now, decision):

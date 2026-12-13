@@ -201,3 +201,8 @@ def lost_merge_direction(tangent, last_steering, min_steering=15.0, max_forward=
     if abs(last_steering) < min_steering or abs(tx) > max_forward:
         return tx, ty
     return (-tx, -ty) if ty * last_steering > 0 else (tx, ty)
+
+
+def zone_exit_after_emergency(emergency_at, now, window_sec=1.0):
+    """True when the LiDAR emergency brake in the parked-car zone was active within the last window_sec."""
+    return emergency_at is not None and 0.0 <= now - emergency_at <= window_sec
