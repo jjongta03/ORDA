@@ -268,7 +268,8 @@ class FastAutonomy(HanyangAutonomy):
                                    f'(offset {self.avoid_offset:+.2f})')
             self.zone_exit_m = None
             return shaped
-        if self.avoid_reason == 'emergency_path':
+        # Only right at the exit: later one-scan brakes in the curve were harmless (gs 1213-1714: 4 of 12 runs, -0.5 s).
+        if self.avoid_reason == 'emergency_path' and self.zone_exit_m <= 4.0:
             self.zone_exit_emergency = True
         limit, why = self.zone_exit_speed, 'zone_exit'
         if self.zone_exit_emergency and self.zone_exit_emergency_speed > 0:
