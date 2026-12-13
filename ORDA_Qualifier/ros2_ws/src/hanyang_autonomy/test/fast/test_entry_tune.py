@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter, people_leaving_path, release_stays
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter, people_leaving_path, release_stays, base_passes
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -42,6 +42,17 @@ class PeopleLeavingTest(unittest.TestCase):
         self.assertTrue(release_stays(5.5, 19.0))
         self.assertFalse(release_stays(5.5, 8.0))
         self.assertFalse(release_stays(2.7, 0.0))
+
+
+class BasePassesTest(unittest.TestCase):
+    def test_third_car_right_of_the_centre_line(self):
+        self.assertTrue(base_passes((1.33, 3.36), -1, 0.78, -2.0, 1.55))
+        self.assertTrue(base_passes((1.47, 1.53), -1, 1.4, -2.0, 1.55))
+
+    def test_cars_in_or_near_the_base_lane_keep_the_bypass(self):
+        self.assertFalse(base_passes((-3.3, -1.2), 1, 2.8, -2.0, 1.55))     # yellow car, passed on the right
+        self.assertFalse(base_passes((-0.4, 1.6), -1, 0.1, -2.0, 1.55))     # too close to the base lane
+        self.assertFalse(base_passes((1.33, 3.36), -1, 0.0, -2.0, 1.55))    # already going back
 
 
 class ReturnSmootherTest(unittest.TestCase):

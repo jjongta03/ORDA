@@ -18,6 +18,9 @@ hanyang_autonomy:
     ped_ttc_front_only: true
     ped_time_margin_sec: 0.1
     ped_corridor_half_width_m: 1.4
+    # 10 -> 8: people who had finished crossing (x -8.5..-9.5 m) looked like +3..+5 m/s runners while the car was still
+    # turning at CW4: 16 -> 9 m/s; the three 45 s runs of 1213-18..20 (45.30 / 45.47 / 45.98), 3 of 90 runs.
+    ped_max_lateral_m: 8.0
     ped_shift_hold_m: 8.0
     # 2026-12-12 R1+R1b: release the CW1 lane-2 shift once nobody needs it (was kept by inertia until zone ON,
     # car entered the zone at +3.5 m and dodged the blue car). 8/8 clean, ego at zone ON +0.2..+0.6.
@@ -308,6 +311,8 @@ lane_node:
     avoid_pass_clearance_m: 8.0
     # Bypass target at most this far beyond extent + half width + margin (lag term of the planner); < 0 = off. 0.6: yellow car +3.45 -> +2.8, lap 1 26.24-26.27 in 3 of 5 (gs 1213-2006); 0.2 touched the car (DC1).
     fast_avoid_drift_cap_m: 0.6
+    # Bypass of an obstacle that the base lane clears anyway (third car): straight back to the base lane.
+    fast_avoid_side_return: true
     # Use the normal driving ceiling while bypassing a parked vehicle.
     avoid_speed_limit_mps: 22.2
     avoid_curve_lat_accel_mps2: 0.0

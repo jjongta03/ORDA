@@ -248,6 +248,14 @@ def release_stays(obstacle_z, speed, decel=15.0, latency=0.15, front=1.0):
     return speed * latency + speed * speed / (2.0 * decel) > max(0.0, obstacle_z - front)
 
 
+def base_passes(extent, side, target, base_offset, clearance, spare_m=0.3):
+    """True when a bypass holds the car between the base lane and an obstacle although the base lane itself is clear
+    of it: passing on the base lane's side, with clearance + spare_m left there."""
+    if side < 0:
+        return target > 0.05 and extent[0] - clearance - spare_m >= base_offset
+    return target < -0.05 and extent[1] + clearance + spare_m <= base_offset
+
+
 def zone_exit_after_emergency(emergency_at, now, window_sec=1.0):
     """True when the LiDAR emergency brake in the parked-car zone was active within the last window_sec."""
     return emergency_at is not None and 0.0 <= now - emergency_at <= window_sec

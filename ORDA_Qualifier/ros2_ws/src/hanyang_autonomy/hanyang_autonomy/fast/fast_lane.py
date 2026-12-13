@@ -19,7 +19,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, people_leaving_path, preview_offset, release_stays, scaled_pursuit
+from .entry_tune import ReturnSmoother, base_passes, curve_overshoot_correction, mask_boxes, people_leaving_path, preview_offset, release_stays, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 from .zone_line import ZoneLine, ZoneLineConfig
 
@@ -156,6 +156,15 @@ class FastLaneNode(LaneNode):
                 if over > 0:
                     a.offset -= a.side * over
                     d = AvoidDecision(d.active, d.offset_m - a.side * over, d.speed_limit_mps)
+            # An obstacle the base lane passes anyway (third car, right of the centre line): the planner held the car
+            # just clear of it at +0.8..+2.2 m until it was behind, then returned late in the exit bend (75 runs
+            # 1213: lap 1 26.87 s, 13/59 exit swings, against 26.59 s, 1/16 without that detour). Go back at once.
+            if (self.side_return and self.confirm.zone and a.state in ('AVOID_OUT', 'PASSING') and a.extent is not None
+                    and base_passes(a.extent, a.side, a.target, a.base_offset_m,
+                                    a.cfg.vehicle_half_width_m + a.cfg.margin_m + 0.05)):
+                self.get_logger().info(f'fast side return: target {a.target:+.2f} -> +0.00 offset {a.offset:+.2f} '
+                                       f'(extent {a.extent[0]:+.2f}..{a.extent[1]:+.2f})')
+                a.target = 0.0
             d = self.drift_cap(d)
             d = self.person_release(d)
             if self.avoid_preview_gain > 0 and a.state in ('AVOID_OUT', 'RETURN') and d.active:
@@ -202,6 +211,7 @@ class FastLaneNode(LaneNode):
         self.avoid_preview_gain = float(self.declare_parameter('fast_avoid_preview_gain', 0.0, ro).value)
         self.vehicle_reach_m = float(self.declare_parameter('fast_vehicle_reach_m', 0.0, ro).value)
         self.vehicle_width_m = float(self.declare_parameter('fast_vehicle_width_m', 1.2, ro).value)
+        self.side_return = bool(self.declare_parameter('fast_avoid_side_return', False, ro).value)
         self.narrow_guard_m = float(self.declare_parameter('fast_narrow_guard_m', 0.0, ro).value)
         self.detection_max_base = float(self.avoid.cfg.detection_max_m)
         self.post_cone_lane2 = bool(self.declare_parameter('fast_post_cone_lane2', False, ro).value)
@@ -451,10 +461,10 @@ class FastLaneNode(LaneNode):
             return d
         half = a.cfg.vehicle_half_width_m + a.cfg.margin_m + 0.05
         if a.side > 0:
-            limit = a.extent[1] + half + self.drift_cap_m - a.base_offset_m
+            limit = max(0.0, a.extent[1] + half + self.drift_cap_m - a.base_offset_m)   # never past the base lane
             over = a.target - limit
         else:
-            limit = a.extent[0] - half - self.drift_cap_m - a.base_offset_m
+            limit = min(0.0, a.extent[0] - half - self.drift_cap_m - a.base_offset_m)
             over = limit - a.target
         if over <= 0.01:
             return d
