@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter, people_leaving_path
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter, people_leaving_path, release_stays
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -36,6 +36,12 @@ class PeopleLeavingTest(unittest.TestCase):
         self.assertFalse(self.check([(7.0, -0.3, -5.5, 2)]))                         # hardly tracked
         self.assertFalse(self.check([(7.0, -0.3, -5.5, 8), (7.5, 1.5, -5.5, 8)]))    # a second runner
         self.assertFalse(self.check([(20.0, -0.3, -5.5, 8)]))                        # not this obstacle
+
+    def test_release_is_kept_only_when_the_car_cannot_stop(self):
+        self.assertTrue(release_stays(2.7, 13.1))
+        self.assertTrue(release_stays(5.5, 19.0))
+        self.assertFalse(release_stays(5.5, 8.0))
+        self.assertFalse(release_stays(2.7, 0.0))
 
 
 class ReturnSmootherTest(unittest.TestCase):

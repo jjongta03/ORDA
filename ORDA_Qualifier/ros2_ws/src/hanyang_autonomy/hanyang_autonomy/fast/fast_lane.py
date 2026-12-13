@@ -19,7 +19,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, people_leaving_path, preview_offset, scaled_pursuit
+from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, people_leaving_path, preview_offset, release_stays, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 from .zone_line import ZoneLine, ZoneLineConfig
 
@@ -488,6 +488,14 @@ class FastLaneNode(LaneNode):
                 self.get_logger().info(f'fast person leaving the path: LiDAR hold released z={o[2]:.1f} '
                                        f'v={self.speed_mps:.1f} age={now - seen_at:.2f} people={seen[:3]}',
                                        throttle_duration_sec=0.1)
+                return AvoidDecision(False, 0.0, None)
+            # Same runners a moment later: at 2-5 m their boxes break up (new short tracks), the hold came back and
+            # braked 13.8 -> 10.3 m/s (gs dc6-4). Keep the release while the car could not stop before them anyway.
+            if (self.person_release_clear_m > 0 and o is not None and self.person_leaving_at is not None
+                    and now - self.person_leaving_at <= 0.4 and o[2] < self.person_release_min_m
+                    and release_stays(o[2], self.speed_mps)):
+                self.get_logger().info(f'fast person leaving the path: release kept z={o[2]:.1f} '
+                                       f'v={self.speed_mps:.1f}', throttle_duration_sec=0.1)
                 return AvoidDecision(False, 0.0, None)
             if o is None or not any(abs(o[2] - z) <= self.person_match_m for z, *_ in self.people):
                 return d

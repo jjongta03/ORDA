@@ -52,6 +52,8 @@ hanyang_autonomy:
     fast_cone_lost_merge_sec: 0.15
     # 15 -> 17 once the lost merge no longer stops the car (29a94f3); no corridor loss in batch 1213-1858, so untested.
     fast_cone_lost_exit_speed_mps: 17.0
+    # ... and this far into lane driving (then fast_post_cone_speed_mps like a normal exit; code default 20).
+    fast_cone_lost_post_m: 20.0
     # Corridor-lost road merge: steering against the corridor's last turn capped at this (>= 100 = off). gs 1213-1511 op20: 43.91 / 43.61 / 43.95 / 43.70 (4/4).
     fast_cone_lost_opposite_max: 20.0
     # Corridor-lost merge onto a near-perpendicular road: take the side the corridor was turning to (false = off).
@@ -304,6 +306,8 @@ lane_node:
     avoid_road_max_m: 3.6
     # Distance past the target's near face before returning: its length (~4.5) + ego rear (~3.5).
     avoid_pass_clearance_m: 8.0
+    # Bypass target at most this far beyond extent + half width + margin (lag term of the planner); < 0 = off. 0.6: yellow car +3.45 -> +2.8, lap 1 26.24-26.27 in 3 of 5 (gs 1213-2006); 0.2 touched the car (DC1).
+    fast_avoid_drift_cap_m: 0.6
     # Use the normal driving ceiling while bypassing a parked vehicle.
     avoid_speed_limit_mps: 22.2
     avoid_curve_lat_accel_mps2: 0.0

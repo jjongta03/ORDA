@@ -243,6 +243,11 @@ def people_leaving_path(people, age, speed, obstacle_z, match_m, clear_m, min_vx
     return found
 
 
+def release_stays(obstacle_z, speed, decel=15.0, latency=0.15, front=1.0):
+    """True when full braking could no longer stop the front bumper before the obstacle."""
+    return speed * latency + speed * speed / (2.0 * decel) > max(0.0, obstacle_z - front)
+
+
 def zone_exit_after_emergency(emergency_at, now, window_sec=1.0):
     """True when the LiDAR emergency brake in the parked-car zone was active within the last window_sec."""
     return emergency_at is not None and 0.0 <= now - emergency_at <= window_sec
