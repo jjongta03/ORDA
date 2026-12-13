@@ -260,7 +260,9 @@ class StuckGuard:
             self.phase, self.phase_at = 'stop', now
             self.events += 1
             if self.log:
-                self.log(f'fast: stuck detected (image still {now - self.still_since:.1f} s at command '
+                # still_since is None when the slow-speed check fired (it used to crash fast_main here).
+                still = '-' if self.still_since is None else f'{now - self.still_since:.1f}'
+                self.log(f'fast: stuck detected (slow={slow}, image still {still} s at command '
                          f'{self.last_cmd:.1f}), stop and reverse')
         if self.phase == 'stop':
             if now - self.phase_at >= c.stop_sec:
