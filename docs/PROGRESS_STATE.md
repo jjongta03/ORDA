@@ -122,3 +122,6 @@
   약점 기록: 인식이 계속 늦으면(>0.5 s) 출발 신호 HOLD_STALE에서 영원히 대기 -> 서버 CPU가 느리면 위험(검토 필요).
 - 12-13 08:05 실험 중단: 시뮬레이터 실행 중 YOLO 추론 300-900 ms(평소 52 ms) -> 출발 실패/DNF. 유휴 CPU 정상. 원인 미상(Windows/GPU 쪽, 07:21 이전 슬립 흔적).
   PC 정상화(재부팅/전원 모드) 후: 1ec0a13 공식 흐름 3회 -> 통과 시 ZIP hanyang_autonomy_fast_43.51s.zip, 태그 fast-43.51s.
+- 12-13 09:15 여전히 중단: Windows Defender(MsMpEng) CPU 96-99% (08:05-09:10 지속), 시뮬레이터 실행 중 YOLO 400-1000 ms (단독 69 ms).
+  XS24/XS25/XS26 건강 점검 모두 perception_timeout 출발 실패. 사람 조치 필요: Defender 검사 종료 대기 또는 C:\orda_fast_results·시뮬레이터 폴더 예외, 재부팅.
+  재개 순서: 1회 건강 점검(추론 ~50-70 ms 확인) -> 1ec0a13 공식 흐름 3회 -> ZIP fast-43.51s.
