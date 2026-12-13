@@ -317,6 +317,7 @@ class FastAutonomy(HanyangAutonomy):
             route.road_direction = road_target(route.road, route.heading)[1]
             route.gate_clear_distance = 3.0
             self.get_logger().info(f'fast: corridor lost after {route.distance:.1f} m, road merge')
+            self.shaper.cone_lost_merge = True
             self.fast_status.publish(String(data=json.dumps({'phase': 'cone_lost_merge', 'reason': ''})))
 
     def on_image(self, msg):

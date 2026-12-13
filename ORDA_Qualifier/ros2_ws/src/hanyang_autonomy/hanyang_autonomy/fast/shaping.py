@@ -42,6 +42,11 @@ class ShapingConfig:
     # the car crossed the road into a building (runs 164300, 164556).
     cone_track_speed_mps: float = 16.0
     post_cone_m: float = 15.0
+    # Corridor lost at its end (fast_main road merge): the held lock had turned the car past the road, the merge
+    # then commanded +100 and the hand-off at 17-19 m/s lost the lane (gs 1213 c1mx17-4, cg05, cg03: RESPAWN).
+    # After such a merge: this speed through MERGE and the first cone_lost_post_m of lane driving. 0 = off.
+    cone_lost_exit_speed_mps: float = 0.0
+    cone_lost_post_m: float = 20.0
     post_cone_speed_mps: float = 14.0
     steering_rate_per_sec: float = 200.0
     # False: keep the original CommandLimiter (5 m/s^2 ramp from its own last command, 180/s steering).
@@ -123,6 +128,12 @@ class DecisionShaper:
         if decision.mode == Mode.CONE and cone_phase in ('TAIL', 'MERGE'):
             if speed > c.cone_exit_speed_mps:
                 speed, self.cap_reason = c.cone_exit_speed_mps, 'cone_exit'
+        lost = c.cone_lost_exit_speed_mps if getattr(self, 'cone_lost_merge', False) else 0.0
+        if lost > 0 and speed > lost and (
+                (decision.mode == Mode.CONE and cone_phase in ('TAIL', 'MERGE'))
+                or (decision.mode == Mode.LANE and self.post_cone_distance is not None
+                    and self.post_cone_distance < c.cone_lost_post_m)):
+            speed, self.cap_reason = lost, 'cone_lost_exit'
         elif decision.mode == Mode.CONE and speed > c.cone_track_speed_mps:
             speed, self.cap_reason = c.cone_track_speed_mps, 'cone_track'
         if (decision.mode == Mode.LANE and self.post_cone_distance is not None
