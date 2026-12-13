@@ -95,7 +95,8 @@ hanyang_autonomy:
     # Left steering past this while leaving the zone (or within 0.5 s before): hold fast_zone_exit_swing_mps until the
     # exit hold ends (0 = off). gs 1213: all 7 lane losses near 18 s had steering past -85 first (7 of 25 such runs),
     # 0 of 141 runs below it.
-    fast_zone_exit_swing_steer: 0.0
+    # gs 1213-1814: fired in 1 of 5 runs (44.19, clean; about 0.5 s slower lap 1), 5/5 clean.
+    fast_zone_exit_swing_steer: 75.0
     fast_zone_exit_swing_mps: 13.0
     # Held at a red light that then left the view (car stopped askew): release after 10 s without any light box
     # (batch 1210-2009 base-1: HOLD_LOST for 150 s, no result). A visible light is always obeyed. 0 = never.
@@ -401,7 +402,8 @@ lane_node:
     entry_lidar_steer: true
     entry_lidar_half_width_m: 1.0
     entry_lidar_clearance_m: 0.8
-    entry_gap_aim_left: 0.5
+    # gs 1213-1800/1808/1814: 0.6 turns in harder from the start, 14 entries 0 CONE (0.5 at 13 m/s: ~4 %).
+    entry_gap_aim_left: 0.6
 
 object_detection:
   ros__parameters:
