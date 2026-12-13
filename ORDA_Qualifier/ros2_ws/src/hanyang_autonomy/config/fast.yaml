@@ -50,7 +50,8 @@ hanyang_autonomy:
     # After a corridor-lost road merge: this speed through MERGE and the first 20 m of lane driving (0 = off).
     # Cones missing this long in the corridor (TRACK) -> road merge (code default 0.15).
     fast_cone_lost_merge_sec: 0.15
-    fast_cone_lost_exit_speed_mps: 15.0
+    # 15 -> 17 once the lost merge no longer stops the car (29a94f3); no corridor loss in batch 1213-1858, so untested.
+    fast_cone_lost_exit_speed_mps: 17.0
     # Corridor-lost road merge: steering against the corridor's last turn capped at this (>= 100 = off). gs 1213-1511 op20: 43.91 / 43.61 / 43.95 / 43.70 (4/4).
     fast_cone_lost_opposite_max: 20.0
     # Corridor-lost merge onto a near-perpendicular road: take the side the corridor was turning to (false = off).
@@ -402,7 +403,8 @@ lane_node:
     # 14: E14+E14b 10/10 clean, no entry failure, lap 2 mean 17.89 (pedestrian-slowed run excluded) -> 14.
     entry_speed_mps: 14.0
     # gs 12-12 et13h38 + cg03e13 (8 runs): turn 13 + near height 0.38 -> 8/8 no penalty, 0 CONE; at 14 the turn-in hit full lock twice and clipped the funnel (CONE in 7 of 9 CONE runs).
-    entry_turn_speed_mps: 13.0
+    # gs 1213-1858: back to 14 with entry_gap_aim_left 0.6 -> 43.45 / 43.66 / 43.67 / 43.67 / 44.01, 5/5 clean, 0 CONE.
+    entry_turn_speed_mps: 14.0
     # 12-12 attack E1: 18 -> 44.67 / 44.34 / 44.24 / 44.19 (4/4, mean 44.36; 15: best 44.23 mean 44.38).
     entry_approach_decel_mps2: 18.0
     # Entry steering checked against raw LiDAR (cone_speed.lidar_steering); aim at the middle of
