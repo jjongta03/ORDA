@@ -386,6 +386,10 @@ class FastAutonomy(HanyangAutonomy):
             self.lost_turn_sign = (1.0 if s > 0 else -1.0) if abs(s) >= 15.0 else 0.0
             self.fast_status.publish(String(data=json.dumps({'phase': 'cone_lost_merge', 'reason': ''})))
             if quick:
+                # The merge result carries the road frame's stamp, usually older than the last cone scan: the engine
+                # kept the invalid cone result (stop, steering 0) for 0.15 s more (gs 1213-1844 run 5). Its own age
+                # checks still apply to the road result.
+                self.engine.samples['cone'] = None
                 super().update_cone_control(now)   # merge steering in this tick already
 
     def on_image(self, msg):
