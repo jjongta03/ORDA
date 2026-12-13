@@ -125,3 +125,9 @@
 - 12-13 09:15 여전히 중단: Windows Defender(MsMpEng) CPU 96-99% (08:05-09:10 지속), 시뮬레이터 실행 중 YOLO 400-1000 ms (단독 69 ms).
   XS24/XS25/XS26 건강 점검 모두 perception_timeout 출발 실패. 사람 조치 필요: Defender 검사 종료 대기 또는 C:\orda_fast_results·시뮬레이터 폴더 예외, 재부팅.
   재개 순서: 1회 건강 점검(추론 ~50-70 ms 확인) -> 1ec0a13 공식 흐름 3회 -> ZIP fast-43.51s.
+- 12-13 16:05 현재 기준 = laptime_fast 76a5de9: 구역 16 + CW1 lane-2 commit(xw_shift_commit_m 1.0) + 콘 정지 대비(lane 2 s, creep 3 s).
+  XS28(8273b72) 7/8, 평균 43.84, 최고 43.48. XS30(commit) 7/8, CW1 충돌 0.
+  남은 위험: (1) 노란 차 우회 RESPAWN(구역 16에서도 ~1/18) (2) CW4: 콘 출구 뒤 2차선에서 오른쪽 러너를 8-10 m에서야 인식(TTC 0.3-0.4) -> PED,
+  차가 CW4에 일찍(~42.2 s) 닿을 때 발생(2회/약 40판). fast_post_cone_lane2 off(1차선 유지)가 후보지만 판정에 많은 판 필요.
+  CW3 러너는 시간 기반이고 구역 16 속도에서 이미 맞물림 -> 1랩 단축은 총합에 반영 안 됨(XS27).
+  공식 흐름 3회(76a5de9) 진행 중 -> 통과 시 '최종 제출 후보' ZIP.

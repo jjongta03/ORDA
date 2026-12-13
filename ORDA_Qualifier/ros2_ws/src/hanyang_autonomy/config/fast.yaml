@@ -286,7 +286,9 @@ lane_node:
     # left curve after the zone and lost the line (DNF x2, RESPAWN x1).
     # 12-13 XS22/XS23: 17.5 -> ~6 zone RESPAWNs in ~30 runs (yellow-car swing heading 0.50+ rad, line leaves the image);
     # 15: 8/8 clean mean 44.06; 16: 8/8 clean, mean 43.81, best 43.51 -> 16.
-    zone_speed_mps: 16.0
+    # 12-13 16:20: 16 had 2 yellow-swing RESPAWNs in ~22 runs (XS28_6, official 76a5de9_3); 15: XS22+XS31 20/20 clean,
+    # XS31 mean 43.86 / best 43.63, centre-line margin median -4.4 m (failures < -6). Lap-1 time is absorbed at CW3 -> 15.
+    zone_speed_mps: 15.0
     # gs 12-10 19:10: 18 m/s for small swings (< 1.5 m: blue car, last car), 15 for the yellow car's 3.4 m swing.
     # Off again (0): zone failures (yellow car) clustered after this went in (batch 1943: 4/9; teammate ZS 2/12).
     fast_zone_small_speed_mps: 0.0
