@@ -66,6 +66,11 @@ class FastAutonomy(HanyangAutonomy):
         # (runs 164914, 165210 stopped for good at the corridor end, facing the road).
         self.cone_lost_merge_m = self.declare_parameter('fast_cone_lost_merge_min_m', 20.0).value
         self.cone_lost_merge_sec = self.declare_parameter('fast_cone_lost_merge_sec', 0.15).value
+        # Corridor-lost road merge: steering against the corridor's last turn is capped at this (gs 1213-1454 def-2/-4:
+        # turning left at -26..-56 when the corridor was lost, the merge then held +100 for 0.6-0.9 s -> lane lost,
+        # RESPAWN; zf185-1 merged left at -90 and drove on). >= 100 = off.
+        self.cone_lost_opposite_max = float(self.declare_parameter('fast_cone_lost_opposite_max', 999.0).value)
+        self.last_track_steer, self.lost_turn_sign = 0.0, 0.0
         self.cone_missing_since = None
         from .crossing import CrossingConfig, CrossingPlanner
         x_defaults = CrossingConfig()
@@ -307,6 +312,7 @@ class FastAutonomy(HanyangAutonomy):
             return
         if self.cone_driving is not None and self.cone_driving.valid:
             self.cone_missing_since = None
+            self.last_track_steer = float(self.cone_driving.steering_command)
             return
         if self.cone_missing_since is None:
             self.cone_missing_since = now
@@ -318,6 +324,8 @@ class FastAutonomy(HanyangAutonomy):
             route.gate_clear_distance = 3.0
             self.get_logger().info(f'fast: corridor lost after {route.distance:.1f} m, road merge')
             self.shaper.cone_lost_merge = True
+            s = self.last_track_steer
+            self.lost_turn_sign = (1.0 if s > 0 else -1.0) if abs(s) >= 15.0 else 0.0
             self.fast_status.publish(String(data=json.dumps({'phase': 'cone_lost_merge', 'reason': ''})))
 
     def on_image(self, msg):
@@ -416,7 +424,14 @@ class FastAutonomy(HanyangAutonomy):
                 node.get_logger().info(f'fast merge lead: steering {steering:+.0f} x {scale:.2f} '
                                        f'(heading err {math.degrees(math.atan2(ty, tx)):+.0f} deg, v={node.speed_mps:.1f})',
                                        throttle_duration_sec=0.2)
-            return steering * scale
+            steering *= scale
+            sign = node.lost_turn_sign
+            if (getattr(node.shaper, 'cone_lost_merge', False) and sign != 0.0 and steering * sign < 0
+                    and abs(steering) > node.cone_lost_opposite_max):
+                node.get_logger().info(f'fast lost merge: steering {steering:+.0f} against the corridor turn, '
+                                       f'capped at {node.cone_lost_opposite_max:.0f}', throttle_duration_sec=0.2)
+                steering = -sign * node.cone_lost_opposite_max
+            return steering
 
         ct.merge_steering = merge_steering
 
