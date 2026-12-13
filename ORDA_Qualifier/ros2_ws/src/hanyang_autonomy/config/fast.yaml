@@ -320,7 +320,9 @@ lane_node:
     # Lateral shift per metre travelled, at least 1.75 m/s. fast 2026-12-10: 0.5 (ZL50 1-10: zone 6.85-7.04 s,
     # 0 dips, min 13.9 m/s, 0 vehicle hits; 0.35 swung too late around the yellow car -> obstacle_immediately_ahead
     # hold and a 15 -> 10 m/s dip in about half the runs). detection_max 18 m rejected (ZD18: 2/9 zone stalls, 1 VEHICLE).
-    avoid_lateral_per_m: 0.5
+    # 12-13 XS31: 0.40 (gentler yellow swing, heading/centre-line margin) 12/12 clean, mean 43.93, best 43.48; zone 16 at 0.5
+    # had ~2 yellow-swing RESPAWNs in 22 runs.
+    avoid_lateral_per_m: 0.40
     # Pedestrian shift during the cone-entry APPROACH (E50): off, baseline is HY (crosswalk logic frozen).
     fast_shift_entry_far_pole_m: 0.0
     # fast_lane (fast/entry_tune.py): entrance-gap pursuit curvature / simulator yaw gain 0.5 (the turn
