@@ -76,6 +76,9 @@ hanyang_autonomy:
     # Cone-route deadlock fallback (1213_040023, sight margin 3: SAFE_STOP cone_timeout at 612 m for 150 s with the centre
     # line in view, DNF): after 2 s in a cone_* SAFE_STOP with a valid lane result, drive the lane (cones done).
     fast_cone_stall_lane_sec: 2.0
+    # No lane either (inside the corridor, 1213_151625 cone_invalid at 572 m for 150 s, ~4 in 700 runs): creep at 2 m/s
+    # with the last cone steering after 3 s so the cones can be seen again (a cone hit +3 s beats a DNF).
+    fast_cone_stall_creep_sec: 3.0
     fast_post_cone_m: 15.0
     # 14 -> 18: batch 1210-2153 post18 44.64 / 45.13 / 45.89 / 44.96, 4/4 clean (base 45.49 / 45.25 / 68.12R / 54.36).
     # 12-12 attack L2X (with fast_post_cone_lane2): 20 -> 44.51 / 44.52 / 44.84 / 44.48 (4/4, mean 44.59); 22.2 mean 44.65.

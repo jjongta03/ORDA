@@ -11,7 +11,7 @@ import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
 from std_msgs.msg import String
 
-from ..decision import Mode
+from ..decision import Decision, Mode
 from ..main_node import HanyangAutonomy
 from ..road_detection import road_target
 from ..judgment import decode_detections
@@ -71,6 +71,11 @@ class FastAutonomy(HanyangAutonomy):
         # drives again. 0 = off.
         self.cone_stall_lane_sec = float(self.declare_parameter('fast_cone_stall_lane_sec', 0.0).value)
         self.cone_stall_since = None
+        # If the lane is not valid either (inside the corridor), creep at this speed with the last cone steering after
+        # this long, so the cone view can come back instead of a DNF (1213_151625, 1211_221840, 1212_205642). 0 = off.
+        self.cone_stall_creep_sec = float(self.declare_parameter('fast_cone_stall_creep_sec', 0.0).value)
+        self.cone_stall_creep_mps = float(self.declare_parameter('fast_cone_stall_creep_mps', 2.0).value)
+        self.cone_last_steer = 0.0
         self.cone_missing_since = None
         from .crossing import CrossingConfig, CrossingPlanner
         x_defaults = CrossingConfig()
@@ -152,6 +157,10 @@ class FastAutonomy(HanyangAutonomy):
             decision = engine_decide(now, sensor_stamp_ns, sensor_problem, traffic=traffic)
             if self.cone_stall_lane(now, sensor_stamp_ns, decision):
                 decision = engine_decide(now, sensor_stamp_ns, sensor_problem, traffic=traffic)
+            if decision.mode == Mode.CONE:
+                self.cone_last_steer = decision.steering_command
+            elif self.cone_stall_creeping(now, decision):
+                decision = Decision(Mode.CONE, self.cone_stall_creep_mps, self.cone_last_steer, 'cone_stall_creep')
             decision = self.start_gate(now, decision)
             self.log_stop(now, decision, traffic)
             dt = 0.0 if self.shape_tick is None else max(0.0, min(0.2, now - self.shape_tick))
@@ -292,6 +301,17 @@ class FastAutonomy(HanyangAutonomy):
             f'fast stop: mode={decision.mode.value} reason={decision.reason} started={self.engine.started} '
             f'perception_age={age} fallback={self.fallback_active} '
             f'traffic={getattr(traffic, "phase", None)} light={getattr(p.value, "traffic_signal", None) if p else None}')
+
+    def cone_stall_creeping(self, now, decision):
+        """True while the cone-route stall has lasted fast_cone_stall_creep_sec without a lane to fall back to."""
+        if (self.cone_stall_creep_sec <= 0 or self.cone_stall_since is None or decision.mode != Mode.SAFE_STOP
+                or not decision.reason.startswith('cone_')):
+            return False
+        if now - self.cone_stall_since < self.cone_stall_creep_sec:
+            return False
+        self.get_logger().warning(f'fast: cone stall creep {self.cone_stall_creep_mps:.1f} m/s steer '
+                                  f'{self.cone_last_steer:+.0f} ({decision.reason})', throttle_duration_sec=1.0)
+        return True
 
     def cone_stall_lane(self, now, sensor_stamp_ns, decision):
         """True when the cone-route deadlock fallback switched the route back to the lane."""

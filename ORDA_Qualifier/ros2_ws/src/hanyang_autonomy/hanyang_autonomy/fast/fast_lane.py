@@ -44,6 +44,12 @@ class FastLaneNode(LaneNode):
         self.zone_speed_cfg = self.zone_speed
         self.zone_small_speed = float(self.declare_parameter('fast_zone_small_speed_mps', 0.0, ro).value)
         self.zone_small_offset = float(self.declare_parameter('fast_zone_small_offset_m', 1.5, ro).value)
+        # Zone cap release (12-13 directive a): once this many bypasses have started since zone ON, the last one is past
+        # its outward swing and nothing is in the path within fast_zone_release_clear_m (LiDAR), the zone cap is lifted
+        # (the zone itself stays on until the traffic light). 0 = off.
+        self.zone_release_clear_m = float(self.declare_parameter('fast_zone_release_clear_m', 0.0, ro).value)
+        self.zone_release_passes = int(self.declare_parameter('fast_zone_release_passes', 2, ro).value)
+        self.zone_passes, self.zone_prev_state, self.zone_released = 0, 'NORMAL', False
         # Parked-car zone: corridor-centre planner instead of the per-obstacle bypass (zone_corridor.py).
         self.corridor_enabled = bool(self.declare_parameter('fast_corridor_enabled', False, ro).value)
         cdef = CorridorConfig()
@@ -574,6 +580,26 @@ class FastLaneNode(LaneNode):
         if self.corridor_enabled or self.zone_line_enabled:
             self.zone_speed = 0.0       # the corridor planner sets its own speed
             return
+        if self.zone_release_clear_m > 0:
+            state = self.avoid.state
+            if not self.confirm.zone:
+                self.zone_passes, self.zone_released = 0, False
+            elif state == 'AVOID_OUT' and self.zone_prev_state != 'AVOID_OUT':
+                self.zone_passes += 1      # bypasses started (yellow -> red goes PASSING -> AVOID_OUT directly)
+            self.zone_prev_state = state
+            obstacle = self.avoid.corridor_obstacle
+            clear = obstacle is None or obstacle[2] > self.zone_release_clear_m
+            release = (self.confirm.zone and state != 'AVOID_OUT' and clear
+                       and self.zone_passes >= self.zone_release_passes)
+            if release != self.zone_released:
+                self.get_logger().info(f'fast zone cap {"released" if release else "restored"} '
+                                       f'(passes={self.zone_passes}, path obstacle='
+                                       f'{"-" if obstacle is None else f"{obstacle[2]:.1f}"})')
+            self.zone_released = release
+            if release:
+                self.zone_speed = 0.0
+                return
+            self.zone_speed = self.zone_speed_cfg
         if self.zone_small_speed <= self.zone_speed_cfg or self.zone_speed_cfg <= 0:
             return
         swing = max(abs(self.avoid.offset), abs(self.avoid.target))
