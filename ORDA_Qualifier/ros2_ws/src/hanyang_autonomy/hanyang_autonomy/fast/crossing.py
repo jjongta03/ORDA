@@ -23,6 +23,9 @@ class CrossingConfig:
     method: str = 'legacy'
     # No crossing cap while the car moves to lane 2 behind runners (TTC / in-path brakes remain). Off by default.
     shift_full: bool = False
+    # ...only while at most this many people are tracked ahead (gs 1213: every TTC brake, two PEDESTRIAN +15 at CW1,
+    # came with a group of two runners; the shift for one put the car in the other's path). 0 = no limit.
+    shift_full_max_people: int = 1
     full_speed_mps: float = 22.22
     accel_mps2: float = 4.5
     band_gap_m: float = 0.6            # gap to the car side (half width 0.9 + gap)
@@ -201,8 +204,10 @@ class CrossingPlanner(PedestrianPlanner):
         target = self.shift_request
         if self.release_window(t, ego_speed, shift, target):
             return
+        ahead = sum(1 for z, _, _, _ in self.people if 0.0 < z <= 40.0)
         if (self.xc.shift_full and self.cap is not None and target > 0.0 and shift_allowed
-                and self.reason.startswith('crossing')):
+                and self.reason.startswith('crossing')
+                and (self.xc.shift_full_max_people <= 0 or ahead <= self.xc.shift_full_max_people)):
             # Teammate XS1 (12-13): moving to lane 2 behind runners at full speed; TTC / in-path brakes remain.
             self.cap, self.reason = None, f'shift full ({self.reason[:24]})'
             self.option = self.reason

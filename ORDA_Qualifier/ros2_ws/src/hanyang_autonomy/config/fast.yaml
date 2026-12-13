@@ -12,6 +12,8 @@ hanyang_autonomy:
     # gs 1213 L12g0 (batch 1213-1439): 45.32 / 43.38 / 43.75 / 43.53, 4/4 clean (c1mx18 4/4 mean 43.88): CW1 full-speed shift + TTC 0.5,
     # crossing standoff 0 / margin 0.1 / W 1.4 (all crosswalks), zone free 18, zone exit hold 18, corridor-lost exit 12, no cone glitch hold.
     xw_shift_full: true
+    # Full-speed shift only with at most this many people tracked ahead (0 = no limit; groups of 2 caused PEDESTRIAN at CW1).
+    xw_shift_full_max_people: 1
     ped_ttc_brake_sec: 0.5
     ped_ttc_front_only: true
     ped_time_margin_sec: 0.1
@@ -46,6 +48,8 @@ hanyang_autonomy:
     # gs 12-12 cg03e13: 0.3 with the 13 m/s turn-in 4/4 clean (44.12 / 43.98 / 43.82 / 43.77); corridor-end cone_invalid otherwise steered 0 at 15 m/s.
     fast_cone_glitch_hold_sec: 0.0
     # After a corridor-lost road merge: this speed through MERGE and the first 20 m of lane driving (0 = off).
+    # Cones missing this long in the corridor (TRACK) -> road merge (code default 0.15).
+    fast_cone_lost_merge_sec: 0.15
     fast_cone_lost_exit_speed_mps: 12.0
     # Corridor-lost road merge: steering against the corridor's last turn capped at this (>= 100 = off). gs 1213-1511 op20: 43.91 / 43.61 / 43.95 / 43.70 (4/4).
     fast_cone_lost_opposite_max: 20.0
