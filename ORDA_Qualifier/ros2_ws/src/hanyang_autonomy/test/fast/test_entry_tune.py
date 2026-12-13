@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -174,6 +174,19 @@ class PedestrianCeilingTest(unittest.TestCase):
         self.assertTrue(free.passing)
         self.assertIsNotNone(held.cap)         # held to 10 m/s ahead: no pass-before, brake for the runner
         self.assertFalse(held.passing)
+
+
+class LostMergeDirectionTest(unittest.TestCase):
+    def test_road_just_past_perpendicular_keeps_the_left_turn(self):
+        self.assertEqual(lost_merge_direction((0.05, -1.0), -50.0), (-0.05, 1.0))
+
+    def test_right_turn_is_symmetric(self):
+        self.assertEqual(lost_merge_direction((0.05, 1.0), 50.0), (-0.05, -1.0))
+
+    def test_unchanged_when_side_matches_or_unclear(self):
+        self.assertEqual(lost_merge_direction((0.1, 0.99), -50.0), (0.1, 0.99))
+        self.assertEqual(lost_merge_direction((0.1, -0.99), -5.0), (0.1, -0.99))     # no clear corridor turn
+        self.assertEqual(lost_merge_direction((0.8, -0.6), -50.0), (0.8, -0.6))      # road clearly to the right
 
 
 if __name__ == '__main__':

@@ -53,6 +53,8 @@ hanyang_autonomy:
     fast_cone_lost_exit_speed_mps: 12.0
     # Corridor-lost road merge: steering against the corridor's last turn capped at this (>= 100 = off). gs 1213-1511 op20: 43.91 / 43.61 / 43.95 / 43.70 (4/4).
     fast_cone_lost_opposite_max: 20.0
+    # Corridor-lost merge onto a near-perpendicular road: take the side the corridor was turning to (false = off).
+    fast_cone_lost_keep_side: false
     # Corridor (TRACK) cap stays 16. 19 on v3 (gs PC, 12-10 17:34-17:38, 3/3 runs): corridor lost at its end
     # (37-41 m), the exit pair (TAIL, 12 m/s) never engaged, road merge at 19 m/s -> lane lost -> CONE +3, RESPAWN +10.
     fast_cone_track_speed_mps: 19.0

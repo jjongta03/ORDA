@@ -71,6 +71,8 @@ class FastAutonomy(HanyangAutonomy):
         # RESPAWN; zf185-1 merged left at -90 and drove on). >= 100 = off.
         self.cone_lost_opposite_max = float(self.declare_parameter('fast_cone_lost_opposite_max', 999.0).value)
         self.last_track_steer, self.lost_turn_sign = 0.0, 0.0
+        # Corridor-lost merge: near-perpendicular road -> keep the corridor's turn side (entry_tune.lost_merge_direction).
+        self.cone_lost_keep_side = bool(self.declare_parameter('fast_cone_lost_keep_side', False).value)
         self.cone_missing_since = None
         from .crossing import CrossingConfig, CrossingPlanner
         x_defaults = CrossingConfig()
@@ -321,6 +323,13 @@ class FastAutonomy(HanyangAutonomy):
                 and route.road_fresh(now, self.sensor_stamp_ns) and route.road_streak >= 3):
             route.phase, route.merge_at, route.merge_distance = 'MERGE', now, 0.0
             route.road_direction = road_target(route.road, route.heading)[1]
+            if self.cone_lost_keep_side:
+                from .entry_tune import lost_merge_direction
+                kept = lost_merge_direction(route.road_direction, self.last_track_steer)
+                if kept != route.road_direction:
+                    self.get_logger().info(f'fast: lost merge direction flipped to the corridor turn side '
+                                           f'(tangent {route.road_direction[0]:+.2f},{route.road_direction[1]:+.2f})')
+                route.road_direction = kept
             route.gate_clear_distance = 3.0
             self.get_logger().info(f'fast: corridor lost after {route.distance:.1f} m, road merge')
             self.shaper.cone_lost_merge = True

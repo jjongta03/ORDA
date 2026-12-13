@@ -189,3 +189,15 @@ def make_merge_steering(ct, road_target, offset_m):
     def road_target_compat(road, heading=(1., 0.), offset_m=1.2, ahead_m=4.):
         return target_fn(road, heading, offset_m, ahead_m)
     return road_target_compat, steering
+
+
+def lost_merge_direction(tangent, last_steering, min_steering=15.0, max_forward=0.65):
+    """Road direction to take after a corridor-lost merge. The road crosses the corridor's end at about 90 degrees, so
+    picking the tangent by the corridor heading (road_detection.road_target) flips to the opposite direction when
+    the heading is a few degrees past it (gs 1213: merge +100 right after steering -50 left, lane lost, RESPAWN).
+    When the road is that close to perpendicular (|forward part| <= max_forward), keep the side the corridor was
+    already turning to (last_steering < 0 = left = +y); otherwise the tangent is returned unchanged."""
+    tx, ty = tangent
+    if abs(last_steering) < min_steering or abs(tx) > max_forward:
+        return tx, ty
+    return (-tx, -ty) if ty * last_steering > 0 else (tx, ty)
