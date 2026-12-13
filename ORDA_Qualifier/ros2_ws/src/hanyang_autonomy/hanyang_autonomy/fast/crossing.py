@@ -21,6 +21,8 @@ from .pedestrians import PedestrianPlanner
 @dataclass(frozen=True)
 class CrossingConfig:
     method: str = 'legacy'
+    # No crossing cap while the car moves to lane 2 behind runners (TTC / in-path brakes remain). Off by default.
+    shift_full: bool = False
     full_speed_mps: float = 22.22
     accel_mps2: float = 4.5
     band_gap_m: float = 0.6            # gap to the car side (half width 0.9 + gap)
@@ -198,6 +200,12 @@ class CrossingPlanner(PedestrianPlanner):
         super().choose(t, ego_speed, shift, shift_allowed)
         target = self.shift_request
         if self.release_window(t, ego_speed, shift, target):
+            return
+        if (self.xc.shift_full and self.cap is not None and target > 0.0 and shift_allowed
+                and self.reason.startswith('crossing')):
+            # Teammate XS1 (12-13): moving to lane 2 behind runners at full speed; TTC / in-path brakes remain.
+            self.cap, self.reason = None, f'shift full ({self.reason[:24]})'
+            self.option = self.reason
             return
         if (self.cap is None or target <= 0.0 or not shift_allowed
                 or self.reason.startswith(('ttc', 'in_path'))):

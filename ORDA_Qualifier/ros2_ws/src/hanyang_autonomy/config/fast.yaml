@@ -7,6 +7,13 @@ hanyang_autonomy:
     xw_method: hybrid
     xw_runner_slow_factor: 1.0
     xw_window_margin_sec: 0.2
+    # Teammate XS1-XS7 ideas (12-13), here off / at code defaults: full-speed lane-2 shift behind runners, TTC brake,
+    # global crossing-cap margins.
+    xw_shift_full: false
+    ped_ttc_brake_sec: 0.0
+    ped_ttc_front_only: false
+    ped_time_margin_sec: 0.45
+    ped_corridor_half_width_m: 1.7
     ped_shift_hold_m: 8.0
     # 2026-12-12 R1+R1b: release the CW1 lane-2 shift once nobody needs it (was kept by inertia until zone ON,
     # car entered the zone at +3.5 m and dodged the blue car). 8/8 clean, ego at zone ON +0.2..+0.6.
@@ -272,6 +279,9 @@ lane_node:
     # return near the centre line taken as a new obstacle (+3.7 m swing), the car ended ~2 m inside the
     # left curve after the zone and lost the line (DNF x2, RESPAWN x1).
     zone_speed_mps: 15.0
+    # Teammate XS2/XS3: unconfirmed LiDAR obstacle hold standoff / scans after it clears (code defaults 6.0 / 3).
+    avoid_standoff_m: 6.0
+    avoid_confirm_scans: 3
     # gs 12-10 19:10: 18 m/s for small swings (< 1.5 m: blue car, last car), 15 for the yellow car's 3.4 m swing.
     # Off again (0): zone failures (yellow car) clustered after this went in (batch 1943: 4/9; teammate ZS 2/12).
     fast_zone_small_speed_mps: 0.0
