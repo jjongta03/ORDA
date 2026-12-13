@@ -226,17 +226,25 @@ class BarrierFilter:
         return self.released or (in_path and now - self.since < self.persist_sec), end
 
 
-def people_leaving_path(people, age, speed, obstacle_z, match_m, clear_m, min_vx=2.0, max_x=4.5):
+def people_leaving_path(people, age, speed, obstacle_z, match_m, clear_m, min_vx=2.0, max_x=4.5, before_m=0.0,
+                        front=1.0):
     """True when every tracked person near a close LiDAR obstacle runs out of the car's path: past the middle of it,
     still moving outward and at least clear_m beside it when the car gets there. people = (z, x, vx, observations),
-    car-relative, seen age seconds ago."""
+    car-relative, seen age seconds ago. before_m > 0: a steady runner (>= 5 observations) up to that far before the
+    middle counts too when clear_m is already reached as the front bumper arrives."""
     found = False
     for z, x, vx, n in people:
         z, x = z - speed * age, x + vx * age
         if abs(z - obstacle_z) > match_m or abs(x) > max_x:
             continue
-        if n < 3 or abs(vx) < min_vx or x * vx <= 0.0:
-            return False                       # standing, slow or still coming towards the middle
+        if n < 3 or abs(vx) < min_vx:
+            return False                       # standing or slow
+        if x * vx <= 0.0:                      # still coming towards the middle
+            run = abs(vx) * max(0.0, min(z, obstacle_z) - front) / max(speed, 1.0) - abs(x)
+            if abs(x) > before_m or n < 5 or run < clear_m:
+                return False
+            found = True
+            continue
         if abs(x + vx * max(0.0, min(z, obstacle_z)) / max(speed, 1.0)) < clear_m:
             return False
         found = True

@@ -240,6 +240,7 @@ class FastLaneNode(LaneNode):
         # least this far beside the car on arrival (gs 1213-1905/1912: the hold braked 19.4 -> 13.4 m/s behind
         # runners that had just cleared the path 5 m ahead, 3 of 10 runs). 0 = off.
         self.person_release_clear_m = float(self.declare_parameter('fast_person_release_clear_m', 0.0, ro).value)
+        self.person_release_before_m = float(self.declare_parameter('fast_person_release_before_m', 0.0, ro).value)
         self.people = []
         self.people_at = None
         self.people_seen = ([], None)      # last non-empty list: a close runner's box leaves the image
@@ -493,7 +494,7 @@ class FastLaneNode(LaneNode):
             if (self.person_release_clear_m > 0 and o is not None and o[2] < self.person_release_min_m
                     and seen_at is not None and now - seen_at <= 0.4
                     and people_leaving_path(seen, now - seen_at, self.speed_mps, o[2], self.person_match_m,
-                                            self.person_release_clear_m)):
+                                            self.person_release_clear_m, before_m=self.person_release_before_m)):
                 self.person_leaving_at = now
                 self.get_logger().info(f'fast person leaving the path: LiDAR hold released z={o[2]:.1f} '
                                        f'v={self.speed_mps:.1f} age={now - seen_at:.2f} people={seen[:3]}',

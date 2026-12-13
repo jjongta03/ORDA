@@ -260,15 +260,13 @@ class PedestrianPlanner:
             # (runs 214046, 234117).
             return self.full_speed_safe(t, ego_speed, shift, res[1])
         keep = current != 0.0 and self.shift_needed(t, ego_speed, current)
-        if keep:
-            self.shift_reason_odo = self.odometer
-        elif c.return_when_clear and current != 0.0:
+        if c.return_when_clear and current != 0.0:
             # Shift kept by inertia: release it once nothing needs it any more.
             back = evaluate(0.0)
             if not full(back):
                 self.shift_reason_odo = self.odometer
-            elif (self.shift_reason_odo is None
-                  or self.odometer - self.shift_reason_odo >= c.shift_hold_m):
+            elif not keep and (self.shift_reason_odo is None
+                               or self.odometer - self.shift_reason_odo >= c.shift_hold_m):
                 best = back
         if c.ordered_choice and shift_allowed and c.shift_enabled and not full(best):
             movers = [vx for (z, _, vx, n) in best[2]

@@ -389,6 +389,9 @@ lane_node:
     fast_person_release_min_m: 6.0
     # Closer than that: released only for a runner past the path's middle, moving out, this far beside on arrival. 0 = off. 1.6: batch 1213-1936 43.58 / 43.66 / 43.77 / 43.65 / 43.63 (5/5 clean).
     fast_person_release_clear_m: 1.6
+    # Also for the last of the group, up to this far before the middle of the path (sk2-4: x +0.2 m, -5.5 m/s, 5.5 m ahead:
+    # held, 12 -> 9 m/s; it was 1.9 m past when the bumper got there). 0 = off.
+    fast_person_release_before_m: 0.0
     # Cone exit: lane target converges at 0.06 m/m for 3 s (car lagged 1.7 m behind 0.12 m/m, v6 weave).
     fast_cone_handoff_per_m: 0.06
     # Off: v8 run 2 merged ~1.8 m left (MERGE overshoots left), the hand-off target held it there -> lane lost.

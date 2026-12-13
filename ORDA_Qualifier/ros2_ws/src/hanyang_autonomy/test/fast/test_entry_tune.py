@@ -245,5 +245,20 @@ class LostMergeDirectionTest(unittest.TestCase):
         self.assertEqual(lost_merge_direction((0.8, -0.6), -50.0), (0.8, -0.6))      # road clearly to the right
 
 
+class LastRunnerTest(unittest.TestCase):
+    def leaves(self, x, vx, before, speed=11.9, n=12):
+        return people_leaving_path([(6.3, -1.8, -5.7, 13), (6.4, x, vx, n)], 0.02, speed, 5.5, 4.0, 1.6, before_m=before)
+
+    def test_last_runner_just_before_the_middle(self):
+        self.assertFalse(self.leaves(0.2, -5.5, 0.0))
+        self.assertTrue(self.leaves(0.2, -5.5, 0.6))
+
+    def test_not_when_too_far_slow_new_or_fast_car(self):
+        self.assertFalse(self.leaves(0.9, -5.5, 0.6))
+        self.assertFalse(self.leaves(0.2, -3.0, 0.6))
+        self.assertFalse(self.leaves(0.2, -5.5, 0.6, n=4))
+        self.assertFalse(self.leaves(0.2, -5.5, 0.6, speed=20.0))
+
+
 if __name__ == '__main__':
     unittest.main()
