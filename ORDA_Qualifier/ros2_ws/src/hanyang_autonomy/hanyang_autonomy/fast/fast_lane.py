@@ -19,7 +19,7 @@ from std_msgs.msg import Float32, String
 
 from ..lane.avoidance import AvoidDecision
 from ..lane_node import LaneNode
-from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, preview_offset, scaled_pursuit
+from .entry_tune import ReturnSmoother, curve_overshoot_correction, mask_boxes, people_leaving_path, preview_offset, scaled_pursuit
 from .zone_corridor import CorridorConfig, ZoneCorridor
 from .zone_line import ZoneLine, ZoneLineConfig
 
@@ -226,8 +226,14 @@ class FastLaneNode(LaneNode):
         # Never release the LiDAR stop for a person this close (gs run 18:15: runner first seen 16 m ahead at
         # 15 m/s after the cone exit, the 0 m/s hold was released at ~7 m, PEDESTRIAN +15 s).
         self.person_release_min_m = float(self.declare_parameter('fast_person_release_min_m', 8.0, ro).value)
+        # Closer than that: release only for people already past the middle of the path and running out of it, at
+        # least this far beside the car on arrival (gs 1213-1905/1912: the hold braked 19.4 -> 13.4 m/s behind
+        # runners that had just cleared the path 5 m ahead, 3 of 10 runs). 0 = off.
+        self.person_release_clear_m = float(self.declare_parameter('fast_person_release_clear_m', 0.0, ro).value)
         self.people = []
         self.people_at = None
+        self.people_seen = ([], None)      # last non-empty list: a close runner's box leaves the image
+        self.person_leaving_at = None
         self.person_matched_at = None
         self.create_subscription(String, '/autonomy/fast/people', self.on_people, 1)
         # No YOLO detections (scoring-server DNF 2026-12-10, run F1_ND: the zone never armed without the blue
@@ -433,6 +439,8 @@ class FastLaneNode(LaneNode):
         try:
             self.people = [tuple(float(v) for v in p[:4]) for p in json.loads(msg.data)]
             self.people_at = time.monotonic()
+            if self.people:
+                self.people_seen = (self.people, self.people_at)
         except (ValueError, TypeError, IndexError):
             self.people = []
 
@@ -471,13 +479,24 @@ class FastLaneNode(LaneNode):
             return d
         if a.limit_reason == 'unclassified_obstacle':
             o = a.corridor_obstacle
+            seen, seen_at = self.people_seen
+            if (self.person_release_clear_m > 0 and o is not None and o[2] < self.person_release_min_m
+                    and seen_at is not None and now - seen_at <= 0.4
+                    and people_leaving_path(seen, now - seen_at, self.speed_mps, o[2], self.person_match_m,
+                                            self.person_release_clear_m)):
+                self.person_leaving_at = now
+                self.get_logger().info(f'fast person leaving the path: LiDAR hold released z={o[2]:.1f} '
+                                       f'v={self.speed_mps:.1f} age={now - seen_at:.2f} people={seen[:3]}',
+                                       throttle_duration_sec=0.1)
+                return AvoidDecision(False, 0.0, None)
             if o is None or not any(abs(o[2] - z) <= self.person_match_m for z, *_ in self.people):
                 return d
             if o[2] < self.person_release_min_m:
                 self.person_matched_at = None      # a close person keeps the hold, also the clearance wait
                 return d
             self.person_matched_at = now
-        elif self.person_matched_at is None or now - self.person_matched_at > 1.0:
+        elif ((self.person_matched_at is None or now - self.person_matched_at > 1.0)
+              and (self.person_leaving_at is None or now - self.person_leaving_at > 0.5)):
             return d
         self.get_logger().info(f'fast person release {a.limit_reason} limit={d.speed_limit_mps:.1f}',
                                throttle_duration_sec=0.3)

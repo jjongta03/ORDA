@@ -1,7 +1,7 @@
 import unittest
 
 from hanyang_autonomy.decision import Mode  # noqa: F401  (package import check)
-from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter
+from hanyang_autonomy.fast.entry_tune import ReturnSmoother, entry_speed_ceiling, scaled_pursuit, sight_speed_cap, curve_overshoot_correction, merge_lead_scale, preview_offset, mask_boxes, lost_merge_direction, zone_exit_after_emergency, BarrierFilter, people_leaving_path
 from hanyang_autonomy.fast.pedestrians import PedestrianConfig, PedestrianPlanner
 from hanyang_autonomy.lane.cone_entry import ConeEntry
 
@@ -19,6 +19,23 @@ class PursuitTest(unittest.TestCase):
         self.assertLess(strong, weak)          # left = negative
         self.assertLess(weak, 0.0)
         self.assertGreaterEqual(scaled_pursuit(2.0, 5.0, 2.0, 2.5, 0.55), -100.0)
+
+
+class PeopleLeavingTest(unittest.TestCase):
+    def check(self, people, age=0.05, speed=19.4, z=5.5):
+        return people_leaving_path(people, age, speed, z, 4.0, 1.6)
+
+    def test_runner_past_the_middle_and_moving_out_releases(self):
+        self.assertTrue(self.check([(7.0, -0.3, -5.5, 8)]))
+
+    def test_others_keep_the_hold(self):
+        self.assertFalse(self.check([]))
+        self.assertFalse(self.check([(7.0, 1.0, -5.5, 8)]))                          # still coming
+        self.assertFalse(self.check([(7.0, -0.3, -2.5, 8)]))                         # too slow to clear
+        self.assertFalse(self.check([(7.0, -0.6, 0.0, 8)]))                          # standing
+        self.assertFalse(self.check([(7.0, -0.3, -5.5, 2)]))                         # hardly tracked
+        self.assertFalse(self.check([(7.0, -0.3, -5.5, 8), (7.5, 1.5, -5.5, 8)]))    # a second runner
+        self.assertFalse(self.check([(20.0, -0.3, -5.5, 8)]))                        # not this obstacle
 
 
 class ReturnSmootherTest(unittest.TestCase):
