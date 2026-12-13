@@ -64,6 +64,10 @@ class CrossingConfig:
     # 12-12 22:10 directive: while the car moves to lane 2 behind runners, no crossing cap at all (full speed);
     # only the in-path / TTC brakes remain.
     shift_full: bool = False
+    # Lane-2 commitment: once the applied shift is at least this far (m) towards lane 2 and a moving person is still
+    # ahead, do not go back to lane 1 (brake in lane 2 instead). 1213_040750 / 153210: the CW1 shift was dropped at
+    # 1.9 m because noisy runner speeds (-11..-13 m/s) predicted lane 1 clear; the runners slowed in lane 1 -> PED. 0 = off.
+    shift_commit_m: float = 0.0
 
 
 class CrossingPlanner(PedestrianPlanner):
@@ -198,7 +202,10 @@ class CrossingPlanner(PedestrianPlanner):
         """Legacy plan; but while it moves the car to lane 2 behind runners, no speed cap when the
         window check says lane 2 is safe at full speed (no braking during a lane change). Legacy
         TTC / in-path caps stay."""
+        before = self.shift_request
         super().choose(t, ego_speed, shift, shift_allowed)
+        if self.lane2_commit(t, ego_speed, shift, shift_allowed, before):
+            return
         target = self.shift_request
         if self.release_window(t, ego_speed, shift, target):
             return
@@ -222,6 +229,30 @@ class CrossingPlanner(PedestrianPlanner):
             self.cap, self.reason = None, f'lane2 full ({keep[4][:20]})'
         self.option = self.reason
 
+
+    def lane2_commit(self, t, ego_speed, shift, shift_allowed, before):
+        """shift_commit_m: keep a lane-2 shift that is well under way while moving people are still ahead (brake in
+        lane 2 for its own conflicts instead of swinging back into lane 1). True when it overrode the plan."""
+        xc = self.xc
+        if (xc.shift_commit_m <= 0 or before <= 0.0 or self.shift_request > 0.0 or not shift_allowed
+                or shift < xc.shift_commit_m or self.reason.startswith(('ttc', 'in_path'))):
+            return False
+        v = max(0.0, ego_speed)
+        keep = [tr.committed for tr in self.tracks]
+        people = self.people_for(t, v, shift, before)
+        movers = [p for p in people if p[3] >= xc.min_points and abs(p[2]) >= xc.moving_mps
+                  and 0 < p[0] <= xc.horizon_m and abs(p[1]) <= xc.max_lateral_m]
+        if not movers:
+            for tr, flag in zip(self.tracks, keep):
+                tr.committed = flag
+            return False
+        conf = self.conflicts(people, v)
+        for tr, flag in zip(self.tracks, keep):
+            tr.committed = flag
+        self.shift_request, self.people, self.passing = before, people, []
+        self.cap = self.brake_cap(conf) if conf else None
+        self.reason = self.option = f'lane2 commit n={len(conf)}'
+        return True
 
     def release_window(self, t, ego_speed, shift, target):
         """release_full: no cap when the crossing cap's people are all clear at full speed where the car is."""
