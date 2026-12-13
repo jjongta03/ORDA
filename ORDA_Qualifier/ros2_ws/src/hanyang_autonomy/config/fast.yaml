@@ -4,6 +4,9 @@ hanyang_autonomy:
     # crossing cap arrives at the line (standoff 0) 0.1 s after the runner leaves a 1.4 m half-width corridor.
     # 8/8 clean, mean 43.74, best 43.61 (zone_speed 17.5 in lane_node). Runner clearance 1.3-1.5 m at CW3.
     xw_shift_full: true
+    # Keep a lane-2 shift under way (>= 1 m) while runners are ahead: CW1 PED 3x (040750, 153210, 153440) came from dropping
+    # the shift at ~2 m on noisy runner speeds. Replays: plan stays in lane 2 at the failing tick. XS30 7/8 (1 CW4 PED, unrelated).
+    xw_shift_commit_m: 1.0
     ped_ttc_brake_sec: 0.5
     ped_ttc_front_only: true
     ped_time_margin_sec: 0.1
