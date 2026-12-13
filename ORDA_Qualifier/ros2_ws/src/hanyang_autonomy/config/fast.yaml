@@ -372,8 +372,8 @@ lane_node:
     fast_return_min_rate_mps: 0.5
     # LiDAR stop for a camera-tracked person is kept when the person is closer than this (gs v5 run 3).
     fast_person_release_min_m: 6.0
-    # Closer than that: released only for a runner past the path's middle, moving out, this far beside on arrival. 0 = off.
-    fast_person_release_clear_m: 0.0
+    # Closer than that: released only for a runner past the path's middle, moving out, this far beside on arrival. 0 = off. 1.6: batch 1213-1936 43.58 / 43.66 / 43.77 / 43.65 / 43.63 (5/5 clean).
+    fast_person_release_clear_m: 1.6
     # Cone exit: lane target converges at 0.06 m/m for 3 s (car lagged 1.7 m behind 0.12 m/m, v6 weave).
     fast_cone_handoff_per_m: 0.06
     # Off: v8 run 2 merged ~1.8 m left (MERGE overshoots left), the hand-off target held it there -> lane lost.
